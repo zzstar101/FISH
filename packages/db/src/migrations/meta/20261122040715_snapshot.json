@@ -1,6 +1,6 @@
 {
-  "id": "093ba13b-11f2-4483-9caf-a8af384a3ef5",
-  "prevId": "f5ef2b34-7134-44f0-b53f-c09c14771fd6",
+  "id": "2474942d-173b-4dd2-bb61-f6b04962384c",
+  "prevId": "32d98c9d-bf25-4923-8e8f-bb59ab54e099",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2900,6 +2900,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "jobs_listing_moderation_listing_id_pending_uidx": {
+          "name": "jobs_listing_moderation_listing_id_pending_uidx",
+          "columns": [
+            {
+              "expression": "(\"payload\"->>'listingId')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"jobs\".\"type\" = 'LISTING_MODERATION' AND \"jobs\".\"status\" = 'PENDING'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -3067,8 +3083,8 @@
         }
       },
       "indexes": {
-        "wish_moderation_wish_content_version_uq": {
-          "name": "wish_moderation_wish_content_version_uq",
+        "wish_moderation_pending_wish_content_version_uq": {
+          "name": "wish_moderation_pending_wish_content_version_uq",
           "columns": [
             {
               "expression": "wish_id",
@@ -3084,6 +3100,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"wish_moderation_records\".\"status\" = 'PENDING'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3635,6 +3652,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "provider_label": {
+          "name": "provider_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_sub_label": {
+          "name": "provider_sub_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "settled_decision": {
           "name": "settled_decision",
           "type": "moderation_decision",
@@ -4061,6 +4090,185 @@
         "listing_moderation_records_score_range": {
           "name": "listing_moderation_records_score_range",
           "value": "\"listing_moderation_records\".\"score\" IS NULL OR (\"listing_moderation_records\".\"score\" >= 0 AND \"listing_moderation_records\".\"score\" <= 100)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.moderation_model_reviews": {
+      "name": "moderation_model_reviews",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "moderation_record_id": {
+          "name": "moderation_record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prompt_version": {
+          "name": "prompt_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_digest": {
+          "name": "input_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision": {
+          "name": "decision",
+          "type": "moderation_model_review_decision",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence": {
+          "name": "evidence",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confidence": {
+          "name": "confidence",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "latency_ms": {
+          "name": "latency_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prompt_tokens": {
+          "name": "prompt_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "completion_tokens": {
+          "name": "completion_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "moderation_model_review_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "moderation_model_reviews_listing_prompt_model_uq": {
+          "name": "moderation_model_reviews_listing_prompt_model_uq",
+          "columns": [
+            {
+              "expression": "listing_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "prompt_version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "model",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "input_digest",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "moderation_model_reviews_listing_id_listings_id_fk": {
+          "name": "moderation_model_reviews_listing_id_listings_id_fk",
+          "tableFrom": "moderation_model_reviews",
+          "tableTo": "listings",
+          "columnsFrom": [
+            "listing_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "moderation_model_reviews_moderation_record_id_listing_moderation_records_id_fk": {
+          "name": "moderation_model_reviews_moderation_record_id_listing_moderation_records_id_fk",
+          "tableFrom": "moderation_model_reviews",
+          "tableTo": "listing_moderation_records",
+          "columnsFrom": [
+            "moderation_record_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "moderation_model_reviews_confidence_range": {
+          "name": "moderation_model_reviews_confidence_range",
+          "value": "\"moderation_model_reviews\".\"confidence\" IS NULL OR (\"moderation_model_reviews\".\"confidence\" >= 0 AND \"moderation_model_reviews\".\"confidence\" <= 1)"
         }
       },
       "isRLSEnabled": false
@@ -6236,6 +6444,14 @@
           "primaryKey": false,
           "notNull": true
         },
+        "listing_type": {
+          "name": "listing_type",
+          "type": "listing_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'SALE'"
+        },
         "category": {
           "name": "category",
           "type": "listing_category",
@@ -7690,7 +7906,8 @@
         "USER_BANNED",
         "USER_UNBANNED",
         "ACCOUNT_DELETION_COMPLETED",
-        "CHAT_MODERATION_DECISION"
+        "CHAT_MODERATION_DECISION",
+        "WISH_MODERATION_DECISION"
       ]
     },
     "public.admin_audit_target_type": {
@@ -7704,7 +7921,8 @@
         "DISPUTE",
         "FEEDBACK",
         "USER_RESTRICTION",
-        "CHAT_MODERATION_RECORD"
+        "CHAT_MODERATION_RECORD",
+        "WISH_MODERATION_RECORD"
       ]
     },
     "public.job_status": {
@@ -7741,6 +7959,26 @@
         "ALLOW",
         "BLOCK",
         "REVIEW"
+      ]
+    },
+    "public.moderation_model_review_decision": {
+      "name": "moderation_model_review_decision",
+      "schema": "public",
+      "values": [
+        "PASS",
+        "BLOCK",
+        "UNSURE",
+        "ERROR"
+      ]
+    },
+    "public.moderation_model_review_outcome": {
+      "name": "moderation_model_review_outcome",
+      "schema": "public",
+      "values": [
+        "SHADOW",
+        "AUTO_PASSED",
+        "AUTO_REJECTED",
+        "PENDING"
       ]
     },
     "public.feedback_status": {
@@ -7876,6 +8114,14 @@
         "RESERVED",
         "SOLD",
         "OFFLINE"
+      ]
+    },
+    "public.listing_type": {
+      "name": "listing_type",
+      "schema": "public",
+      "values": [
+        "SALE",
+        "RENTAL"
       ]
     },
     "public.message_media_kind": {
