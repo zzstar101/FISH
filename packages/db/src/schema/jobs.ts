@@ -31,6 +31,8 @@ export type JobType =
    * 重复投递由 `(listing_id, prompt_version, model, input_digest)` 唯一键挡成 duplicate。
    */
   | 'LISTING_MODERATION'
+  /** #694 M8：存量图片补审（payload `{objectKey}`，一次一个对象，便于并发与重试）。 */
+  | 'LEGACY_MEDIA_AUDIT'
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -119,5 +121,10 @@ export const jobs = pgTable(
     uniqueIndex('jobs_listing_moderation_listing_id_pending_uidx')
       .on(sql`(${table.payload}->>'listingId')`)
       .where(sql`${table.type} = 'LISTING_MODERATION' AND ${table.status} = 'PENDING'`),
+    // #694 M8：同一对象键同时只排一条待执行补审 job；失败重试由 inventory 行的
+    // `next_attempt_at` 控制，不能靠 DONE 行占位（否则失败一次就永远不再投）。
+    uniqueIndex('jobs_legacy_media_audit_object_key_pending_uidx')
+      .on(sql`(${table.payload}->>'objectKey')`)
+      .where(sql`${table.type} = 'LEGACY_MEDIA_AUDIT' AND ${table.status} = 'PENDING'`),
   ],
 )
