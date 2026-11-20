@@ -379,6 +379,13 @@
       "when": 1795254328367,
       "tag": "20261121174528_old_ultimatum",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795290244310,
+      "tag": "20261122034404_lazy_black_queen",
+      "breakpoints": true
     }
   ]
 }
