@@ -421,6 +421,13 @@
       "when": 1795292206516,
       "tag": "20261122041646_tough_lord_hawal",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795292371154,
+      "tag": "20261122041931_cooing_the_twelve",
+      "breakpoints": true
     }
   ]
 }
