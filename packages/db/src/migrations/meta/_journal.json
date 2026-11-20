@@ -386,6 +386,13 @@
       "when": 1795290244310,
       "tag": "20261122034404_lazy_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795175477785,
+      "tag": "20261120195117_mute_talon",
+      "breakpoints": true
     }
   ]
 }
