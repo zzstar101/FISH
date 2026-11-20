@@ -188,6 +188,29 @@ describe('cleanupRemovedListingImages', () => {
     expect(await deletionRowCount(key)).toBe(0)
   })
 
+  test('到期行连同派生的缩略图对象一起回收（#620）', async () => {
+    const sellerId = await createUser()
+    const key = `listings/${encodePublicId(PUBLIC_ID_PREFIX.user, sellerId)}/${encodePublicId(
+      PUBLIC_ID_PREFIX.media,
+      newId(),
+    )}.jpg`
+    await registerDeletion(key, removedAt(30))
+
+    const log: string[] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage(log),
+      now: NOW,
+    })
+
+    expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    // 缩略图不在台账里（它是原图键的派生对象），先删缩略图、再删原图与台账行。
+    expect(log).toEqual([
+      `deleteObject:${key.slice(0, -4)}-thumb.webp:rowPresent=false`,
+      `deleteObject:${key}:rowPresent=true`,
+    ])
+  })
+
   test('未到期的待删行原样保留', async () => {
     const key = makeKey('not-due')
     // 保留期默认 24h，2 小时前摘除的键还没到期。
