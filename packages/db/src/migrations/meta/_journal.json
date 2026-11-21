@@ -414,6 +414,13 @@
       "when": 1795291958605,
       "tag": "20261122041238_gigantic_revanche",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795292206516,
+      "tag": "20261122041646_tough_lord_hawal",
+      "breakpoints": true
     }
   ]
 }
