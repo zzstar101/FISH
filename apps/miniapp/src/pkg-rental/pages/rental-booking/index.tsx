@@ -1,6 +1,7 @@
 import {
   addRentalDays,
   type RentalAvailability,
+  type RentalRequestInput,
   rentalDays,
   shanghaiRentalDate,
 } from '@fish/contracts/rentals/orders'
@@ -18,11 +19,17 @@ import { fetchRentalAvailability, requestRentalOrder } from '@/features/rental/o
 import { formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
 import { randomUuidV4 } from '@/lib/uuid'
+import {
+  loadPendingRentalRequests,
+  savePendingRentalRequest,
+  updatePendingRentalRequests,
+} from './pending'
 import '../../rental-orders.scss'
 
 const ORDER_DETAIL = '/pkg-rental/pages/rental-order/index'
 
-function BookingForm({ listingId }: { listingId: string }) {
+function BookingForm({ listingId, userId }: { listingId: string; userId: string }) {
+  const [pending, setPending] = useState(() => loadPendingRentalRequests(userId, listingId))
   const [startDate, setStartDate] = useState(shanghaiRentalDate)
   const [endDateExclusive, setEndDate] = useState('')
   const [availability, setAvailability] = useState<{
@@ -35,7 +42,6 @@ function BookingForm({ listingId }: { listingId: string }) {
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState<string | null>(null)
   const busy = useRef(false)
-  const request = useRef<{ fingerprint: string; id: string } | null>(null)
   const days = endDateExclusive ? rentalDays(startDate, endDateExclusive) : 0
   const through = addRentalDays(startDate, Math.max(30, days))
   const availabilityKey = `${startDate}/${through}/${attempt}`
@@ -44,7 +50,11 @@ function BookingForm({ listingId }: { listingId: string }) {
   const terms = snapshot?.terms
   const conflict = snapshot?.occupiedDates.some((date) => date < endDateExclusive) ?? false
   const validDuration = terms !== undefined && days >= terms.minDays && days <= terms.maxDays
-  const canSubmit = validDuration && !conflict && startDate >= today && !submitting
+  const datesAlreadyPending = pending.some(
+    (request) => request.startDate === startDate && request.endDateExclusive === endDateExclusive,
+  )
+  const canSubmit =
+    validDuration && !conflict && startDate >= today && !submitting && !datesAlreadyPending
 
   useEffect(() => {
     let active = true
@@ -69,31 +79,36 @@ function BookingForm({ listingId }: { listingId: string }) {
     }
   }
 
-  async function submit() {
-    if (submitted || !canSubmit || !terms || busy.current) return
+  function record(request: RentalRequestInput, resolved: boolean) {
+    setPending((previous) => updatePendingRentalRequests(previous, request, resolved))
+    savePendingRentalRequest(userId, listingId, request, resolved)
+  }
+
+  async function send(request: RentalRequestInput) {
+    if (submitted || busy.current) return
     busy.current = true
     setSubmitting(true)
     setMessage('')
-    const fingerprint = `${startDate}/${endDateExclusive}/${terms.termsVersion}`
-    if (request.current?.fingerprint !== fingerprint) {
-      request.current = { fingerprint, id: randomUuidV4() }
-    }
+    record(request, false)
     try {
-      const order = await requestRentalOrder(listingId, {
-        startDate,
-        endDateExclusive,
-        termsVersion: terms.termsVersion,
-        clientRequestId: request.current.id,
-      })
+      const order = await requestRentalOrder(listingId, request)
+      record(request, true)
       setSubmitted(order.id)
       await openOrder(order.id)
     } catch (error) {
-      setMessage(isApiError(error) ? error.message : '提交结果未确认，请用相同日期重试')
-      if (
-        isApiError(error) &&
-        ['RENTAL_TERMS_CHANGED', 'RENTAL_DATES_OCCUPIED', 'RENTAL_DATE_PASSED'].includes(error.code)
-      ) {
-        setAttempt((previous) => previous + 1)
+      setMessage(isApiError(error) ? error.message : '提交结果未确认，可重试原申请')
+      if (isApiError(error)) {
+        // A network or server failure can occur after the order was already committed.
+        if (error.status === 422 || error.status === 409 || error.code === 'RENTAL_NOT_FOUND') {
+          record(request, true)
+        }
+        if (
+          ['RENTAL_TERMS_CHANGED', 'RENTAL_DATES_OCCUPIED', 'RENTAL_DATE_PASSED'].includes(
+            error.code,
+          )
+        ) {
+          setAttempt((previous) => previous + 1)
+        }
       }
     } finally {
       busy.current = false
@@ -101,8 +116,33 @@ function BookingForm({ listingId }: { listingId: string }) {
     }
   }
 
+  function submit() {
+    if (!canSubmit || !terms) return
+    void send({
+      startDate,
+      endDateExclusive,
+      termsVersion: terms.termsVersion,
+      clientRequestId: randomUuidV4(),
+    })
+  }
+
   return (
     <View className="rental-order__content">
+      {pending.length > 0 && !submitted && !submitting ? (
+        <View className="rental-order__card">
+          <Text className="rental-order__title">有申请待确认结果</Text>
+          {pending.map((request) => (
+            <View key={request.clientRequestId} className="rental-order__row">
+              <Text className="rental-order__muted">
+                {request.startDate} 至 {request.endDateExclusive}
+              </Text>
+              <Button className="rental-order__button" onClick={() => void send(request)}>
+                重试原申请
+              </Button>
+            </View>
+          ))}
+        </View>
+      ) : null}
       <View className="rental-order__card">
         <Text className="rental-order__title">选择取物和归还日期</Text>
         <Text className="rental-order__muted">按北京时间的自然日计费，归还当天不计入租期。</Text>
@@ -189,7 +229,7 @@ function BookingForm({ listingId }: { listingId: string }) {
           className="rental-order__button is-primary"
           disabled={!canSubmit}
           loading={submitting}
-          onClick={() => void submit()}
+          onClick={submit}
         >
           提交预约
         </Button>
@@ -208,7 +248,7 @@ export default function RentalBookingPage() {
     <View className="rental-order">
       <TopBar variant="glass" spacer back center={<Text>预约租赁</Text>} />
       {listingId && RENTAL_ENTRY_ENABLED ? (
-        <BookingForm key={`${user.id}/${listingId}`} listingId={listingId} />
+        <BookingForm key={`${user.id}/${listingId}`} listingId={listingId} userId={user.id} />
       ) : (
         <View className="rental-order__content">
           <Text>当前无法发起预约</Text>

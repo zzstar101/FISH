@@ -45,11 +45,14 @@ export type RentalOrderAction = 'accept' | 'reject' | 'withdraw' | 'cancel' | 'r
 
 export async function actOnRentalOrder(
   id: string,
-  action: Exclude<RentalOrderAction, 'reconfirm'> | { termsVersion: number },
+  action:
+    | { type: 'accept' | 'reconfirm'; termsVersion: number }
+    | { type: 'reject' | 'withdraw' | 'cancel' },
 ) {
-  const reconfirm = typeof action !== 'string'
-  const path = reconfirm ? RENTAL_ORDER_ROUTES.reconfirm(id) : RENTAL_ORDER_ROUTES[action](id)
   return RentalOrderSchema.parse(
-    await apiRequest(path, { method: 'POST', body: reconfirm ? action : undefined }),
+    await apiRequest(RENTAL_ORDER_ROUTES[action.type](id), {
+      method: 'POST',
+      body: 'termsVersion' in action ? { termsVersion: action.termsVersion } : undefined,
+    }),
   )
 }

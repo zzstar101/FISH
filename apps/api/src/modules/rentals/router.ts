@@ -131,7 +131,12 @@ export function createRentalsRouter(options: RentalsRouterOptions) {
     try {
       const id = requireListingId(c)
       // The order transaction acquires the governance locks for both participants.
-      const { order, created } = await options.orders.request(c.get('userId'), id, parsed.data)
+      const { order, created } = await options.orders.request(
+        c.get('userId'),
+        id,
+        parsed.data,
+        c.req.raw.signal,
+      )
       return c.json(order, created ? 201 : 200)
     } catch (error) {
       if (error instanceof RentalServiceError) return toErrorResponse(c, error)

@@ -23,19 +23,22 @@ import { rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
 import { decodePublicId, encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
-import { lockUserWrites } from '../governance/lock'
+import { tryLockUserWrites } from '../governance/lock'
 import { ACTIVE_RESTRICTION_WHERE } from '../governance/store'
 
 type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 type RentalListing = typeof listings.$inferSelect
 type EventType = typeof rentalOrderEvents.$inferInsert.type
 type Action =
-  | { type: 'accept' | 'reject' | 'withdraw' | 'cancel' }
+  | { type: 'reject' }
+  | { type: 'withdraw' }
+  | { type: 'cancel' }
+  | { type: 'accept'; termsVersion: number }
   | { type: 'reconfirm'; termsVersion: number }
 
 export class RentalOrderError extends Error {
   constructor(
-    readonly status: 403 | 404 | 409 | 422,
+    readonly status: 403 | 404 | 409 | 422 | 503,
     readonly code: string,
     message: string,
   ) {
@@ -119,23 +122,43 @@ function toOrder(
   }
 }
 
+const PARTY_LOCK_BUSY = Symbol('rental party lock busy')
+
+async function withRentalWrite<T>(
+  db: Db,
+  run: (tx: Transaction) => Promise<T | typeof PARTY_LOCK_BUSY>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const deadline = performance.now() + 10_000
+  while (!signal?.aborted && performance.now() < deadline) {
+    const result = await db.transaction(run)
+    if (result !== PARTY_LOCK_BUSY) return result
+    await Bun.sleep(Math.max(0, Math.min(40, deadline - performance.now())))
+  }
+  throw new RentalOrderError(503, 'USER_GUARD_BUSY', '操作繁忙，请稍后重试')
+}
+
 async function lockParties(tx: Transaction, actorId: string, otherId: string) {
   const partyIds = [...new Set([actorId, otherId])].sort()
-  for (const userId of partyIds) await tx.execute(lockUserWrites(userId))
+  // guard.publish holds this lock in a separate pool while using the business pool.
+  // Release the transaction on contention so waiters cannot exhaust that pool.
+  for (const userId of partyIds) {
+    const [lock] = await tx.execute<{ locked: boolean }>(tryLockUserWrites(userId))
+    if (!lock?.locked) return PARTY_LOCK_BUSY
+  }
 
   // Account deletion also locks the user before updating any listings.
-  const accounts = await tx
+  return tx
     .select({ id: users.id, status: users.accountStatus, authStatus: users.authStatus })
     .from(users)
     .where(inArray(users.id, partyIds))
     .orderBy(users.id)
     .for('share')
-  return accounts
 }
 
 async function assertEligible(
   tx: Transaction,
-  accounts: Awaited<ReturnType<typeof lockParties>>,
+  accounts: Exclude<Awaited<ReturnType<typeof lockParties>>, symbol>,
   partyIds: string[],
 ) {
   if (
@@ -292,77 +315,91 @@ export function createRentalOrderStore(db: Db) {
       }
     },
 
-    async request(actorId: string, listingId: string, input: RentalRequestInput) {
-      return db.transaction(async (tx) => {
-        const [reference] = await tx
-          .select(listingOwnerColumn)
-          .from(listings)
-          .where(and(eq(listings.id, listingId), eq(listings.listingType, 'RENTAL')))
-        if (!reference) throw rentalNotFound()
-        const accounts = await lockParties(tx, actorId, reference.ownerId)
+    async request(
+      actorId: string,
+      listingId: string,
+      input: RentalRequestInput,
+      signal?: AbortSignal,
+    ) {
+      return withRentalWrite(
+        db,
+        async (tx) => {
+          const [reference] = await tx
+            .select(listingOwnerColumn)
+            .from(listings)
+            .where(and(eq(listings.id, listingId), eq(listings.listingType, 'RENTAL')))
+          if (!reference) throw rentalNotFound()
+          const accounts = await lockParties(tx, actorId, reference.ownerId)
+          if (accounts === PARTY_LOCK_BUSY) return PARTY_LOCK_BUSY
 
-        const [replay] = await tx
-          .select({ order: rentalOrders, elapsed })
-          .from(rentalOrders)
-          .where(
-            and(
-              eq(rentalOrders.renterId, actorId),
-              eq(rentalOrders.clientRequestId, input.clientRequestId),
-            ),
-          )
-        if (replay) {
-          const { order: existing } = replay
-          if (
-            existing.listingId !== listingId ||
-            existing.startDate !== input.startDate ||
-            existing.endDateExclusive !== input.endDateExclusive ||
-            existing.requestedTermsVersion !== input.termsVersion
-          ) {
-            throw new RentalOrderError(409, 'IDEMPOTENCY_KEY_REUSED', '该申请标识已用于另一笔预约')
+          const [replay] = await tx
+            .select({ order: rentalOrders, elapsed })
+            .from(rentalOrders)
+            .where(
+              and(
+                eq(rentalOrders.renterId, actorId),
+                eq(rentalOrders.clientRequestId, input.clientRequestId),
+              ),
+            )
+          if (replay) {
+            const { order: existing } = replay
+            if (
+              existing.listingId !== listingId ||
+              existing.startDate !== input.startDate ||
+              existing.endDateExclusive !== input.endDateExclusive ||
+              existing.requestedTermsVersion !== input.termsVersion
+            ) {
+              throw new RentalOrderError(
+                409,
+                'IDEMPOTENCY_KEY_REUSED',
+                '该申请标识已用于另一笔预约',
+              )
+            }
+            const terms = await readTerms(tx, listingId)
+            return { created: false, order: toOrder(existing, actorId, terms, replay.elapsed) }
           }
+
+          const listing = await lockRentalListing(tx, listingId)
           const terms = await readTerms(tx, listingId)
-          return { created: false, order: toOrder(existing, actorId, terms, replay.elapsed) }
-        }
+          if (!isPublicRental(listing) || !terms) throw rentalNotFound()
+          if (listing.sellerId === actorId) {
+            throw new RentalOrderError(403, 'RENTAL_SELF_REQUEST', '不能预约自己发布的商品')
+          }
+          await assertEligible(tx, accounts, [actorId, listing.sellerId])
+          if (terms.termsVersion !== input.termsVersion) throw termsChanged()
+          const { today, now } = await readClock(tx)
+          const rentCents = priceFor(input, terms, today)
+          const [occupied] = await tx
+            .select({ orderId: rentalDateOccupancies.orderId })
+            .from(rentalDateOccupancies)
+            .where(occupiedRange(listingId, input))
+            .limit(1)
+          if (occupied) throw dateOccupied()
 
-        const listing = await lockRentalListing(tx, listingId)
-        const terms = await readTerms(tx, listingId)
-        if (!isPublicRental(listing) || !terms) throw rentalNotFound()
-        if (listing.sellerId === actorId) {
-          throw new RentalOrderError(403, 'RENTAL_SELF_REQUEST', '不能预约自己发布的商品')
-        }
-        await assertEligible(tx, accounts, [actorId, listing.sellerId])
-        if (terms.termsVersion !== input.termsVersion) throw termsChanged()
-        const { today, now } = await readClock(tx)
-        const rentCents = priceFor(input, terms, today)
-        const [occupied] = await tx
-          .select({ orderId: rentalDateOccupancies.orderId })
-          .from(rentalDateOccupancies)
-          .where(occupiedRange(listingId, input))
-          .limit(1)
-        if (occupied) throw dateOccupied()
-
-        const [order] = await tx
-          .insert(rentalOrders)
-          .values({
-            ...terms,
-            listingId,
-            ownerId: listing.sellerId,
-            renterId: actorId,
-            clientRequestId: input.clientRequestId,
-            requestedTermsVersion: input.termsVersion,
-            startDate: input.startDate,
-            endDateExclusive: input.endDateExclusive,
-            titleSnapshot: listing.title,
-            rentCents,
-            expiresAt: new Date(now.getTime() + RENTAL_REQUEST_TTL_HOURS * 3_600_000),
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning()
-        if (!order) throw new Error('Could not insert rental order')
-        await addEvent(tx, order, 'REQUESTED', actorId, now)
-        return { created: true, order: toOrder(order, actorId) }
-      })
+          const [order] = await tx
+            .insert(rentalOrders)
+            .values({
+              ...terms,
+              listingId,
+              ownerId: listing.sellerId,
+              renterId: actorId,
+              clientRequestId: input.clientRequestId,
+              requestedTermsVersion: input.termsVersion,
+              startDate: input.startDate,
+              endDateExclusive: input.endDateExclusive,
+              titleSnapshot: listing.title,
+              rentCents,
+              expiresAt: new Date(now.getTime() + RENTAL_REQUEST_TTL_HOURS * 3_600_000),
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning()
+          if (!order) throw new Error('Could not insert rental order')
+          await addEvent(tx, order, 'REQUESTED', actorId, now)
+          return { created: true, order: toOrder(order, actorId) }
+        },
+        signal,
+      )
     },
 
     async list(actorId: string, query: RentalOrderListQuery): Promise<RentalOrderList> {
@@ -404,119 +441,145 @@ export function createRentalOrderStore(db: Db) {
       return toOrder(row.order, actorId, row.terms, row.elapsed)
     },
 
-    async act(actorId: string, orderId: string, action: Action): Promise<RentalOrder> {
-      const result = await db.transaction(async (tx) => {
-        const [reference] = await tx
-          .select({
-            listingId: rentalOrders.listingId,
-            ownerId: rentalOrders.ownerId,
-            renterId: rentalOrders.renterId,
-          })
-          .from(rentalOrders)
-          .where(eq(rentalOrders.id, orderId))
-        if (!reference || (actorId !== reference.ownerId && actorId !== reference.renterId))
-          throw orderNotFound()
+    async act(
+      actorId: string,
+      orderId: string,
+      action: Action,
+      signal?: AbortSignal,
+    ): Promise<RentalOrder> {
+      const result = await withRentalWrite(
+        db,
+        async (tx) => {
+          const [reference] = await tx
+            .select({
+              listingId: rentalOrders.listingId,
+              ownerId: rentalOrders.ownerId,
+              renterId: rentalOrders.renterId,
+            })
+            .from(rentalOrders)
+            .where(eq(rentalOrders.id, orderId))
+          if (!reference || (actorId !== reference.ownerId && actorId !== reference.renterId))
+            throw orderNotFound()
 
-        if (
-          ((action.type === 'accept' || action.type === 'reject') &&
-            actorId !== reference.ownerId) ||
-          ((action.type === 'withdraw' || action.type === 'reconfirm') &&
-            actorId !== reference.renterId)
-        ) {
-          throw new RentalOrderError(403, 'RENTAL_ORDER_ACTION_FORBIDDEN', '当前角色不能执行此操作')
-        }
-
-        const accounts = await lockParties(
-          tx,
-          actorId,
-          actorId === reference.ownerId ? reference.renterId : reference.ownerId,
-        )
-        const listing = await lockRentalListing(tx, reference.listingId)
-        const order = await lockRentalOrder(tx, orderId)
-        const bothParties = action.type === 'accept' || action.type === 'reconfirm'
-        await assertEligible(
-          tx,
-          accounts,
-          bothParties ? [order.ownerId, order.renterId] : [actorId],
-        )
-
-        const { today, now } = await readClock(tx)
-        if (order.status === 'EXPIRED') return null
-        if (order.status === 'REQUESTED' && order.expiresAt <= now) {
-          await updateOrder(tx, order, { status: 'EXPIRED' }, 'EXPIRED', null, now)
-          return null
-        }
-
-        if (action.type === 'cancel') {
-          if (order.status === 'CANCELLED') return toOrder(order, actorId)
-          if (order.firstPickupConfirmedAt !== null) {
-            throw new RentalOrderError(409, 'RENTAL_PICKUP_STARTED', '已开始取物确认，不能取消预约')
+          if (
+            ((action.type === 'accept' || action.type === 'reject') &&
+              actorId !== reference.ownerId) ||
+            ((action.type === 'withdraw' || action.type === 'reconfirm') &&
+              actorId !== reference.renterId)
+          ) {
+            throw new RentalOrderError(
+              403,
+              'RENTAL_ORDER_ACTION_FORBIDDEN',
+              '当前角色不能执行此操作',
+            )
           }
-          if (order.status !== 'ACCEPTED') throw invalidStatus()
-          await tx.delete(rentalDateOccupancies).where(eq(rentalDateOccupancies.orderId, order.id))
-          return toOrder(
-            await updateOrder(tx, order, { status: 'CANCELLED' }, 'CANCELLED', actorId, now),
-            actorId,
-          )
-        }
 
-        if (action.type === 'reject' || action.type === 'withdraw') {
-          const status = action.type === 'reject' ? 'REJECTED' : 'WITHDRAWN'
-          if (order.status === status) return toOrder(order, actorId)
+          const accounts = await lockParties(
+            tx,
+            actorId,
+            actorId === reference.ownerId ? reference.renterId : reference.ownerId,
+          )
+          if (accounts === PARTY_LOCK_BUSY) return PARTY_LOCK_BUSY
+          const listing = await lockRentalListing(tx, reference.listingId)
+          const order = await lockRentalOrder(tx, orderId)
+          await assertEligible(tx, accounts, [actorId])
+
+          const { today, now } = await readClock(tx)
+          if (order.status === 'EXPIRED') return null
+          if (order.status === 'REQUESTED' && order.expiresAt <= now) {
+            await updateOrder(tx, order, { status: 'EXPIRED' }, 'EXPIRED', null, now)
+            return null
+          }
+
+          if (action.type === 'cancel') {
+            if (order.status === 'CANCELLED') return toOrder(order, actorId)
+            if (order.firstPickupConfirmedAt !== null) {
+              throw new RentalOrderError(
+                409,
+                'RENTAL_PICKUP_STARTED',
+                '已开始取物确认，不能取消预约',
+              )
+            }
+            if (order.status !== 'ACCEPTED') throw invalidStatus()
+            await tx
+              .delete(rentalDateOccupancies)
+              .where(eq(rentalDateOccupancies.orderId, order.id))
+            return toOrder(
+              await updateOrder(tx, order, { status: 'CANCELLED' }, 'CANCELLED', actorId, now),
+              actorId,
+            )
+          }
+
+          if (action.type === 'reject' || action.type === 'withdraw') {
+            const status = action.type === 'reject' ? 'REJECTED' : 'WITHDRAWN'
+            if (order.status === status) return toOrder(order, actorId)
+            if (order.status !== 'REQUESTED') throw invalidStatus()
+            return toOrder(await updateOrder(tx, order, { status }, status, actorId, now), actorId)
+          }
+
+          if (action.type === 'accept' && order.status === 'ACCEPTED') {
+            if (action.termsVersion !== order.termsVersion) throw termsChanged()
+            return toOrder(order, actorId)
+          }
           if (order.status !== 'REQUESTED') throw invalidStatus()
-          return toOrder(await updateOrder(tx, order, { status }, status, actorId, now), actorId)
-        }
+          await assertEligible(tx, accounts, [
+            actorId === order.ownerId ? order.renterId : order.ownerId,
+          ])
+          const terms = assertBookable(listing, await readTerms(tx, listing.id))
 
-        if (action.type === 'accept' && order.status === 'ACCEPTED') return toOrder(order, actorId)
-        if (order.status !== 'REQUESTED') throw invalidStatus()
-        const terms = assertBookable(listing, await readTerms(tx, listing.id))
+          if (action.type === 'reconfirm') {
+            if (action.termsVersion !== terms.termsVersion) throw termsChanged()
+            if (terms.termsVersion === order.termsVersion) return toOrder(order, actorId)
+            const rentCents = priceFor(order, terms, today)
+            const updated = await updateOrder(
+              tx,
+              order,
+              { ...terms, rentCents },
+              'TERMS_RECONFIRMED',
+              actorId,
+              now,
+            )
+            return toOrder(updated, actorId)
+          }
 
-        if (action.type === 'reconfirm') {
-          if (action.termsVersion !== terms.termsVersion) throw termsChanged()
-          if (terms.termsVersion === order.termsVersion) return toOrder(order, actorId)
-          const rentCents = priceFor(order, terms, today)
-          const updated = await updateOrder(
-            tx,
-            order,
-            { ...terms, rentCents },
-            'TERMS_RECONFIRMED',
-            actorId,
-            now,
+          if (
+            action.termsVersion !== order.termsVersion ||
+            order.termsVersion !== terms.termsVersion
+          ) {
+            throw termsChanged()
+          }
+          priceFor(order, terms, today)
+          const dates = Array.from(
+            { length: rentalDays(order.startDate, order.endDateExclusive) },
+            (_, index) => ({
+              listingId: order.listingId,
+              orderId: order.id,
+              rentalDate: addRentalDays(order.startDate, index),
+            }),
           )
-          return toOrder(updated, actorId)
-        }
-
-        if (order.termsVersion !== terms.termsVersion) throw termsChanged()
-        priceFor(order, terms, today)
-        const dates = Array.from(
-          { length: rentalDays(order.startDate, order.endDateExclusive) },
-          (_, index) => ({
-            listingId: order.listingId,
-            orderId: order.id,
-            rentalDate: addRentalDays(order.startDate, index),
-          }),
-        )
-        const inserted = await tx
-          .insert(rentalDateOccupancies)
-          .values(dates)
-          .onConflictDoNothing({
-            target: [rentalDateOccupancies.listingId, rentalDateOccupancies.rentalDate],
-          })
-          .returning({ rentalDate: rentalDateOccupancies.rentalDate })
-        // A conflict may leave a partial INSERT. Throwing rolls back all date rows.
-        if (inserted.length !== dates.length) throw dateOccupied()
-        return toOrder(
-          await updateOrder(
-            tx,
-            order,
-            { status: 'ACCEPTED', acceptedAt: now },
-            'ACCEPTED',
+          const inserted = await tx
+            .insert(rentalDateOccupancies)
+            .values(dates)
+            .onConflictDoNothing({
+              target: [rentalDateOccupancies.listingId, rentalDateOccupancies.rentalDate],
+            })
+            .returning({ rentalDate: rentalDateOccupancies.rentalDate })
+          // A conflict may leave a partial INSERT. Throwing rolls back all date rows.
+          if (inserted.length !== dates.length) throw dateOccupied()
+          return toOrder(
+            await updateOrder(
+              tx,
+              order,
+              { status: 'ACCEPTED', acceptedAt: now },
+              'ACCEPTED',
+              actorId,
+              now,
+            ),
             actorId,
-            now,
-          ),
-          actorId,
-        )
-      })
+          )
+        },
+        signal,
+      )
       // Expiry is a committed business outcome, even though the HTTP response is 409.
       if (!result) throw requestExpired()
       return result

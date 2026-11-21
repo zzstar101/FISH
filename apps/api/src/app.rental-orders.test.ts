@@ -26,6 +26,8 @@ import { and, eq, sql } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/bun-sql/migrator'
 import { createApp } from './app'
 import { createTestUser, type TestUserSession } from './modules/auth/testing'
+import { lockUserWrites } from './modules/governance/lock'
+import { createRentalOrderStore } from './modules/rentals/order-store'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('租赁订单集成测试需要 DATABASE_URL')
@@ -105,6 +107,10 @@ function application(start: number, end: number) {
   }
 }
 
+function accept(orderId: string, actor = owner, termsVersion = 1) {
+  return post(routes.accept(orderId), actor, { termsVersion })
+}
+
 async function request(listingId: string, actor: TestUserSession, start: number, end: number) {
   const response = await post(routes.request(listingId), actor, application(start, end))
   expect(response.status).toBe(201)
@@ -174,13 +180,15 @@ test('申请幂等，服务端按日计费，严格限制输入和访问权限',
     409,
     'IDEMPOTENCY_KEY_REUSED',
   )
+  const competing = await request(listing.publicId, otherRenter, 2, 5)
+  expect((await accept(competing.id)).status).toBe(200)
+  const replay = await post(endpoint, renter, payload)
+  expect(replay.status).toBe(200)
+  expect(RentalOrderSchema.parse(await replay.json()).id).toBe(first.id)
+
   await expectError(await get(routes.detail(first.id), otherRenter), 404, 'RENTAL_ORDER_NOT_FOUND')
-  await expectError(await post(routes.accept(first.id), otherRenter), 404, 'RENTAL_ORDER_NOT_FOUND')
-  await expectError(
-    await post(routes.accept(first.id), renter),
-    403,
-    'RENTAL_ORDER_ACTION_FORBIDDEN',
-  )
+  await expectError(await accept(first.id, otherRenter), 404, 'RENTAL_ORDER_NOT_FOUND')
+  await expectError(await accept(first.id, renter), 403, 'RENTAL_ORDER_ACTION_FORBIDDEN')
   await expectError(
     await post(routes.reconfirm(first.id), owner, { termsVersion: 1 }),
     403,
@@ -197,10 +205,7 @@ test('重叠接单只赢一单且零部分占用，相邻租期可以接单，�
   const listing = await addListing()
   const first = await request(listing.publicId, renter, 10, 13)
   const second = await request(listing.publicId, otherRenter, 12, 15)
-  const outcomes = await Promise.all([
-    post(routes.accept(first.id), owner),
-    post(routes.accept(second.id), owner),
-  ])
+  const outcomes = await Promise.all([accept(first.id, owner), accept(second.id, owner)])
   expect(outcomes.map((response) => response.status).sort()).toEqual([200, 409])
   const winner = outcomes[0]?.status === 200 ? first : second
   const loser = winner.id === first.id ? second : first
@@ -222,7 +227,7 @@ test('重叠接单只赢一单且零部分占用，相邻租期可以接单，�
 
   const boundary = winner.id === first.id ? 13 : 15
   const next = await request(listing.publicId, renter, boundary, boundary + 1)
-  expect((await post(routes.accept(next.id), owner)).status).toBe(200)
+  expect((await accept(next.id, owner)).status).toBe(200)
   const query = new URLSearchParams({ startDate: date(10), endDateExclusive: date(17) })
   const availability = RentalAvailabilitySchema.parse(
     await (await get(`${routes.availability(listing.publicId)}?${query}`)).json(),
@@ -246,7 +251,7 @@ test('最早可租日要求连续满足最短租期，归还当天可再次预�
   const listing = await addListing()
   await db.update(rentalTerms).set({ minDays: 2 }).where(eq(rentalTerms.listingId, listing.id))
   const order = await request(listing.publicId, renter, 1, 3)
-  expect((await post(routes.accept(order.id), owner)).status).toBe(200)
+  expect((await accept(order.id, owner)).status).toBe(200)
   const detail = RentalDetailSchema.parse(
     await (await get(RENTAL_ROUTES.detail(listing.publicId))).json(),
   )
@@ -268,7 +273,7 @@ test('改日租价、押金和规则均触发重确认，接单后保留确认�
       body: JSON.stringify(change),
     })
     expect(edit.status).toBe(200)
-    await expectError(await post(routes.accept(first.id), owner), 409, 'RENTAL_TERMS_CHANGED')
+    await expectError(await accept(first.id, owner, version), 409, 'RENTAL_TERMS_CHANGED')
     const stale = RentalOrderSchema.parse(await (await get(routes.detail(first.id), renter)).json())
     expect(stale.currentTerms).toMatchObject({ ...change, termsVersion: version + 1 })
     await expectError(
@@ -287,9 +292,16 @@ test('改日租价、押金和规则均触发重确认，接单后保留确认�
     })
     expect(updated.terms).toMatchObject({ ...change, termsVersion: version })
   }
-  const accepted = RentalOrderSchema.parse(
-    await (await post(routes.accept(first.id), owner)).json(),
+  // The owner still has the original version open while the renter reconfirms the new one.
+  await expectError(
+    await accept(first.id, owner, first.terms.termsVersion),
+    409,
+    'RENTAL_TERMS_CHANGED',
   )
+  expect(await occupancies(listing.id)).toEqual([])
+  const acceptance = await accept(first.id, owner, version)
+  expect(acceptance.status).toBe(200)
+  const accepted = RentalOrderSchema.parse(await acceptance.json())
   await db
     .update(rentalTerms)
     .set({ rules: '新规则', termsVersion: version + 1 })
@@ -315,7 +327,7 @@ test('等待商品锁期间过期，返回 409 前已提交 EXPIRED 和唯一事
       .from(listings)
       .where(eq(listings.id, listing.id))
       .for('update')
-    acceptance = post(routes.accept(order.id), owner)
+    acceptance = accept(order.id, owner)
     const deadline = performance.now() + 1000
     let blocked = false
     while (performance.now() < deadline && !blocked) {
@@ -337,7 +349,7 @@ test('等待商品锁期间过期，返回 409 前已提交 EXPIRED 和唯一事
   })
   if (!acceptance) throw new Error('Expected a waiting acceptance')
   await expectError(await acceptance, 409, 'RENTAL_REQUEST_EXPIRED')
-  await expectError(await post(routes.accept(order.id), owner), 409, 'RENTAL_REQUEST_EXPIRED')
+  await expectError(await accept(order.id, owner), 409, 'RENTAL_REQUEST_EXPIRED')
   expect((await db.select().from(rentalOrders).where(eq(rentalOrders.id, id)))[0]?.status).toBe(
     'EXPIRED',
   )
@@ -380,16 +392,16 @@ test('双方按角色独立分页，接单复核治理，下架后已接单仍�
     reason: '验收',
   })
   try {
-    await expectError(await post(routes.accept(third.id), owner), 403, 'USER_RESTRICTED')
+    await expectError(await accept(third.id, owner), 403, 'USER_RESTRICTED')
     expect(
       RentalOrderSchema.parse(await (await post(routes.reject(third.id), owner)).json()).status,
     ).toBe('REJECTED')
   } finally {
     await db.delete(userRestrictions).where(eq(userRestrictions.userId, otherRenter.userId))
   }
-  expect((await post(routes.accept(first.id), owner)).status).toBe(200)
+  expect((await accept(first.id, owner)).status).toBe(200)
   await db.update(listings).set({ status: 'OFFLINE' }).where(eq(listings.id, listing.id))
-  await expectError(await post(routes.accept(second.id), owner), 409, 'RENTAL_NOT_BOOKABLE')
+  await expectError(await accept(second.id, owner), 409, 'RENTAL_NOT_BOOKABLE')
   expect((await get(routes.detail(first.id), renter)).status).toBe(200)
   await db
     .update(rentalOrders)
@@ -401,4 +413,67 @@ test('双方按角色独立分页，接单复核治理，下架后已接单仍�
   expect(
     RentalOrderSchema.parse(await (await post(routes.withdraw(second.id), renter)).json()).status,
   ).toBe('WITHDRAWN')
+})
+
+test('治理锁竞争时预约让出业务连接，持锁方仍可完成商品更新', async () => {
+  const listing = await addListing()
+  const businessDb = createDb(scratchUrl.toString(), { max: 1 })
+  const store = createRentalOrderStore(businessDb)
+  let waitForRequest: ReturnType<typeof store.request> | undefined
+  let updatedWhileLocked = false
+  try {
+    // Separate pools mirror the publish guard and the protected edit's database access.
+    await db.transaction(async (guardTx) => {
+      await guardTx.execute(lockUserWrites(owner.userId))
+      waitForRequest = store.request(renter.userId, listing.id, application(53, 54))
+      await Bun.sleep(100)
+      const edit = businessDb
+        .update(listings)
+        .set({ title: '仍可编辑的投影仪' })
+        .where(eq(listings.id, listing.id))
+      updatedWhileLocked = await Promise.race([
+        edit.then(() => true),
+        Bun.sleep(800).then(() => false),
+      ])
+    })
+    if (!waitForRequest) throw new Error('Expected a competing rental request')
+    const result = await waitForRequest
+    expect(updatedWhileLocked).toBe(true)
+    expect(result.order.title).toBe('仍可编辑的投影仪')
+  } finally {
+    await businessDb.$client.close()
+  }
+})
+
+test('承租人已受限时，合资格出租人仍会提交已超时订单的过期状态', async () => {
+  const listing = await addListing()
+  const order = await request(listing.publicId, renter, 50, 51)
+  const id = orderUuid(order.id)
+  await db
+    .update(rentalOrders)
+    .set({
+      createdAt: sql`clock_timestamp() - interval '2 hours 1 second'`,
+      expiresAt: sql`clock_timestamp() - interval '1 second'`,
+    })
+    .where(eq(rentalOrders.id, id))
+  await db.insert(userRestrictions).values({
+    userId: renter.userId,
+    actorUserId: owner.userId,
+    type: 'PUBLISH_RESTRICT',
+    reason: '验收',
+  })
+  try {
+    await expectError(await accept(order.id), 409, 'RENTAL_REQUEST_EXPIRED')
+    expect((await db.select().from(rentalOrders).where(eq(rentalOrders.id, id)))[0]?.status).toBe(
+      'EXPIRED',
+    )
+    expect(
+      await db.$count(
+        rentalOrderEvents,
+        and(eq(rentalOrderEvents.orderId, id), eq(rentalOrderEvents.type, 'EXPIRED')),
+      ),
+    ).toBe(1)
+  } finally {
+    await db.delete(userRestrictions).where(eq(userRestrictions.userId, renter.userId))
+  }
 })

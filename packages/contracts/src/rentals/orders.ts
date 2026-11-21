@@ -53,7 +53,7 @@ export const RentalRequestInputSchema = z
   })
   .refine(validRange, rangeValidation)
 
-export const RentalReconfirmInputSchema = z.strictObject({ termsVersion })
+export const RentalOrderTermsVersionInputSchema = z.strictObject({ termsVersion })
 
 export const RentalOrderRoleSchema = z.enum(['renter', 'owner'])
 

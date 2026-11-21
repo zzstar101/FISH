@@ -59,8 +59,13 @@ function OrderDetail({ id }: { id: string }) {
 
   async function act(action: RentalOrderAction) {
     if (!order || busy.current || loading) return
-    const currentTerms = order.currentTerms
-    if (action === 'reconfirm' && !currentTerms) return
+    const termsVersion =
+      action === 'reconfirm' ? order.currentTerms?.termsVersion : order.terms.termsVersion
+    if (termsVersion === undefined) return
+    const mutation: Parameters<typeof actOnRentalOrder>[1] =
+      action === 'accept' || action === 'reconfirm'
+        ? { type: action, termsVersion }
+        : { type: action }
     busy.current = true
     setPendingAction(action)
     setMessage('')
@@ -73,11 +78,7 @@ function OrderDetail({ id }: { id: string }) {
             : `确认${RENTAL_ACTION_LABELS[action]}？`,
       })
       if (!result.confirm) return
-      if (action === 'reconfirm' && currentTerms) {
-        setOrder(await actOnRentalOrder(order.id, { termsVersion: currentTerms.termsVersion }))
-      } else if (action !== 'reconfirm') {
-        setOrder(await actOnRentalOrder(order.id, action))
-      }
+      setOrder(await actOnRentalOrder(order.id, mutation))
     } catch (error) {
       setMessage(isApiError(error) ? error.message : '操作结果未确认，请刷新订单后重试')
       await load()
