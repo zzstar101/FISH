@@ -85,8 +85,26 @@ const recallExpired = () =>
  */
 const contentBlocked = () =>
   new MessageServiceError(422, 'MESSAGE_CONTENT_BLOCKED', '消息包含不允许发送的内容')
-const moderationUnavailable = () =>
-  new MessageServiceError(503, 'CONTENT_MODERATION_UNAVAILABLE', '内容审核暂时不可用，请稍后重试')
+/**
+ * 审核不可用时的兜底结论：能归因到具体 provider 就记一条 REVIEW 进人工队列；
+ * 归因不了（未包装异常）返回 null，消息照常投递，只留 warn 日志。
+ */
+function unavailableReview(error: unknown): ChatModerationResult | null {
+  if (!(error instanceof ContentModerationError) || error.provider === null) return null
+  return {
+    decision: 'REVIEW',
+    provider: error.provider,
+    transport: error.provider === 'TENCENT_TMS' ? 'tencent' : 'local',
+    providerRequestId: error.requestId,
+    policyVersion: 'moderation-unavailable',
+    suggestion: 'Review',
+    label: null,
+    subLabel: null,
+    score: null,
+    matchedRules: [],
+    matchedTermsMasked: [],
+  }
+}
 
 /**
  * 审核结论 → 审计行（与消息同事务写入）。
@@ -456,27 +474,27 @@ export function createMessageService({
       const replyToId = await assertReplyTargetUsable(store, conversationId, input.replyToId)
 
       /*
-       * #694 M1：文字在**写可见消息之前**送审。
+       * #694 M1（2026-11-22 口径调整）：文字送审只用于**留痕与事后处置**，不再阻断投递。
        *
-       * - 上游调用不持事务、不持行锁（provider 层已有超时与有限重试）；
        * - BLOCK：不落消息行，直接 422（客户端改文案后应换一个 clientRequestId）；
-       * - REVIEW：落 PENDING_REVIEW 行，只有发送者能读到，人工复核后再投递；
-       * - ALLOW：落 DELIVERED 行，走原有的插入/幂等/推送路径；
-       * - 上游异常：fail-closed 503，库里不留任何行——这是「没有结论就不放行」。
+       * - REVIEW：落 DELIVERED 行 + PENDING 审核记录，消息照常送达，进人工复核队列；
+       * - ALLOW：落 DELIVERED 行 + SETTLED 记录，走原有的插入/幂等/推送路径；
+       * - 上游异常：仍然投递（fail-open），有 provider 可归因时补一条 PENDING 记录
+       *   转人工——聊天里「发不出去」比「晚一点被发现」代价高得多。
        */
-      let moderation: ChatModerationResult
+      let moderation: ChatModerationResult | null
       try {
         moderation = await chatModeration.moderateText({ content })
       } catch (error) {
-        // 并发窗口：同键的第一次可能已经提交，先重放；重放不到才 fail-closed。
+        // 并发窗口：同键的第一次可能已经提交，先重放。
         const replayed = await replayCommitted()
         if (replayed) return replayed
         /*
-         * 任何上游拒绝（包括策略层未包装的异常）都转成 503：聊天审核没有「放行」的兜底
-         * 分支。日志只记可诊断的元数据，不记正文与用户标识。
+         * 上游不可用不再 fail-closed：消息照常投递，能归因的补一条 PENDING 记录
+         * （管理端按「机器没把握」复核）。日志只记诊断元数据，不记正文与用户标识。
          */
         console.warn(
-          '[chat-moderation] 审核失败，按 503 fail-closed',
+          '[chat-moderation] 审核不可用，消息照常投递并转人工',
           error instanceof ContentModerationError
             ? {
                 provider: error.provider,
@@ -490,9 +508,9 @@ export function createMessageService({
                 errorName: error instanceof Error ? error.name : typeof error,
               },
         )
-        throw moderationUnavailable()
+        moderation = unavailableReview(error)
       }
-      if (moderation.decision === 'BLOCK') {
+      if (moderation?.decision === 'BLOCK') {
         // 并发窗口：同键第一次可能已经以 ALLOW 提交，重放而不是报 422。
         const replayed = await replayCommitted()
         if (replayed) return replayed
@@ -510,8 +528,8 @@ export function createMessageService({
         })
         throw contentBlocked()
       }
-      const visibility: MessageVisibility =
-        moderation.decision === 'REVIEW' ? 'PENDING_REVIEW' : 'DELIVERED'
+      // 文字一律投递：REVIEW 只影响审核记录状态（PENDING），不影响可见性。
+      const visibility: MessageVisibility = 'DELIVERED'
       /*
        * 审核在途期间对方可能刚拉黑：进入送审前的守卫已经判过一次，这里必须再判一次
        * （送审是一次可能数百毫秒的网络往返），否则会投递一条「发送时未拉黑、投递时已
@@ -521,19 +539,17 @@ export function createMessageService({
 
       let row: MessageRow
       try {
-        // 审核结论与消息同事务落库：ALLOW 直接 SETTLED，REVIEW 进人工队列。
-        const record = moderationRecord(
-          moderation,
-          visibility === 'DELIVERED' ? 'SETTLED' : 'PENDING',
-        )
-        row = await store.insertText(
-          conversationId,
-          userId,
-          content,
-          visibility === 'DELIVERED'
-            ? { key, replyToId, visibility: 'DELIVERED', moderation: record }
-            : { key, replyToId, visibility, moderation: record },
-        )
+        // 审核结论与消息同事务落库：ALLOW 直接 SETTLED，REVIEW（含上游不可用）进人工队列。
+        const record =
+          moderation === null
+            ? null
+            : moderationRecord(moderation, moderation.decision === 'REVIEW' ? 'PENDING' : 'SETTLED')
+        row = await store.insertText(conversationId, userId, content, {
+          key,
+          replyToId,
+          visibility,
+          moderation: record,
+        })
       } catch (error) {
         if (error instanceof MessageIdempotencyConflictError) throw idempotencyConflict()
         /*

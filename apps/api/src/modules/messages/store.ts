@@ -485,8 +485,12 @@ async function insertUserMessage(
   if (visibility !== 'DELIVERED' && !moderation) {
     throw new Error(`消息可见性 ${visibility} 必须同时写入审核记录`)
   }
-  if (moderation && (moderation.status === 'PENDING') !== (visibility === 'PENDING_REVIEW')) {
-    throw new Error(`消息可见性 ${visibility} 与审核记录状态 ${moderation.status} 不一致`)
+  // #694 口径调整：文本 `REVIEW` 不再阻断投递，`PENDING` 记录可以挂在 `DELIVERED`
+  // 消息上（进人工队列，但对话照常进行）。只有「待审可见性」必须配 PENDING 记录。
+  if (visibility === 'PENDING_REVIEW' && moderation?.status !== 'PENDING') {
+    throw new Error(
+      `消息可见性 ${visibility} 与审核记录状态 ${moderation?.status ?? 'null'} 不一致`,
+    )
   }
   return db.transaction(async (tx) => {
     if (key) {

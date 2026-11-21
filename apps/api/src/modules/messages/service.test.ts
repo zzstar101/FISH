@@ -890,7 +890,7 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
     })
   })
 
-  test('REVIEW：落 PENDING_REVIEW、记录 PENDING、不推送，仅发送者可见', async () => {
+  test('REVIEW：照常投递、记录 PENDING、双方可见（不再先审后发）', async () => {
     const store = new MemoryMessageStore()
     const pushed: string[] = []
     const service = createMessageService({
@@ -903,8 +903,8 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
       onMessageCreated: (_participants, message) => pushed.push(message.id),
     })
     const dto = await service.sendTextMessage(buyer, conversationA, { content: '加微信聊' })
-    expect(dto.visibility).toBe('PENDING_REVIEW')
-    expect(pushed).toHaveLength(0)
+    expect(dto.visibility).toBe('DELIVERED')
+    expect(pushed).toHaveLength(1)
     expect(store.moderationRecords[0]?.record).toMatchObject({
       decision: 'REVIEW',
       machineDecision: 'REVIEW',
@@ -912,9 +912,9 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
     })
 
     const receiverView = await service.listMessages(seller, conversationA, { limit: 30 })
-    expect(receiverView.items).toHaveLength(0)
+    expect(receiverView.items.map((item) => item.content)).toEqual(['加微信聊'])
     const senderView = await service.listMessages(buyer, conversationA, { limit: 30 })
-    expect(senderView.items.map((item) => item.visibility)).toEqual(['PENDING_REVIEW'])
+    expect(senderView.items.map((item) => item.visibility)).toEqual(['DELIVERED'])
   })
 
   test('BLOCK：422 MESSAGE_CONTENT_BLOCKED，不落消息行、不推送', async () => {
@@ -935,7 +935,7 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
     expect(pushed).toHaveLength(0)
   })
 
-  test('上游故障：503 CONTENT_MODERATION_UNAVAILABLE，不落消息行', async () => {
+  test('上游故障：照常投递；能归因 provider 时补一条 PENDING 记录', async () => {
     const store = new MemoryMessageStore()
     const service = createMessageService({
       store,
@@ -943,14 +943,37 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
       blocks: neverBlocked,
       chatModeration: {
         moderateText: async () => {
-          throw new ContentModerationError({ reason: 'timeout' })
+          throw new ContentModerationError({ reason: 'timeout', provider: 'TENCENT_TMS' })
         },
       },
     })
-    await expect(
-      service.sendTextMessage(buyer, conversationA, { content: '在吗' }),
-    ).rejects.toMatchObject({ status: 503, code: 'CONTENT_MODERATION_UNAVAILABLE' })
-    expect(store.messages).toHaveLength(0)
+    const dto = await service.sendTextMessage(buyer, conversationA, { content: '在吗' })
+    expect(dto.visibility).toBe('DELIVERED')
+    expect(store.messages).toHaveLength(1)
+    expect(store.moderationRecords[0]?.record).toMatchObject({
+      decision: 'REVIEW',
+      status: 'PENDING',
+      policyVersion: 'moderation-unavailable',
+      provider: 'TENCENT_TMS',
+    })
+  })
+
+  test('上游故障且无法归因：照常投递，不写审核记录', async () => {
+    const store = new MemoryMessageStore()
+    const service = createMessageService({
+      store,
+      storage,
+      blocks: neverBlocked,
+      chatModeration: {
+        moderateText: async () => {
+          throw new Error('boom')
+        },
+      },
+    })
+    const dto = await service.sendTextMessage(buyer, conversationA, { content: '在吗' })
+    expect(dto.visibility).toBe('DELIVERED')
+    expect(store.messages).toHaveLength(1)
+    expect(store.moderationRecords).toHaveLength(0)
   })
 
   test('REVIEW 幂等重放：同 clientRequestId 返回同一条，不重复审核/记录/推送', async () => {
@@ -977,11 +1000,12 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
       clientRequestId,
     })
     expect(retry.id).toBe(first.id)
-    expect(retry.visibility).toBe('PENDING_REVIEW')
+    expect(retry.visibility).toBe('DELIVERED')
     expect(calls.count).toBe(1)
     expect(store.messages).toHaveLength(1)
     expect(store.moderationRecords).toHaveLength(1)
-    expect(pushed).toHaveLength(0)
+    // 重放也会补推一次（契约「推送不保证不重不漏」，客户端按 id 去重）。
+    expect(new Set(pushed)).toEqual(new Set([first.id]))
   })
 
   test('审核在途时对方拉黑：插入前复判，403 且不落行（review #716-2）', async () => {
@@ -1029,7 +1053,7 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
     expect(store.messages).toHaveLength(1)
   })
 
-  test('未包装的审核异常也按 503 fail-closed，不漏成 500（review #716-11）', async () => {
+  test('未包装的审核异常不再漏成 500：消息照常投递（review #716-11）', async () => {
     const store = new MemoryMessageStore()
     const service = createMessageService({
       store,
@@ -1041,10 +1065,10 @@ describe('message service: 聊天文字审核（#694 M1）', () => {
         },
       },
     })
-    await expect(
-      service.sendTextMessage(buyer, conversationA, { content: '在吗' }),
-    ).rejects.toMatchObject({ status: 503, code: 'CONTENT_MODERATION_UNAVAILABLE' })
-    expect(store.messages).toHaveLength(0)
+    const dto = await service.sendTextMessage(buyer, conversationA, { content: '在吗' })
+    expect(dto.visibility).toBe('DELIVERED')
+    expect(store.messages).toHaveLength(1)
+    expect(store.moderationRecords).toHaveLength(0)
   })
 
   test('LISTING 消息不进入文字审核', async () => {
