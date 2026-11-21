@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 import type { RentalOrder } from '@fish/contracts/rentals/orders'
-import { rentalOrderActions, rentalStatusLabel, rentalTermsChanges } from '@/pkg-rental/order-view'
+import {
+  rentalOrderActions,
+  rentalStatusLabel,
+  rentalTermsChanges,
+  rentalTermsComparison,
+} from '@/pkg-rental/order-view'
 
 const terms = {
   termsVersion: 1,
@@ -32,17 +37,17 @@ const order: RentalOrder = {
 }
 
 test('重确认展示金额与规则差异，只有承租人能确认新条款', () => {
-  const changed: RentalOrder = {
-    ...order,
-    currentTerms: { ...terms, termsVersion: 2, dailyPriceCents: 700, rules: '面交时检查' },
-  }
-  expect(rentalTermsChanges(changed)).toEqual([
+  const latest = { ...terms, termsVersion: 2, dailyPriceCents: 700, rules: '面交时检查' }
+  const changed: RentalOrder = { ...order, currentTerms: latest }
+  expect(rentalTermsChanges(order.terms, latest, 2)).toEqual([
     { field: '日租金', before: '¥5/天', after: '¥7/天' },
     { field: '出租规则', before: '无额外规则', after: '面交时检查' },
     { field: '租金合计', before: '¥10', after: '¥14' },
   ])
   expect(rentalOrderActions(changed)).toEqual(['withdraw', 'reconfirm'])
   expect(rentalOrderActions({ ...changed, role: 'owner' })).toEqual(['reject'])
+  const reconfirmed = { ...order, terms: latest, currentTerms: null }
+  expect(rentalTermsComparison(reconfirmed, order.terms)).toEqual({ before: terms, after: latest })
 })
 
 test('沿用服务端过期判定和取物限制', () => {

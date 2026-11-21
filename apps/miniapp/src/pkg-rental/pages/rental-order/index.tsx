@@ -1,4 +1,4 @@
-import { type RentalOrder, rentalDays } from '@fish/contracts/rentals/orders'
+import { type RentalOrder, type RentalOrderTerms, rentalDays } from '@fish/contracts/rentals/orders'
 import { RENTAL_DEPOSIT_NOTICE } from '@fish/contracts/rentals/schema'
 import { Button, Text, View } from '@tarojs/components'
 import Taro, { usePullDownRefresh, useRouter } from '@tarojs/taro'
@@ -19,8 +19,9 @@ import {
   RENTAL_ACTION_LABELS,
   rentalOrderActions,
   rentalStatusLabel,
-  rentalTermsChanges,
+  rentalTermsComparison,
 } from '../../order-view'
+import RentalTermsChanges from '../../terms-changes'
 import '../../rental-orders.scss'
 
 function OrderDetail({ id }: { id: string }) {
@@ -28,6 +29,7 @@ function OrderDetail({ id }: { id: string }) {
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
+  const [reviewedTerms, setReviewedTerms] = useState<RentalOrderTerms | null>(null)
   const [pendingAction, setPendingAction] = useState<RentalOrderAction | null>(null)
   const busy = useRef(false)
   const revision = useRef(0)
@@ -59,12 +61,11 @@ function OrderDetail({ id }: { id: string }) {
 
   async function act(action: RentalOrderAction) {
     if (!order || busy.current || loading) return
-    const termsVersion =
-      action === 'reconfirm' ? order.currentTerms?.termsVersion : order.terms.termsVersion
-    if (termsVersion === undefined) return
+    const shownTerms = action === 'reconfirm' ? order.currentTerms : order.terms
+    if (!shownTerms) return
     const mutation: Parameters<typeof actOnRentalOrder>[1] =
       action === 'accept' || action === 'reconfirm'
-        ? { type: action, termsVersion }
+        ? { type: action, termsVersion: shownTerms.termsVersion }
         : { type: action }
     busy.current = true
     setPendingAction(action)
@@ -79,8 +80,12 @@ function OrderDetail({ id }: { id: string }) {
       })
       if (!result.confirm) return
       setOrder(await actOnRentalOrder(order.id, mutation))
+      setReviewedTerms(null)
     } catch (error) {
       setMessage(isApiError(error) ? error.message : '操作结果未确认，请刷新订单后重试')
+      if (isApiError(error) && error.code === 'RENTAL_TERMS_CHANGED') {
+        setReviewedTerms(shownTerms)
+      }
       await load()
     } finally {
       setPendingAction(null)
@@ -107,7 +112,7 @@ function OrderDetail({ id }: { id: string }) {
   }
 
   const actions = rentalOrderActions(order)
-  const changes = rentalTermsChanges(order)
+  const comparison = rentalTermsComparison(order, reviewedTerms)
   const days = rentalDays(order.startDate, order.endDateExclusive)
 
   return (
@@ -133,22 +138,16 @@ function OrderDetail({ id }: { id: string }) {
         <Text className="rental-order__muted">{RENTAL_DEPOSIT_NOTICE.full}</Text>
       </View>
 
-      {order.currentTerms ? (
+      {comparison ? (
         <View className="rental-order__card">
-          <Text className="rental-order__title">出租条款已更新</Text>
-          <Text className="rental-order__muted">承租人确认最新条款后，出租人才可以接单。</Text>
-          {changes.map((change) => (
-            <View key={change.field}>
-              <Text className="rental-order__status">{change.field}</Text>
-              <View>
-                <Text className="rental-order__body">原条款 · {change.before}</Text>
-              </View>
-              <View>
-                <Text className="rental-order__body">新条款 · {change.after}</Text>
-              </View>
-            </View>
-          ))}
-          {days < order.currentTerms.minDays || days > order.currentTerms.maxDays ? (
+          <RentalTermsChanges before={comparison.before} after={comparison.after} days={days} />
+          <Text className="rental-order__muted">
+            {order.currentTerms
+              ? '承租人确认最新条款后，出租人才可以接单。'
+              : '请核对更新后的订单条款。'}
+          </Text>
+          {order.currentTerms &&
+          (days < order.currentTerms.minDays || days > order.currentTerms.maxDays) ? (
             <Text className="rental-order__error">
               原租期超出新条款范围，请重新选择日期发起预约。
             </Text>

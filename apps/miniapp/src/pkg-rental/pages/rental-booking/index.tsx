@@ -1,13 +1,13 @@
 import {
   addRentalDays,
   type RentalAvailability,
-  type RentalRequestInput,
+  type RentalOrderTerms,
   rentalDays,
   shanghaiRentalDate,
 } from '@fish/contracts/rentals/orders'
 import { RENTAL_DEPOSIT_NOTICE, RENTAL_MAX_DAYS } from '@fish/contracts/rentals/schema'
 import { Button, Picker, Text, View } from '@tarojs/components'
-import Taro, { useRouter } from '@tarojs/taro'
+import Taro, { useDidHide, useDidShow, useRouter, useUnload } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import AuthRequired from '@/components/auth-required'
 import LoadError from '@/components/load-error'
@@ -19,8 +19,10 @@ import { fetchRentalAvailability, requestRentalOrder } from '@/features/rental/o
 import { formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
 import { randomUuidV4 } from '@/lib/uuid'
+import RentalTermsChanges from '../../terms-changes'
 import {
   loadPendingRentalRequests,
+  type PendingRentalRequest,
   savePendingRentalRequest,
   updatePendingRentalRequests,
 } from './pending'
@@ -39,9 +41,26 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [message, setMessage] = useState('')
+  const [previousTerms, setPreviousTerms] = useState<RentalOrderTerms | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState<string | null>(null)
   const busy = useRef(false)
+  const visible = useRef(true)
+  useDidShow(() => {
+    visible.current = true
+  })
+  useDidHide(() => {
+    visible.current = false
+  })
+  useUnload(() => {
+    visible.current = false
+  })
+  useEffect(() => {
+    visible.current = true
+    return () => {
+      visible.current = false
+    }
+  }, [])
   const days = endDateExclusive ? rentalDays(startDate, endDateExclusive) : 0
   const through = addRentalDays(startDate, Math.max(30, days))
   const availabilityKey = `${startDate}/${through}/${attempt}`
@@ -51,7 +70,7 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
   const conflict = snapshot?.occupiedDates.some((date) => date < endDateExclusive) ?? false
   const validDuration = terms !== undefined && days >= terms.minDays && days <= terms.maxDays
   const datesAlreadyPending = pending.some(
-    (request) => request.startDate === startDate && request.endDateExclusive === endDateExclusive,
+    ({ input }) => input.startDate === startDate && input.endDateExclusive === endDateExclusive,
   )
   const canSubmit =
     validDuration && !conflict && startDate >= today && !submitting && !datesAlreadyPending
@@ -79,28 +98,33 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
     }
   }
 
-  function record(request: RentalRequestInput, resolved: boolean) {
+  function record(request: PendingRentalRequest, resolved: boolean) {
     setPending((previous) => updatePendingRentalRequests(previous, request, resolved))
     savePendingRentalRequest(userId, listingId, request, resolved)
   }
 
-  async function send(request: RentalRequestInput) {
+  async function send(request: PendingRentalRequest) {
     if (submitted || busy.current) return
     busy.current = true
     setSubmitting(true)
     setMessage('')
     record(request, false)
     try {
-      const order = await requestRentalOrder(listingId, request)
+      const order = await requestRentalOrder(listingId, request.input)
       record(request, true)
       setSubmitted(order.id)
-      await openOrder(order.id)
+      if (visible.current) await openOrder(order.id)
     } catch (error) {
       setMessage(isApiError(error) ? error.message : '提交结果未确认，可重试原申请')
       if (isApiError(error)) {
         // A network or server failure can occur after the order was already committed.
         if (error.status === 422 || error.status === 409 || error.code === 'RENTAL_NOT_FOUND') {
           record(request, true)
+        }
+        if (error.code === 'RENTAL_TERMS_CHANGED') {
+          setPreviousTerms(request.terms)
+          setStartDate(request.input.startDate)
+          setEndDate(request.input.endDateExclusive)
         }
         if (
           ['RENTAL_TERMS_CHANGED', 'RENTAL_DATES_OCCUPIED', 'RENTAL_DATE_PASSED'].includes(
@@ -119,10 +143,13 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
   function submit() {
     if (!canSubmit || !terms) return
     void send({
-      startDate,
-      endDateExclusive,
-      termsVersion: terms.termsVersion,
-      clientRequestId: randomUuidV4(),
+      terms,
+      input: {
+        startDate,
+        endDateExclusive,
+        termsVersion: terms.termsVersion,
+        clientRequestId: randomUuidV4(),
+      },
     })
   }
 
@@ -132,9 +159,9 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
         <View className="rental-order__card">
           <Text className="rental-order__title">有申请待确认结果</Text>
           {pending.map((request) => (
-            <View key={request.clientRequestId} className="rental-order__row">
+            <View key={request.input.clientRequestId} className="rental-order__row">
               <Text className="rental-order__muted">
-                {request.startDate} 至 {request.endDateExclusive}
+                {request.input.startDate} 至 {request.input.endDateExclusive}
               </Text>
               <Button className="rental-order__button" onClick={() => void send(request)}>
                 重试原申请
@@ -155,6 +182,7 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
             setStartDate(String(detail.value))
             setEndDate('')
             setMessage('')
+            setPreviousTerms(null)
           }}
         >
           <View className="rental-order__picker">
@@ -171,6 +199,7 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
           onChange={({ detail }) => {
             setEndDate(String(detail.value))
             setMessage('')
+            setPreviousTerms(null)
           }}
         >
           <View className="rental-order__picker">
@@ -194,6 +223,9 @@ function BookingForm({ listingId, userId }: { listingId: string; userId: string 
       {terms ? (
         <View className="rental-order__card">
           <Text className="rental-order__title">费用与出租条款</Text>
+          {previousTerms && terms.termsVersion !== previousTerms.termsVersion ? (
+            <RentalTermsChanges before={previousTerms} after={terms} days={days} />
+          ) : null}
           <Text className="rental-order__body">
             日租金 {formatYuan(terms.dailyPriceCents)} / 天
           </Text>

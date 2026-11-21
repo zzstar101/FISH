@@ -1,16 +1,31 @@
-import { type RentalRequestInput, RentalRequestInputSchema } from '@fish/contracts/rentals/orders'
+import {
+  type RentalOrderTerms,
+  RentalOrderTermsSchema,
+  type RentalRequestInput,
+  RentalRequestInputSchema,
+} from '@fish/contracts/rentals/orders'
 import Taro from '@tarojs/taro'
+
+export type PendingRentalRequest = { input: RentalRequestInput; terms: RentalOrderTerms }
 
 const storageKey = (userId: string, listingId: string) =>
   `fish:rental-pending:${userId}:${listingId}`
 
-export function loadPendingRentalRequests(userId: string, listingId: string): RentalRequestInput[] {
+export function loadPendingRentalRequests(
+  userId: string,
+  listingId: string,
+): PendingRentalRequest[] {
   try {
     const saved: unknown = Taro.getStorageSync(storageKey(userId, listingId))
     if (!Array.isArray(saved)) return []
     return saved.flatMap((entry) => {
-      const parsed = RentalRequestInputSchema.safeParse(entry)
-      return parsed.success ? [parsed.data] : []
+      if (!entry || typeof entry !== 'object' || !('input' in entry) || !('terms' in entry))
+        return []
+      const input = RentalRequestInputSchema.safeParse(entry.input)
+      const terms = RentalOrderTermsSchema.safeParse(entry.terms)
+      return input.success && terms.success && input.data.termsVersion === terms.data.termsVersion
+        ? [{ input: input.data, terms: terms.data }]
+        : []
     })
   } catch {
     return []
@@ -18,18 +33,20 @@ export function loadPendingRentalRequests(userId: string, listingId: string): Re
 }
 
 export function updatePendingRentalRequests(
-  requests: RentalRequestInput[],
-  request: RentalRequestInput,
+  requests: PendingRentalRequest[],
+  request: PendingRentalRequest,
   resolved: boolean,
 ) {
-  const others = requests.filter((entry) => entry.clientRequestId !== request.clientRequestId)
+  const others = requests.filter(
+    (entry) => entry.input.clientRequestId !== request.input.clientRequestId,
+  )
   return resolved ? others : [...others, request]
 }
 
 export function savePendingRentalRequest(
   userId: string,
   listingId: string,
-  request: RentalRequestInput,
+  request: PendingRentalRequest,
   resolved: boolean,
 ) {
   try {

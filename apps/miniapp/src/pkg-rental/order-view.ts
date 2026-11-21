@@ -1,4 +1,4 @@
-import { type RentalOrder, type RentalOrderTerms, rentalDays } from '@fish/contracts/rentals/orders'
+import type { RentalOrder, RentalOrderTerms } from '@fish/contracts/rentals/orders'
 import type { RentalOrderAction } from '@/features/rental/orders-api'
 import { formatYuan } from '@/lib/money'
 
@@ -45,10 +45,12 @@ function termsRows(terms: RentalOrderTerms) {
   ]
 }
 
-export function rentalTermsChanges(order: RentalOrder) {
-  const { currentTerms, terms } = order
-  if (!currentTerms) return []
-  const before = termsRows(terms)
+export function rentalTermsChanges(
+  previousTerms: RentalOrderTerms,
+  currentTerms: RentalOrderTerms,
+  days: number,
+) {
+  const before = termsRows(previousTerms)
   const after = termsRows(currentTerms)
   const changes = after.flatMap(({ field, value }, index) => {
     const previous = before[index]?.value
@@ -56,14 +58,18 @@ export function rentalTermsChanges(order: RentalOrder) {
       ? []
       : [{ field, before: previous, after: value }]
   })
-  const latestRent =
-    currentTerms.dailyPriceCents * rentalDays(order.startDate, order.endDateExclusive)
-  if (latestRent !== order.rentCents) {
+  if (currentTerms.dailyPriceCents !== previousTerms.dailyPriceCents) {
     changes.push({
       field: '租金合计',
-      before: formatYuan(order.rentCents),
-      after: formatYuan(latestRent),
+      before: formatYuan(previousTerms.dailyPriceCents * days),
+      after: formatYuan(currentTerms.dailyPriceCents * days),
     })
   }
   return changes
+}
+
+export function rentalTermsComparison(order: RentalOrder, reviewedTerms: RentalOrderTerms | null) {
+  const before = reviewedTerms ?? order.terms
+  const after = order.currentTerms ?? order.terms
+  return before.termsVersion === after.termsVersion ? null : { before, after }
 }
