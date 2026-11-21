@@ -148,12 +148,7 @@ export const RentalCardSchema = z.object({
     avatarUrl: z.url().nullable(),
     authStatus: z.enum(['UNVERIFIED', 'VERIFIED']),
   }),
-  /**
-   * 「最近可租日」= 今天（Asia/Shanghai）之后最早的可用日期；`null` = 未来 90 天内全部被占。
-   *
-   * #706 不实现档期查询（#707 负责），本字段在 #706 恒为 `null`。端上据此显示
-   * 「档期以预约时为准」而不是编造一个日期。
-   */
+  /** 上海自然日起 90 天内，满足最短租期的最早取物日。无符合条件的日期时为 null。 */
   nextAvailableDate: z.iso.date().nullable(),
 })
 

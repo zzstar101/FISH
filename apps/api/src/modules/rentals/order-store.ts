@@ -1,0 +1,527 @@
+import {
+  addRentalDays,
+  RENTAL_REQUEST_TTL_HOURS,
+  type RentalAvailability,
+  type RentalAvailabilityQuery,
+  type RentalOrder,
+  type RentalOrderList,
+  type RentalOrderListQuery,
+  type RentalOrderTerms,
+  type RentalRequestInput,
+  rentalDays,
+} from '@fish/contracts/rentals/orders'
+import type { Db } from '@fish/db/client'
+import { userRestrictions } from '@fish/db/schema/governance'
+import { listings } from '@fish/db/schema/listings'
+import {
+  type RentalOrderRow,
+  rentalDateOccupancies,
+  rentalOrderEvents,
+  rentalOrders,
+} from '@fish/db/schema/rental-orders'
+import { rentalTerms } from '@fish/db/schema/rentals'
+import { users } from '@fish/db/schema/users'
+import { decodePublicId, encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
+import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { lockUserWrites } from '../governance/lock'
+import { ACTIVE_RESTRICTION_WHERE } from '../governance/store'
+
+type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
+type RentalListing = typeof listings.$inferSelect
+type EventType = typeof rentalOrderEvents.$inferInsert.type
+type Action =
+  | { type: 'accept' | 'reject' | 'withdraw' | 'cancel' }
+  | { type: 'reconfirm'; termsVersion: number }
+
+export class RentalOrderError extends Error {
+  constructor(
+    readonly status: 403 | 404 | 409 | 422,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const orderNotFound = () =>
+  new RentalOrderError(404, 'RENTAL_ORDER_NOT_FOUND', '租赁订单不存在或不可见')
+const rentalNotFound = () => new RentalOrderError(404, 'RENTAL_NOT_FOUND', '出租商品不存在或不可见')
+const termsChanged = () =>
+  new RentalOrderError(409, 'RENTAL_TERMS_CHANGED', '出租条款已更新，请查看最新条款后重试')
+const dateOccupied = () =>
+  new RentalOrderError(409, 'RENTAL_DATES_OCCUPIED', '所选日期已有其他订单占用')
+const requestExpired = () => new RentalOrderError(409, 'RENTAL_REQUEST_EXPIRED', '预约申请已过期')
+const invalidStatus = () =>
+  new RentalOrderError(409, 'RENTAL_ORDER_STATUS_CONFLICT', '当前订单状态无法执行此操作')
+
+const currentTermsColumns = {
+  dailyPriceCents: listings.priceCents,
+  depositCents: rentalTerms.depositCents,
+  rules: rentalTerms.rules,
+  minDays: rentalTerms.minDays,
+  maxDays: rentalTerms.maxDays,
+  termsVersion: rentalTerms.termsVersion,
+}
+const listingOwnerColumn = { ownerId: listings.sellerId }
+const elapsed = sql<boolean>`${rentalOrders.status} = 'REQUESTED' AND ${rentalOrders.expiresAt} <= statement_timestamp()`
+
+function isPublicRental(listing: RentalListing): boolean {
+  return (
+    listing.listingType === 'RENTAL' &&
+    listing.category === 'DIGITAL' &&
+    listing.status === 'ACTIVE' &&
+    listing.moderationStatus === 'APPROVED' &&
+    listing.governanceDelistedAt === null
+  )
+}
+
+function assertBookable(
+  listing: RentalListing,
+  terms: RentalOrderTerms | undefined,
+): RentalOrderTerms {
+  if (!isPublicRental(listing) || !terms) {
+    throw new RentalOrderError(409, 'RENTAL_NOT_BOOKABLE', '该商品当前无法预约')
+  }
+  return terms
+}
+
+function toOrder(
+  order: RentalOrderRow,
+  actorId: string,
+  listingTerms?: RentalOrderTerms | null,
+  expired = false,
+): RentalOrder {
+  const { termsVersion, dailyPriceCents, depositCents, rules, minDays, maxDays } = order
+  return {
+    id: encodePublicId(PUBLIC_ID_PREFIX.rentalOrder, order.id),
+    listingId: encodePublicId(PUBLIC_ID_PREFIX.listing, order.listingId),
+    title: order.titleSnapshot,
+    ownerId: encodePublicId(PUBLIC_ID_PREFIX.user, order.ownerId),
+    renterId: encodePublicId(PUBLIC_ID_PREFIX.user, order.renterId),
+    role: order.ownerId === actorId ? 'owner' : 'renter',
+    status: order.status,
+    startDate: order.startDate,
+    endDateExclusive: order.endDateExclusive,
+    rentCents: order.rentCents,
+    terms: { termsVersion, dailyPriceCents, depositCents, rules, minDays, maxDays },
+    currentTerms:
+      order.status === 'REQUESTED' &&
+      !expired &&
+      listingTerms &&
+      listingTerms.termsVersion !== termsVersion
+        ? listingTerms
+        : null,
+    expiresAt: order.expiresAt.toISOString(),
+    requestExpired: expired || order.status === 'EXPIRED',
+    createdAt: order.createdAt.toISOString(),
+    acceptedAt: order.acceptedAt?.toISOString() ?? null,
+    canCancel: order.status === 'ACCEPTED' && order.firstPickupConfirmedAt === null,
+  }
+}
+
+async function lockParties(tx: Transaction, actorId: string, otherId: string) {
+  const partyIds = [...new Set([actorId, otherId])].sort()
+  for (const userId of partyIds) await tx.execute(lockUserWrites(userId))
+
+  // Account deletion also locks the user before updating any listings.
+  const accounts = await tx
+    .select({ id: users.id, status: users.accountStatus, authStatus: users.authStatus })
+    .from(users)
+    .where(inArray(users.id, partyIds))
+    .orderBy(users.id)
+    .for('share')
+  return accounts
+}
+
+async function assertEligible(
+  tx: Transaction,
+  accounts: Awaited<ReturnType<typeof lockParties>>,
+  partyIds: string[],
+) {
+  if (
+    partyIds.some(
+      (id) =>
+        !accounts.some(
+          (row) => row.id === id && row.status === 'ACTIVE' && row.authStatus === 'VERIFIED',
+        ),
+    )
+  ) {
+    throw new RentalOrderError(
+      403,
+      'RENTAL_NOT_ELIGIBLE',
+      '租赁操作要求账号可用且已通过教育邮箱认证',
+    )
+  }
+  const [restriction] = await tx
+    .select({ id: userRestrictions.id })
+    .from(userRestrictions)
+    .where(and(inArray(userRestrictions.userId, partyIds), ACTIVE_RESTRICTION_WHERE))
+    .limit(1)
+  if (restriction)
+    throw new RentalOrderError(403, 'USER_RESTRICTED', '账号受限，当前无法操作租赁订单')
+}
+
+// RNT-04 and other writers must also take the Listing lock before locking the order.
+export async function lockRentalListing(tx: Transaction, listingId: string) {
+  const [listing] = await tx.select().from(listings).where(eq(listings.id, listingId)).for('update')
+  if (listing?.listingType !== 'RENTAL') throw rentalNotFound()
+  return listing
+}
+
+export async function lockRentalOrder(tx: Transaction, orderId: string) {
+  const [order] = await tx
+    .select()
+    .from(rentalOrders)
+    .where(eq(rentalOrders.id, orderId))
+    .for('update')
+  if (!order) throw orderNotFound()
+  return order
+}
+
+async function readTerms(tx: Transaction, listingId: string) {
+  const [terms] = await tx
+    .select(currentTermsColumns)
+    .from(rentalTerms)
+    .innerJoin(listings, eq(listings.id, rentalTerms.listingId))
+    .where(eq(rentalTerms.listingId, listingId))
+  return terms
+}
+
+async function readClock(tx: Transaction) {
+  // Evaluate after all row-lock waits. PostgreSQL now() would use the transaction start.
+  const result = await tx.execute<{ today: string; epochMs: string }>(sql`
+    SELECT to_char(instant AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS today,
+           (extract(epoch FROM instant) * 1000)::text AS "epochMs"
+    FROM (SELECT clock_timestamp() AS instant) AS clock
+  `)
+  const [clock] = result
+  if (!clock) throw new Error('Could not read the rental database clock')
+  return { today: clock.today, now: new Date(Number(clock.epochMs)) }
+}
+
+function priceFor(
+  range: { startDate: string; endDateExclusive: string },
+  terms: RentalOrderTerms,
+  today: string,
+) {
+  if (range.startDate < today) {
+    throw new RentalOrderError(422, 'RENTAL_DATE_PASSED', '取物日期不能早于今天')
+  }
+  const days = rentalDays(range.startDate, range.endDateExclusive)
+  if (days < terms.minDays || days > terms.maxDays) {
+    throw new RentalOrderError(422, 'RENTAL_DURATION_INVALID', '所选租期超出商品当前允许范围')
+  }
+  return days * terms.dailyPriceCents
+}
+
+function occupiedRange(listingId: string, range: RentalAvailabilityQuery) {
+  return and(
+    eq(rentalDateOccupancies.listingId, listingId),
+    gte(rentalDateOccupancies.rentalDate, range.startDate),
+    lt(rentalDateOccupancies.rentalDate, range.endDateExclusive),
+  )
+}
+
+async function addEvent(
+  tx: Transaction,
+  order: RentalOrderRow,
+  type: EventType,
+  actorId: string | null,
+  now: Date,
+) {
+  await tx.insert(rentalOrderEvents).values({
+    orderId: order.id,
+    actorId,
+    type,
+    termsVersion: order.termsVersion,
+    createdAt: now,
+  })
+}
+
+async function updateOrder(
+  tx: Transaction,
+  order: RentalOrderRow,
+  values: Partial<typeof rentalOrders.$inferInsert>,
+  event: EventType,
+  actorId: string | null,
+  now: Date,
+) {
+  const [updated] = await tx
+    .update(rentalOrders)
+    .set({ ...values, updatedAt: now })
+    .where(eq(rentalOrders.id, order.id))
+    .returning()
+  if (!updated) throw new Error('Locked rental order disappeared')
+  await addEvent(tx, updated, event, actorId, now)
+  return updated
+}
+
+export function createRentalOrderStore(db: Db) {
+  return {
+    async availability(
+      listingId: string,
+      range: RentalAvailabilityQuery,
+    ): Promise<RentalAvailability> {
+      // One statement keeps the terms and occupancy within the same database snapshot.
+      const rows = await db
+        .select({
+          terms: currentTermsColumns,
+          occupiedDate: rentalDateOccupancies.rentalDate,
+          today: sql<string>`to_char(statement_timestamp() AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')`,
+        })
+        .from(listings)
+        .innerJoin(rentalTerms, eq(rentalTerms.listingId, listings.id))
+        .leftJoin(rentalDateOccupancies, occupiedRange(listingId, range))
+        .where(
+          and(
+            eq(listings.id, listingId),
+            eq(listings.listingType, 'RENTAL'),
+            eq(listings.category, 'DIGITAL'),
+            eq(listings.status, 'ACTIVE'),
+            eq(listings.moderationStatus, 'APPROVED'),
+            isNull(listings.governanceDelistedAt),
+          ),
+        )
+        .orderBy(rentalDateOccupancies.rentalDate)
+      const first = rows[0]
+      if (!first) throw rentalNotFound()
+      return {
+        today: first.today,
+        terms: first.terms,
+        occupiedDates: rows.flatMap((row) => (row.occupiedDate ? [row.occupiedDate] : [])),
+      }
+    },
+
+    async request(actorId: string, listingId: string, input: RentalRequestInput) {
+      return db.transaction(async (tx) => {
+        const [reference] = await tx
+          .select(listingOwnerColumn)
+          .from(listings)
+          .where(and(eq(listings.id, listingId), eq(listings.listingType, 'RENTAL')))
+        if (!reference) throw rentalNotFound()
+        const accounts = await lockParties(tx, actorId, reference.ownerId)
+
+        const [replay] = await tx
+          .select({ order: rentalOrders, elapsed })
+          .from(rentalOrders)
+          .where(
+            and(
+              eq(rentalOrders.renterId, actorId),
+              eq(rentalOrders.clientRequestId, input.clientRequestId),
+            ),
+          )
+        if (replay) {
+          const { order: existing } = replay
+          if (
+            existing.listingId !== listingId ||
+            existing.startDate !== input.startDate ||
+            existing.endDateExclusive !== input.endDateExclusive ||
+            existing.requestedTermsVersion !== input.termsVersion
+          ) {
+            throw new RentalOrderError(409, 'IDEMPOTENCY_KEY_REUSED', '该申请标识已用于另一笔预约')
+          }
+          const terms = await readTerms(tx, listingId)
+          return { created: false, order: toOrder(existing, actorId, terms, replay.elapsed) }
+        }
+
+        const listing = await lockRentalListing(tx, listingId)
+        const terms = await readTerms(tx, listingId)
+        if (!isPublicRental(listing) || !terms) throw rentalNotFound()
+        if (listing.sellerId === actorId) {
+          throw new RentalOrderError(403, 'RENTAL_SELF_REQUEST', '不能预约自己发布的商品')
+        }
+        await assertEligible(tx, accounts, [actorId, listing.sellerId])
+        if (terms.termsVersion !== input.termsVersion) throw termsChanged()
+        const { today, now } = await readClock(tx)
+        const rentCents = priceFor(input, terms, today)
+        const [occupied] = await tx
+          .select({ orderId: rentalDateOccupancies.orderId })
+          .from(rentalDateOccupancies)
+          .where(occupiedRange(listingId, input))
+          .limit(1)
+        if (occupied) throw dateOccupied()
+
+        const [order] = await tx
+          .insert(rentalOrders)
+          .values({
+            ...terms,
+            listingId,
+            ownerId: listing.sellerId,
+            renterId: actorId,
+            clientRequestId: input.clientRequestId,
+            requestedTermsVersion: input.termsVersion,
+            startDate: input.startDate,
+            endDateExclusive: input.endDateExclusive,
+            titleSnapshot: listing.title,
+            rentCents,
+            expiresAt: new Date(now.getTime() + RENTAL_REQUEST_TTL_HOURS * 3_600_000),
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning()
+        if (!order) throw new Error('Could not insert rental order')
+        await addEvent(tx, order, 'REQUESTED', actorId, now)
+        return { created: true, order: toOrder(order, actorId) }
+      })
+    },
+
+    async list(actorId: string, query: RentalOrderListQuery): Promise<RentalOrderList> {
+      const actorColumn = query.role === 'owner' ? rentalOrders.ownerId : rentalOrders.renterId
+      const rows = await db
+        .select({ order: rentalOrders, terms: currentTermsColumns, elapsed })
+        .from(rentalOrders)
+        .innerJoin(rentalTerms, eq(rentalTerms.listingId, rentalOrders.listingId))
+        .innerJoin(listings, eq(listings.id, rentalOrders.listingId))
+        .where(
+          and(
+            eq(actorColumn, actorId),
+            query.cursor
+              ? lt(rentalOrders.id, decodePublicId(PUBLIC_ID_PREFIX.rentalOrder, query.cursor))
+              : undefined,
+          ),
+        )
+        .orderBy(desc(rentalOrders.id))
+        .limit(query.limit + 1)
+      const items = rows
+        .slice(0, query.limit)
+        .map((row) => toOrder(row.order, actorId, row.terms, row.elapsed))
+      return { items, nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null }
+    },
+
+    async detail(actorId: string, orderId: string): Promise<RentalOrder> {
+      const [row] = await db
+        .select({ order: rentalOrders, terms: currentTermsColumns, elapsed })
+        .from(rentalOrders)
+        .innerJoin(rentalTerms, eq(rentalTerms.listingId, rentalOrders.listingId))
+        .innerJoin(listings, eq(listings.id, rentalOrders.listingId))
+        .where(
+          and(
+            eq(rentalOrders.id, orderId),
+            sql`${actorId} IN (${rentalOrders.ownerId}, ${rentalOrders.renterId})`,
+          ),
+        )
+      if (!row) throw orderNotFound()
+      return toOrder(row.order, actorId, row.terms, row.elapsed)
+    },
+
+    async act(actorId: string, orderId: string, action: Action): Promise<RentalOrder> {
+      const result = await db.transaction(async (tx) => {
+        const [reference] = await tx
+          .select({
+            listingId: rentalOrders.listingId,
+            ownerId: rentalOrders.ownerId,
+            renterId: rentalOrders.renterId,
+          })
+          .from(rentalOrders)
+          .where(eq(rentalOrders.id, orderId))
+        if (!reference || (actorId !== reference.ownerId && actorId !== reference.renterId))
+          throw orderNotFound()
+
+        if (
+          ((action.type === 'accept' || action.type === 'reject') &&
+            actorId !== reference.ownerId) ||
+          ((action.type === 'withdraw' || action.type === 'reconfirm') &&
+            actorId !== reference.renterId)
+        ) {
+          throw new RentalOrderError(403, 'RENTAL_ORDER_ACTION_FORBIDDEN', '当前角色不能执行此操作')
+        }
+
+        const accounts = await lockParties(
+          tx,
+          actorId,
+          actorId === reference.ownerId ? reference.renterId : reference.ownerId,
+        )
+        const listing = await lockRentalListing(tx, reference.listingId)
+        const order = await lockRentalOrder(tx, orderId)
+        const bothParties = action.type === 'accept' || action.type === 'reconfirm'
+        await assertEligible(
+          tx,
+          accounts,
+          bothParties ? [order.ownerId, order.renterId] : [actorId],
+        )
+
+        const { today, now } = await readClock(tx)
+        if (order.status === 'EXPIRED') return null
+        if (order.status === 'REQUESTED' && order.expiresAt <= now) {
+          await updateOrder(tx, order, { status: 'EXPIRED' }, 'EXPIRED', null, now)
+          return null
+        }
+
+        if (action.type === 'cancel') {
+          if (order.status === 'CANCELLED') return toOrder(order, actorId)
+          if (order.firstPickupConfirmedAt !== null) {
+            throw new RentalOrderError(409, 'RENTAL_PICKUP_STARTED', '已开始取物确认，不能取消预约')
+          }
+          if (order.status !== 'ACCEPTED') throw invalidStatus()
+          await tx.delete(rentalDateOccupancies).where(eq(rentalDateOccupancies.orderId, order.id))
+          return toOrder(
+            await updateOrder(tx, order, { status: 'CANCELLED' }, 'CANCELLED', actorId, now),
+            actorId,
+          )
+        }
+
+        if (action.type === 'reject' || action.type === 'withdraw') {
+          const status = action.type === 'reject' ? 'REJECTED' : 'WITHDRAWN'
+          if (order.status === status) return toOrder(order, actorId)
+          if (order.status !== 'REQUESTED') throw invalidStatus()
+          return toOrder(await updateOrder(tx, order, { status }, status, actorId, now), actorId)
+        }
+
+        if (action.type === 'accept' && order.status === 'ACCEPTED') return toOrder(order, actorId)
+        if (order.status !== 'REQUESTED') throw invalidStatus()
+        const terms = assertBookable(listing, await readTerms(tx, listing.id))
+
+        if (action.type === 'reconfirm') {
+          if (action.termsVersion !== terms.termsVersion) throw termsChanged()
+          if (terms.termsVersion === order.termsVersion) return toOrder(order, actorId)
+          const rentCents = priceFor(order, terms, today)
+          const updated = await updateOrder(
+            tx,
+            order,
+            { ...terms, rentCents },
+            'TERMS_RECONFIRMED',
+            actorId,
+            now,
+          )
+          return toOrder(updated, actorId)
+        }
+
+        if (order.termsVersion !== terms.termsVersion) throw termsChanged()
+        priceFor(order, terms, today)
+        const dates = Array.from(
+          { length: rentalDays(order.startDate, order.endDateExclusive) },
+          (_, index) => ({
+            listingId: order.listingId,
+            orderId: order.id,
+            rentalDate: addRentalDays(order.startDate, index),
+          }),
+        )
+        const inserted = await tx
+          .insert(rentalDateOccupancies)
+          .values(dates)
+          .onConflictDoNothing({
+            target: [rentalDateOccupancies.listingId, rentalDateOccupancies.rentalDate],
+          })
+          .returning({ rentalDate: rentalDateOccupancies.rentalDate })
+        // A conflict may leave a partial INSERT. Throwing rolls back all date rows.
+        if (inserted.length !== dates.length) throw dateOccupied()
+        return toOrder(
+          await updateOrder(
+            tx,
+            order,
+            { status: 'ACCEPTED', acceptedAt: now },
+            'ACCEPTED',
+            actorId,
+            now,
+          ),
+          actorId,
+        )
+      })
+      // Expiry is a committed business outcome, even though the HTTP response is 409.
+      if (!result) throw requestExpired()
+      return result
+    },
+  }
+}
+
+export type RentalOrderStore = ReturnType<typeof createRentalOrderStore>

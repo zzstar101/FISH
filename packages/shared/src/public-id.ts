@@ -9,6 +9,7 @@ export const PUBLIC_ID_PREFIX = {
   conversation: 'cnv',
   message: 'msg',
   transaction: 'txn',
+  rentalOrder: 'rno',
   comment: 'cmt',
   /** 交易评价（#195 PR2）。资源是 (我, 交易) 这条边，评价行本身也有公开 ID。 */
   review: 'rvw',

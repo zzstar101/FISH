@@ -789,6 +789,14 @@ export default function Profile() {
         <View className="profile__sec-label">我的交易</View>
         <View className="profile__panel profile__panel--trade">
           <View className="profile__grid profile__grid--5">{TRADE_CELLS.map(renderIconCell)}</View>
+          <View
+            className="profile__row-item"
+            onClick={() => go('租赁订单', '/pkg-rental/pages/rental-orders/index')}
+          >
+            <Image className="profile__row-ic" src={PROFILE_PAGE_ICONS.bought} mode="aspectFit" />
+            <Text className="profile__row-title">租赁订单</Text>
+            <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+          </View>
         </View>
 
         {settingsPanel(true)}

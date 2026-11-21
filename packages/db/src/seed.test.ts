@@ -18,6 +18,7 @@ import { messages } from './schema/messages'
 import { notifications } from './schema/notifications'
 import { profileModerationRecords } from './schema/profile-moderation'
 import { rateLimitEvents } from './schema/rate-limits'
+import { rentalDateOccupancies, rentalOrderEvents, rentalOrders } from './schema/rental-orders'
 import { reviewModerationRecords } from './schema/review-moderation'
 import { subscribeMessageDeliveries, subscribeMessageGrants } from './schema/subscribe-messages'
 import { transactions } from './schema/transactions'
@@ -79,6 +80,9 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       users,
       listings,
       listingImages,
+      rentalOrders,
+      rentalDateOccupancies,
+      rentalOrderEvents,
       listingMediaObjects,
       legacyMediaAuditItems,
       listingImageDeletions,
@@ -109,6 +113,9 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       users: 3,
       listings: 6,
       listingImages: 4,
+      rentalOrders: 0,
+      rentalDateOccupancies: 0,
+      rentalOrderEvents: 0,
       // #286：审核台账由 confirm 写入，seed 不预置（本地 transport 恒 REVIEW，预置反而会造出
       // "已确认"的假象）。它引用 users，因此必须一起 TRUNCATE，否则 seed 会撞外键。
       listingMediaObjects: 0,

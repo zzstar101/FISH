@@ -18,3 +18,15 @@ export const RENTAL_ROUTES = {
   /** 「我发布的出租」（本人作用域，含待审 / 已下架）。 */
   mine: '/rentals/mine',
 } as const
+
+export const RENTAL_ORDER_ROUTES = {
+  availability: (listingId: string) => `/rentals/${listingId}/availability`,
+  request: (listingId: string) => `/rentals/${listingId}/orders`,
+  base: '/rental-orders',
+  detail: (id: string) => `/rental-orders/${id}`,
+  accept: (id: string) => `/rental-orders/${id}/accept`,
+  reject: (id: string) => `/rental-orders/${id}/reject`,
+  withdraw: (id: string) => `/rental-orders/${id}/withdraw`,
+  cancel: (id: string) => `/rental-orders/${id}/cancel`,
+  reconfirm: (id: string) => `/rental-orders/${id}/reconfirm`,
+} as const
