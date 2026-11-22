@@ -23,6 +23,7 @@ import { and, asc, eq, gt, isNotNull, isNull, ne } from 'drizzle-orm'
 import { probeImage } from '../messages/media-probe'
 import { contentDigestOf } from '../uploads/dispute-media'
 import type { MediaStorage } from '../uploads/storage'
+import { removePendingRentalEvidence } from './handover-evidence-cleanup'
 import {
   addEvent,
   findVisibleRentalOrder,
@@ -165,7 +166,7 @@ async function findCustodyHolder(tx: Transaction, order: RentalOrderRow) {
   return holder
 }
 
-type Storage = Pick<MediaStorage, 'writeMediaBytes' | 'readMediaBytes' | 'delete'>
+type Storage = Pick<MediaStorage, 'writeMediaBytesIfAbsent' | 'readMediaBytes' | 'delete'>
 const privateEvidenceKey = (orderId: string, evidenceId: string) =>
   `rental-handover-media/${encodePublicId(PUBLIC_ID_PREFIX.rentalOrder, orderId)}/${encodePublicId(PUBLIC_ID_PREFIX.media, evidenceId)}`
 
@@ -178,27 +179,6 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
       throw new RentalOrderError(409, 'RENTAL_EVIDENCE_INTEGRITY', '证据内容与保存记录不符')
     }
     return bytes
-  }
-
-  async function removePendingEvidence(row: EvidenceRow) {
-    try {
-      const [pending] = await db
-        .select({ uploadedAt: rentalHandoverEvidence.uploadedAt })
-        .from(rentalHandoverEvidence)
-        .where(eq(rentalHandoverEvidence.id, row.id))
-      // On an unknown commit outcome, the row decides whether the object is already evidence.
-      if (!pending || pending.uploadedAt !== null) return
-      if (!storage.delete) throw new Error('Rental evidence storage cannot clean up')
-      await storage.delete(row.objectKey)
-      await db
-        .delete(rentalHandoverEvidence)
-        .where(
-          and(eq(rentalHandoverEvidence.id, row.id), isNull(rentalHandoverEvidence.uploadedAt)),
-        )
-    } catch {
-      // The pending row retains the key for recovery even if storage or the DB is unavailable.
-      console.warn('[rental-handover] pending evidence cleanup failed', { evidenceId: row.id })
-    }
   }
 
   return {
@@ -373,7 +353,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
         !probeImage(bytes, mime)
       )
         throw invalidImage()
-      if (!storage.writeMediaBytes || !storage.delete)
+      if (!storage.writeMediaBytesIfAbsent || !storage.delete)
         throw new Error('Rental evidence storage cannot write and clean up')
 
       const contentDigest = contentDigestOf(bytes)
@@ -429,9 +409,12 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
       }
 
       let evidence: EvidenceRow
+      let storageWriteConfirmed = false
       try {
         // The private key is durable before storage receives bytes. A slow write holds no order lock.
-        await storage.writeMediaBytes(reservation.objectKey, bytes, mime)
+        const stored = await storage.writeMediaBytesIfAbsent(reservation.objectKey, bytes, mime)
+        if (!stored) throw new Error('Rental evidence object key already exists')
+        storageWriteConfirmed = true
         evidence = await withLockedRentalOrder(
           db,
           actorId,
@@ -447,6 +430,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
                 and(
                   eq(rentalHandoverEvidence.id, reservation.id),
                   isNull(rentalHandoverEvidence.uploadedAt),
+                  isNull(rentalHandoverEvidence.cleanupRequestedAt),
                 ),
               )
               .returning()
@@ -456,11 +440,12 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
           signal,
         )
       } catch (error) {
-        await removePendingEvidence(reservation)
+        // A timed-out storage write may still land. Its reservation remains for a later sweep.
+        if (storageWriteConfirmed) await removePendingRentalEvidence(db, storage, reservation.id)
         throw error
       }
       if (evidence.id !== reservation.id) {
-        await removePendingEvidence(reservation)
+        await removePendingRentalEvidence(db, storage, reservation.id)
         await checkedEvidence(evidence)
       }
       return evidenceDto(evidence)
@@ -475,6 +460,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
           and(
             eq(rentalHandoverEvidence.orderId, orderId),
             eq(rentalHandoverEvidence.id, evidenceId),
+            isNotNull(rentalHandoverEvidence.uploadedAt),
           ),
         )
       if (!row) throw evidenceNotFound()

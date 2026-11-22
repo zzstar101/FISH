@@ -1,0 +1,2 @@
+ALTER TABLE "rental_handover_evidence" ADD COLUMN "cleanup_requested_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "rental_handover_evidence" ADD CONSTRAINT "rental_handover_evidence_cleanup_state" CHECK ("rental_handover_evidence"."uploaded_at" IS NULL OR "rental_handover_evidence"."cleanup_requested_at" IS NULL);

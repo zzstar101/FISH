@@ -36,6 +36,11 @@ import { migrate } from 'drizzle-orm/bun-sql/migrator'
 import { createApp } from './app'
 import { createTestUser, type TestUserSession } from './modules/auth/testing'
 import { createRentalHandoverStore } from './modules/rentals/handover'
+import {
+  removePendingRentalEvidence,
+  sweepPendingRentalEvidence,
+} from './modules/rentals/handover-evidence-cleanup'
+import { contentDigestOf } from './modules/uploads/dispute-media'
 
 const env = loadServerEnv()
 const name = `fish_rental_handover_test_${process.pid}`
@@ -496,12 +501,16 @@ test('上传期间允许取消，落台账时复核阶段并清除未登记对�
   const order = await accepted(await listingId(), 0, 2)
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  const temporary = new Set<string>()
+  const temporary = new Map<string, Uint8Array>()
   const store = createRentalHandoverStore(db, {
-    async writeMediaBytes(key) {
-      temporary.add(key)
+    async writeMediaBytesIfAbsent(key, bytes) {
+      temporary.set(key, bytes)
       entered.resolve()
       await release.promise
+      return true
+    },
+    async readMediaBytes(key) {
+      return temporary.get(key) ?? null
     },
     async delete(key) {
       temporary.delete(key)
@@ -513,29 +522,131 @@ test('上传期间允许取消，落台账时复核阶段并清除未登记对�
     (error: unknown) => error,
   )
   await entered.promise
-  const [pending] = await db
-    .select()
-    .from(rentalHandoverEvidence)
-    .where(eq(rentalHandoverEvidence.orderId, order.id))
-  if (!pending) throw new Error('Expected a durable reservation before storage received bytes')
-  expect(pending.uploadedAt).toBeNull()
-  const detail = RentalHandoverSchema.parse(
-    await (await call(handover.detail(order.publicId), owner)).json(),
-  )
-  expect(detail.evidence).toEqual([])
-  const evidenceId = encodePublicId(PUBLIC_ID_PREFIX.media, pending.id)
-  await error(
-    await call(handover.evidence(order.publicId, evidenceId), owner),
-    404,
-    'RENTAL_EVIDENCE_NOT_FOUND',
-  )
-  const cancel = call(orderRoutes.cancel(order.publicId), owner, 'POST')
-  const cancelledWhileWriting = await Promise.race([cancel, Bun.sleep(700).then(() => null)])
-  release.resolve()
+  let cancelledWhileWriting: Response | null
+  try {
+    const [pending] = await db
+      .select()
+      .from(rentalHandoverEvidence)
+      .where(eq(rentalHandoverEvidence.orderId, order.id))
+    if (!pending) throw new Error('Expected a durable reservation before storage received bytes')
+    expect(pending.uploadedAt).toBeNull()
+    const detail = RentalHandoverSchema.parse(
+      await (await call(handover.detail(order.publicId), owner)).json(),
+    )
+    expect(detail.evidence).toEqual([])
+    const evidenceId = encodePublicId(PUBLIC_ID_PREFIX.media, pending.id)
+    await error(
+      await call(handover.evidence(order.publicId, evidenceId), owner),
+      404,
+      'RENTAL_EVIDENCE_NOT_FOUND',
+    )
+    await expect(store.readEvidence(owner.userId, order.id, pending.id)).rejects.toMatchObject({
+      status: 404,
+      code: 'RENTAL_EVIDENCE_NOT_FOUND',
+    })
+    const cancel = call(orderRoutes.cancel(order.publicId), owner, 'POST')
+    cancelledWhileWriting = await Promise.race([cancel, Bun.sleep(700).then(() => null)])
+  } finally {
+    release.resolve()
+  }
   expect(cancelledWhileWriting?.status).toBe(200)
   expect(await uploadOutcome).toMatchObject({ code: 'RENTAL_HANDOVER_STAGE_CONFLICT' })
   expect(temporary.size).toBe(0)
   expect(
     await db.$count(rentalHandoverEvidence, eq(rentalHandoverEvidence.orderId, order.id)),
   ).toBe(0)
+})
+
+async function reservePendingEvidence(order: Awaited<ReturnType<typeof accepted>>, ageMs = 0) {
+  const id = newId()
+  const objectKey = `rental-handover-media/${order.publicId}/${encodePublicId(PUBLIC_ID_PREFIX.media, id)}`
+  await db.insert(rentalHandoverEvidence).values({
+    id,
+    orderId: order.id,
+    phase: 'PICKUP',
+    uploaderId: owner.userId,
+    objectKey,
+    mimeType: 'image/png',
+    sizeBytes: png.length,
+    contentDigest: contentDigestOf(png),
+    createdAt: new Date(Date.now() - ageMs),
+  })
+  return { id, objectKey }
+}
+
+test('清理等待登记事务提交，保留同一事务确认的证据和对象', async () => {
+  const order = await accepted(await listingId(), 0, 2)
+  const pending = await reservePendingEvidence(order)
+  const deleted: string[] = []
+  const storage = {
+    async delete(key: string) {
+      deleted.push(key)
+    },
+  }
+  let cleaning: ReturnType<typeof removePendingRentalEvidence> | undefined
+  await db.transaction(async (tx) => {
+    await tx
+      .update(rentalHandoverEvidence)
+      .set({ uploadedAt: new Date() })
+      .where(eq(rentalHandoverEvidence.id, pending.id))
+    cleaning = removePendingRentalEvidence(db, storage, pending.id)
+
+    let blocked = false
+    const deadline = performance.now() + 1500
+    for (; !blocked && performance.now() < deadline; await Bun.sleep(10)) {
+      const [row] = await db.execute<{ blocked: boolean }>(sql`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity WHERE datname = ${name}
+          AND wait_event_type = 'Lock' AND query LIKE 'update "rental_handover_evidence"%'
+        ) AS blocked
+      `)
+      blocked = row?.blocked ?? false
+    }
+    expect(blocked).toBe(true)
+    expect(deleted).toEqual([])
+  })
+  expect(await cleaning).toBe('skipped')
+  expect(deleted).toEqual([])
+  const [registered] = await db
+    .select()
+    .from(rentalHandoverEvidence)
+    .where(eq(rentalHandoverEvidence.id, pending.id))
+  expect(registered?.uploadedAt).toBeInstanceOf(Date)
+  expect(registered?.cleanupRequestedAt).toBeNull()
+})
+
+test('超期待登记证据清理可以重试，保留仍在上传窗口内的记录', async () => {
+  const order = await accepted(await listingId(), 0, 2)
+  const expired = await reservePendingEvidence(order, 2 * 60 * 60 * 1000)
+  const active = await reservePendingEvidence(order)
+  const removed: string[] = []
+  let available = false
+  const storage = {
+    async delete(key: string) {
+      if (!available) throw new Error('storage is unavailable')
+      removed.push(key)
+    },
+  }
+  expect(await sweepPendingRentalEvidence(db, storage, order.id)).toEqual({
+    failed: 1,
+    removed: 0,
+    skipped: 0,
+  })
+  const [pending] = await db
+    .select()
+    .from(rentalHandoverEvidence)
+    .where(eq(rentalHandoverEvidence.id, expired.id))
+  expect(pending?.cleanupRequestedAt).toBeInstanceOf(Date)
+  available = true
+  expect(await sweepPendingRentalEvidence(db, storage, order.id)).toEqual({
+    failed: 0,
+    removed: 1,
+    skipped: 0,
+  })
+  expect(removed).toEqual([expired.objectKey])
+  const rows = await db
+    .select({ id: rentalHandoverEvidence.id })
+    .from(rentalHandoverEvidence)
+    .where(eq(rentalHandoverEvidence.orderId, order.id))
+  expect(rows).toEqual([{ id: active.id }])
 })

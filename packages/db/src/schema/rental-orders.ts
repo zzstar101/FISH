@@ -196,6 +196,7 @@ export const rentalHandoverEvidence = pgTable(
     contentDigest: text('content_digest').notNull(),
     // A durable reservation precedes the storage write. Only registered objects can be read.
     uploadedAt: timestamptz('uploaded_at'),
+    cleanupRequestedAt: timestamptz('cleanup_requested_at'),
     createdAt: createdAt(),
   },
   (table) => [
@@ -208,5 +209,9 @@ export const rentalHandoverEvidence = pgTable(
       sql`${table.mimeType} IN ('image/jpeg','image/png','image/webp')`,
     ),
     check('rental_handover_evidence_size', sql`${table.sizeBytes} BETWEEN 1 AND 5242880`),
+    check(
+      'rental_handover_evidence_cleanup_state',
+      sql`${table.uploadedAt} IS NULL OR ${table.cleanupRequestedAt} IS NULL`,
+    ),
   ],
 )
