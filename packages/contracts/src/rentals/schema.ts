@@ -362,12 +362,14 @@ export const RentalErrorCodeSchema = z.enum([
   'RENTAL_EVIDENCE_INVALID_IMAGE',
   /** 409：证据内容摘要与已登记的不一致（上传后被替换或损坏）。 */
   'RENTAL_EVIDENCE_INTEGRITY',
-  /** 422：证据数量超出该阶段上限。 */
+  /** 409：证据数量超出该阶段上限（每阶段每人最多 3 张）。 */
   'RENTAL_EVIDENCE_LIMIT',
-  /** 422：物品尚未归还，不能完成该阶段。 */
+  /** 409：上一单物品尚未归还，当前预约不能取物（预约本身保留，可在前单归还后重试）。 */
   'RENTAL_ITEM_NOT_RETURNED',
-  /** 422：取物时间不在租期内（早于 start_date 或晚于 end_date_exclusive）。 */
+  /** 409：取物时间不在租期内（早于 start_date 或晚于 end_date_exclusive）。 */
   'RENTAL_PICKUP_OUTSIDE_PERIOD',
+  /** 413：单张证据图片超出大小上限（5 MB）。 */
+  'RENTAL_EVIDENCE_TOO_LARGE',
 ])
 
 export type RentalErrorCode = z.infer<typeof RentalErrorCodeSchema>

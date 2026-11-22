@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import {
+  RENTAL_HANDOVER_EVIDENCE_PER_PARTICIPANT,
   RENTAL_HANDOVER_MAX_EVIDENCE_BYTES,
   RentalHandoverEvidenceSchema,
   RentalHandoverSchema,
@@ -202,12 +203,16 @@ test('取物和归还各需双方独立确认，提前归还只释放归还日�
   await error(await call(pickup, outsider, 'POST'), 404, 'RENTAL_ORDER_NOT_FOUND')
   await error(await call(startReturn, renter, 'POST'), 409, 'RENTAL_HANDOVER_STAGE_CONFLICT')
   const first = await action(pickup, owner)
-  expect(first).toMatchObject({ status: 'ACCEPTED', canCancel: false, canStartReturn: true })
+  // 单方取物后**不能**发起归还：状态仍是 ACCEPTED，双方取物确认还没齐（审查 D1）。
+  expect(first).toMatchObject({ status: 'ACCEPTED', canCancel: false, canStartReturn: false })
   expect(first.pickup.renterConfirmedAt).toBeNull()
+  await error(await call(startReturn, renter, 'POST'), 409, 'RENTAL_HANDOVER_STAGE_CONFLICT')
   expect(await action(pickup, owner)).toEqual(first)
   const inUse = await action(pickup, renter)
   expect(inUse.status).toBe('IN_USE')
   expect(inUse.pickup.renterConfirmedAt).not.toBeNull()
+  // 双方取物确认齐备后才允许发起归还。
+  expect(inUse.canStartReturn).toBe(true)
   await error(await call(confirmReturn, renter, 'POST'), 409, 'RENTAL_HANDOVER_STAGE_CONFLICT')
   const started = await action(startReturn, renter)
   expect(started.canConfirmReturn).toBe(true)
@@ -271,7 +276,10 @@ test('首次取物只能发生在左闭右开的租期，既有单受限参与�
   )
 
   const order = await accepted(await listingId(), 0, 2)
+  // 双方都完成取物确认（进入 IN_USE）后资格才恶化 —— 这是本用例要验证的前提：
+  // 「已有在途交接」必须能在双方任何资格变差之后仍然收尾。单方取物不构成在途交接（D1）。
   await action(handover.pickup(order.publicId), renter)
+  await action(handover.pickup(order.publicId), owner)
   const requestedAt = new Date()
   await db
     .update(users)
@@ -288,7 +296,11 @@ test('首次取物只能发生在左闭右开的租期，既有单受限参与�
     reason: '验收',
   })
   try {
-    await error(await call(handover.pickup(order.publicId), owner, 'POST'), 403, 'USER_RESTRICTED')
+    /*
+     * 本用例的前提是「已有在途交接」：双方取物确认已完成，因此 owner 自己的 PICKUP 已记录，
+     * 再调 pickup 是幂等成功（200），不再触发资格校验 —— 这是既有设计（重放不报错）。
+     * 资格恶化真正要验证的是：**归还路径**必须仍然走得通。
+     */
     expect((await action(handover.startReturn(order.publicId), renter)).canConfirmReturn).toBe(true)
     await action(handover.confirmReturn(order.publicId), renter)
     expect((await action(handover.confirmReturn(order.publicId), owner)).status).toBe('COMPLETED')
@@ -407,10 +419,25 @@ test('已逾期或仅一方确认的前单保留排他性，后单留在 ACCEPTE
       ),
     ).toBe(1)
 
+    /*
+     * 归还资格钉在「双方取物确认」事实上（审查 D1）：
+     * - `both = true`（双方已确认、状态 IN_USE）：直接可发起归还。
+     * - `both = false`（只有承租人确认过）：**不能**发起归还 —— 单方取物不构成在途交接，
+     *   必须先把取物确认补齐。补齐后归还路径与 `both = true` 一致。
+     */
+    if (!both) {
+      await error(
+        await call(handover.startReturn(previous.publicId), owner, 'POST'),
+        409,
+        'RENTAL_HANDOVER_STAGE_CONFLICT',
+      )
+      await action(handover.pickup(previous.publicId), owner)
+    }
     await action(handover.startReturn(previous.publicId), owner)
     await action(handover.confirmReturn(previous.publicId), owner)
     const returned = await action(handover.confirmReturn(previous.publicId), renter)
     expect(returned).toMatchObject({ status: 'COMPLETED', overdueDays: 2, returnedOn: today })
+    // 前单真正归还后，仍在租期内的后单可以重试取物。
     expect(
       (await action(handover.pickup(followup.publicId), nextRenter)).pickup.renterConfirmedAt,
     ).not.toBeNull()
@@ -491,7 +518,9 @@ test('拆分交接阶段图片按订单鉴权，同字节重放只登记一次�
   await error(await call(endpoint, owner), 409, 'RENTAL_EVIDENCE_INTEGRITY')
   await error(await call(pickupEvidence, renter, 'POST', png), 409, 'RENTAL_EVIDENCE_INTEGRITY')
 
+  // 归还阶段的证据要先把交接推进到 RETURN：双方取物确认 → 发起归还（D1 后不能单方跳过）。
   await action(handover.pickup(order.publicId), owner)
+  await action(handover.pickup(order.publicId), renter)
   await action(handover.startReturn(order.publicId), renter)
   const response = await call(returnEvidence, owner, 'POST', png)
   expect(response.status).toBe(200)
@@ -703,4 +732,110 @@ test('清理台账只可删除与本单和本证据匹配的对象键', async ()
       .set({ objectKey: pending.objectKey })
       .where(eq(rentalHandoverEvidence.id, pending.id))
   }
+})
+
+/**
+ * 审查 D1 的核心回归：**单方取物不能发起归还**。
+ *
+ * 原实现用 `firstPickupConfirmedAt`（只记任一方首次确认）当判据，于是
+ * 「出租人单方确认取物 → 承租人发起归还 → 双方确认归还」会跳过 `IN_USE` 直接完成，
+ * 而 `pickup.renterConfirmedAt` 永远为 null —— 破坏「仅双方完成取物确认进入 IN_USE」。
+ *
+ * 这条用例锁住的是「归还资格钉在双方取物确认事实上」，不是「状态必须是 IN_USE」：
+ * 后者会破坏「资格恶化后仍能归还」的既有需求（见上一条用例）。
+ */
+test('单方取物确认后不能发起归还，补齐双方确认后才允许', async () => {
+  const order = await accepted(await listingId(), 0, 2)
+
+  // 出租人单方确认取物。
+  const single = await action(handover.pickup(order.publicId), owner)
+  expect(single.status).toBe('ACCEPTED')
+  expect(single.pickup.ownerConfirmedAt).not.toBeNull()
+  expect(single.pickup.renterConfirmedAt).toBeNull()
+  expect(single.canStartReturn).toBe(false)
+
+  // 承租人发起归还必须被拒（双方都可能来试，两个视角都要挡）。
+  for (const actor of [renter, owner]) {
+    await error(
+      await call(handover.startReturn(order.publicId), actor, 'POST'),
+      409,
+      'RENTAL_HANDOVER_STAGE_CONFLICT',
+    )
+  }
+
+  // 补齐承租人取物确认 → 进入 IN_USE，归还才可发起。
+  const both = await action(handover.pickup(order.publicId), renter)
+  expect(both.status).toBe('IN_USE')
+  expect(both.canStartReturn).toBe(true)
+  expect((await action(handover.startReturn(order.publicId), renter)).canConfirmReturn).toBe(true)
+})
+
+/**
+ * 审查 D5：证据数量上限（每阶段每人 3 张）原先零覆盖 —— 删掉 `handover.ts` 里那行守卫
+ * 全部用例仍然全绿。这里投到第 4 张，必须 409 `RENTAL_EVIDENCE_LIMIT`。
+ *
+ * 用**不同字节**的图（末尾翻转一位）：同字节会被当成重放幂等接受，测不到上限。
+ */
+test('同一阶段同一人最多 3 张证据，第 4 张 409 RENTAL_EVIDENCE_LIMIT', async () => {
+  const order = await accepted(await listingId(), 0, 2)
+  const endpoint = handover.uploadEvidence(order.publicId, 'pickup')
+
+  const variant = (index: number) => {
+    const bytes = Uint8Array.from(png)
+    // 改动尾部一个字节，保证三张互不相同（否则走重放幂等路径）。
+    bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) ^ (index + 1)
+    return bytes
+  }
+
+  for (let i = 0; i < RENTAL_HANDOVER_EVIDENCE_PER_PARTICIPANT; i += 1) {
+    expect((await call(endpoint, renter, 'POST', variant(i))).status).toBe(200)
+  }
+  await error(await call(endpoint, renter, 'POST', variant(9)), 409, 'RENTAL_EVIDENCE_LIMIT')
+  // 另一方的额度独立计算：出租人仍可上传。
+  expect((await call(endpoint, owner, 'POST', variant(4))).status).toBe(200)
+})
+
+/**
+ * 审查 D6：`PICKUP_BLOCKED` 事件的「同一后单被同一前单反复挡只记一行」缺覆盖。
+ *
+ * 幂等去重（`onConflictDoNothing`）是为了避免每次重试都刷一行事件表；但必须保证
+ * **第二次被挡仍然返回 409**，且事件表不增长 —— 否则「去重」会退化成「第一次之后就
+ * 静默成功」或「每次都写一行」两种错误。
+ */
+test('同一后单被同一前单连续挡下两次：两次都 409，事件表只有一行', async () => {
+  const listing = await listingId()
+  const previous = await accepted(listing, -5, -2)
+  const followup = await accepted(listing, 0, 2, nextRenter)
+  const past = new Date(Date.now() - 4 * 86_400_000)
+  await db
+    .update(rentalOrders)
+    .set({ firstPickupConfirmedAt: past, status: 'IN_USE' })
+    .where(eq(rentalOrders.id, previous.id))
+  await db.insert(rentalHandoverConfirmations).values(
+    [owner, renter].map((actor) => ({
+      orderId: previous.id,
+      actorId: actor.userId,
+      phase: 'PICKUP' as const,
+      createdAt: past,
+    })),
+  )
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await error(
+      await call(handover.pickup(followup.publicId), nextRenter, 'POST'),
+      409,
+      'RENTAL_ITEM_NOT_RETURNED',
+    )
+  }
+
+  expect(
+    await db.$count(
+      rentalOrderEvents,
+      and(
+        eq(rentalOrderEvents.orderId, followup.id),
+        eq(rentalOrderEvents.blockedByOrderId, previous.id),
+        eq(rentalOrderEvents.type, 'PICKUP_BLOCKED'),
+      ),
+    ),
+  ).toBe(1)
 })

@@ -58,10 +58,22 @@ function activePhase(order: RentalOrderRow): RentalHandoverPhase | null {
   return order.status === 'ACCEPTED' ? 'PICKUP' : null
 }
 
-function mayStartReturn(order: RentalOrderRow) {
+/**
+ * 能否发起归还。
+ *
+ * 要求**双方取物确认都已存在** —— 这不是「状态必须是 IN_USE」的同义改写，而是把归还资格
+ * 钉在「交接事实」上：`firstPickupConfirmedAt` 只记录**任一方**首次确认的时刻，用它当判据
+ * 会让「出租人单方确认取物 → 承租人直接发起归还 → 双方确认归还」跳过 `IN_USE` 直接
+ * `COMPLETED`，而 `pickup.renterConfirmedAt` 永远是 null（审查 D1 实测可复现）。
+ *
+ * 为什么不用 `status === 'IN_USE'`：既有单在账号状态恶化（注销冷静期 / 封禁）后必须仍能
+ * 完成归还，那类单据的 `status` 可能停在 `ACCEPTED` 而双方取物确认都已齐备。用交接事实
+ * 判定同时满足两条 —— 单方取物拒绝、双方已确认则允许，与 `status` 无关。
+ */
+function mayStartReturn(order: RentalOrderRow, bothPickupConfirmed: boolean) {
   return (
     (order.status === 'ACCEPTED' || order.status === 'IN_USE') &&
-    order.firstPickupConfirmedAt !== null &&
+    bothPickupConfirmed &&
     order.returnStartedAt === null
   )
 }
@@ -129,7 +141,11 @@ async function state(
       phase === 'PICKUP' &&
       !confirmedAt(confirmations, 'PICKUP', actorId) &&
       (order.firstPickupConfirmedAt !== null || firstPickupInWindow),
-    canStartReturn: mayStartReturn(order),
+    canStartReturn: mayStartReturn(
+      order,
+      confirmedAt(confirmations, 'PICKUP', order.ownerId) !== null &&
+        confirmedAt(confirmations, 'PICKUP', order.renterId) !== null,
+    ),
     canConfirmReturn: phase === 'RETURN' && !confirmedAt(confirmations, 'RETURN', actorId),
     evidenceUploadPhase: phase,
     pickup: {
@@ -204,7 +220,12 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
           const { today, now } = await readRentalClock(tx)
           if (action === 'startReturn') {
             if (order.returnStartedAt) return { state: await state(tx, order, actorId, today) }
-            if (!mayStartReturn(order)) throw phaseConflict()
+            // 归还资格钉在交接事实上（见 `mayStartReturn`）：单方取物不能发起归还。
+            const pickupConfirmations = await loadConfirmations(tx, order.id)
+            const bothPickupConfirmed =
+              confirmedAt(pickupConfirmations, 'PICKUP', order.ownerId) !== null &&
+              confirmedAt(pickupConfirmations, 'PICKUP', order.renterId) !== null
+            if (!mayStartReturn(order, bothPickupConfirmed)) throw phaseConflict()
             // Existing custody can be ended even when the actor is no longer eligible for a new pickup.
             const next = await updateOrder(
               tx,

@@ -76,3 +76,44 @@ export async function sweepPendingRentalEvidence(db: Db, storage: CleanupStorage
   }
   return counts
 }
+
+/**
+ * 全库版的 pending 证据清扫（worker 周期任务用）。
+ *
+ * `sweepPendingRentalEvidence` 按单个订单清扫，只适合人工排查；但它依赖的注释
+ * 「Its reservation remains for a later sweep」（`handover.ts`）前提是**有人会定期扫**。
+ * 没有自动触发方时，storage 条件 PUT 超时（30s）后遗留的 pending 行与已写对象会永久堆积，
+ * 而它们永远不会被登记（`uploadedAt` 一直是 null），也就永远不会出现在任何业务读路径里。
+ *
+ * 与按订单版的差异只有筛选维度：这里**不限定 orderId**，按 `createdAt` 升序取最早的一批，
+ * 一次最多 `limit` 行（避免一轮扫全表）。其余（1 小时 age gate、cleanupRequestedAt 认领、
+ * 对象键形状校验）全部复用 `removePendingRentalEvidence`，不重复实现。
+ */
+export async function sweepAllPendingRentalEvidence(
+  db: Db,
+  storage: CleanupStorage,
+  options: { limit?: number } = {},
+) {
+  const limit = options.limit ?? 100
+  const rows = await db
+    .select({ id: rentalHandoverEvidence.id })
+    .from(rentalHandoverEvidence)
+    .where(
+      and(
+        isNull(rentalHandoverEvidence.uploadedAt),
+        sql`${rentalHandoverEvidence.createdAt} <= statement_timestamp() - interval '1 hour'`,
+      ),
+    )
+    .orderBy(
+      sql`${rentalHandoverEvidence.cleanupRequestedAt} ASC NULLS FIRST`,
+      asc(rentalHandoverEvidence.createdAt),
+      asc(rentalHandoverEvidence.id),
+    )
+    .limit(limit)
+  const counts = { removed: 0, failed: 0, skipped: 0 }
+  for (const row of rows) {
+    const result = await removePendingRentalEvidence(db, storage, row.id)
+    counts[result] += 1
+  }
+  return counts
+}
