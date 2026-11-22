@@ -1,6 +1,6 @@
 export default defineAppConfig({
   // 主包只保留 4 个 tab 页 + 出物页（#629）：出物页已不是 Tab 页，但它体积小、又是底栏
-  // 中间钮的落点，仍留主包；其余页面按业务域拆进 6 个分包。
+  // 中间钮的落点，仍留主包；其余页面按业务域拆进 7 个分包（#706 新增 pkg-rental）。
   // 分包根目录 = `src/pkg-<group>/`，页面在 `src/pkg-<group>/pages/<page>/`。
   pages: [
     'pages/home/index',
@@ -77,6 +77,21 @@ export default defineAppConfig({
     {
       root: 'pkg-vision',
       pages: ['pages/vision-result/index', 'pages/scan/index'],
+    },
+    {
+      /**
+       * 租赁域（#706）：广场 / 详情 / 发布。
+       *
+       * 单开一个分包而不是塞进 `pkg-browse`：租赁是独立业务域（后续 #707 的预约、
+       * #708 的交接、#710 的争议都会落在这里），放进浏览包会让那个包继续膨胀。
+       * 主包体积不受影响 —— 分包按需加载，首页入口点进去才下载。
+       */
+      root: 'pkg-rental',
+      pages: [
+        'pages/rental-square/index',
+        'pages/rental-detail/index',
+        'pages/rental-publish/index',
+      ],
     },
   ],
   window: {
