@@ -6,6 +6,7 @@ import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
 import { fetchRentalFeed } from '@/features/rental/api'
+import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { formatAmount } from '@/lib/money'
 import './index.scss'
 
@@ -141,9 +142,12 @@ export default function RentalSquarePage() {
         <View className="rs__empty">
           <Text className="rs__empty-title">还没有人出租</Text>
           <Text className="rs__empty-hint">成为第一个出租数码产品的人</Text>
-          <View className="rs__empty-btn" onClick={goPublish}>
-            去发布
-          </View>
+          {/* 开关关闭时不露出发布入口（入口可见性统一由 `rental/flag.ts` 决定）。 */}
+          {RENTAL_ENTRY_ENABLED ? (
+            <View className="rs__empty-btn" onClick={goPublish}>
+              去发布
+            </View>
+          ) : null}
         </View>
       ) : (
         <View className="rs__list">
@@ -197,9 +201,11 @@ export default function RentalSquarePage() {
         />
       ) : null}
 
-      <View className="rs__fab" onClick={goPublish}>
-        +
-      </View>
+      {RENTAL_ENTRY_ENABLED ? (
+        <View className="rs__fab" onClick={goPublish}>
+          +
+        </View>
+      ) : null}
     </View>
   )
 }

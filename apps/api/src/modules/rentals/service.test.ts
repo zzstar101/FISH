@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
+import { jobs } from '@fish/db/schema/jobs'
 import { listings } from '@fish/db/schema/listings'
 import { rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
@@ -199,17 +200,100 @@ describe('#706 出租发布', () => {
     })
   })
 
-  test('创建失败时不留下任何商品行（审核阻断路径）', async () => {
+  /**
+   * #732 / Owner 2026-11-21 口径：**发布不因审核结论被拒**。
+   *
+   * 机器判 BLOCK 时商品照样落库，只是落成 `BLOCKED + OFFLINE`：卖家能在「我的出租」看到它、
+   * 看到原因、删得掉、走申诉，而不是在提交表单时收到一句没有上下文的 422。这与出售侧逐字一致，
+   * 也是本单把审核内核抽成共享实现的意义 —— 同一条内容在两个域不该有「一个能发、一个 422」的分叉。
+   */
+  test('机器判 BLOCK 时商品仍落库为 BLOCKED + OFFLINE，且不公开', async () => {
     await withCleanup(async () => {
-      // 本地 provider 命中违禁词 → BLOCK。用一条已知会被拒的标题。
-      const before = await db.$count(listings, eq(listings.listingType, 'RENTAL'))
+      const created = await service.createRental(
+        verifiedOwner,
+        validInput({ title: '出售违禁品', description: '违禁品交易' }),
+      )
+      expect(created.moderationStatus).toBe('BLOCKED')
+      expect(created.status).toBe('OFFLINE')
+
+      const [row] = await db
+        .select()
+        .from(listings)
+        .where(eq(listings.id, decodePublicId(PUBLIC_ID_PREFIX.listing, created.id)))
+      expect(row?.moderationStatus).toBe('BLOCKED')
+      expect(row?.status).toBe('OFFLINE')
+
+      // 不公开：广场与匿名详情都拿不到它。
+      const feed = await service.listFeed({ limit: 50, sort: 'newest' })
+      expect(feed.items.map((item) => item.id)).not.toContain(created.id)
       await expect(
-        service.createRental(
-          verifiedOwner,
-          validInput({ title: '出售违禁品', description: '违禁品交易' }),
-        ),
-      ).rejects.toMatchObject({ status: 422, code: 'RENTAL_CONTENT_BLOCKED' })
-      expect(await db.$count(listings, eq(listings.listingType, 'RENTAL'))).toBe(before)
+        service.getDetail(null, decodePublicId(PUBLIC_ID_PREFIX.listing, created.id)),
+      ).rejects.toMatchObject({ status: 404 })
+    })
+  })
+
+  /**
+   * `rules` 是详情页直接渲染的公开自由文本（上限 2000 字，是 `description` 的 4 倍），
+   * 属于和标题/描述同一类的 UGC。它必须进审核 —— 否则「标题描述写得干净、把违规内容塞进
+   * 出租规则」就是一条完整旁路，而且过不了 #694 对公开 UGC 的全站要求。
+   *
+   * 这两条一旦把 `rules` 从送审文本里摘掉就会红。
+   */
+  test('rules 里的违规内容会进审核（创建路径 → BLOCKED）', async () => {
+    await withCleanup(async () => {
+      const created = await service.createRental(
+        verifiedOwner,
+        validInput({ rules: '出售违禁品，私聊议价' }),
+      )
+      // 干净的标题/描述也救不了它：规则进了审核，整条被判 BLOCK。
+      expect(created.moderationStatus).toBe('BLOCKED')
+      expect(created.status).toBe('OFFLINE')
+    })
+  })
+
+  test('rules 里的违规内容会进审核（编辑路径，先过审后改规则 → 重新落 REVIEW/BLOCKED）', async () => {
+    await withCleanup(async () => {
+      // 先发一条干净的：确认它真的过了审、能进广场。
+      const created = await service.createRental(verifiedOwner, validInput({ rules: '请勿拆机' }))
+      const id = detailIdOf(created)
+      expect(created.status).toBe('ACTIVE')
+      expect(created.moderationStatus).toBe('APPROVED')
+
+      // 改成违规规则：不能再是 APPROVED，且立刻离开广场。
+      const updated = await service.updateRental(verifiedOwner, id, {
+        rules: '出售违禁品，私聊议价',
+      })
+      expect(updated.moderationStatus).not.toBe('APPROVED')
+      expect(updated.status).toBe('OFFLINE')
+
+      const feed = await service.listFeed({ limit: 50, sort: 'newest' })
+      expect(feed.items.map((item) => item.id)).not.toContain(id)
+    })
+  })
+
+  /**
+   * #732 的「模型二审」链路对出租同样要生效：落 REVIEW 时必须投 `LISTING_MODERATION` job，
+   * 否则出租只能干等人工，审核时延与出售不可比（出售侧在 `listings/store.ts` 的同位置有投递）。
+   *
+   * 「加微信」命中本地词表的 REVIEW 规则（`EXTERNAL_CONTACT`）。
+   */
+  test('落 REVIEW 时投递 LISTING_MODERATION 二审 job', async () => {
+    await withCleanup(async () => {
+      const created = await service.createRental(
+        verifiedOwner,
+        validInput({ description: '有意向的加微信聊，价格可谈。' }),
+      )
+      expect(created.moderationStatus).toBe('REVIEW')
+      expect(created.status).toBe('OFFLINE')
+
+      const rows = await db
+        .select({ payload: jobs.payload })
+        .from(jobs)
+        .where(eq(jobs.type, 'LISTING_MODERATION'))
+      const listingId = decodePublicId(PUBLIC_ID_PREFIX.listing, created.id)
+      expect(rows.map((row) => (row.payload as { listingId?: string }).listingId)).toContain(
+        listingId,
+      )
     })
   })
 })
@@ -344,6 +428,64 @@ describe('#706 广场与可见性', () => {
     })
   })
 
+  /**
+   * `ACTIVE + BLOCKED` 是**真实可达**的组合，不是假想状态：治理下架的 restore 会把
+   * `status` 还原成卖家原来的 ACTIVE，同时 `moderation_status` 回到被引擎屏蔽的 BLOCKED
+   * （`governance/router.test.ts` 有一条用例直接断言 `{ status: 'ACTIVE', moderationStatus:
+   * 'BLOCKED' }`）。广场若只筛 `status = 'ACTIVE'`，这类商品会带着审核屏蔽的内容重新公开。
+   *
+   * 单独立例：上面那条「只返回公开的 RENTAL」用的都是 APPROVED，删掉审核条件它照样绿。
+   */
+  test('广场排除 ACTIVE 但未过审（REVIEW / BLOCKED）的出租', async () => {
+    await withCleanup(async () => {
+      const approved = await service.createRental(
+        verifiedOwner,
+        validInput({ title: '过审的出租' }),
+      )
+      // 两条都绕开写路径直接落库：`createRental` 不可能产出 ACTIVE+未过审，
+      // 而这个组合恰恰是本用例要覆盖的那一档。
+      let nextNo = 987_654_321_100n
+      for (const [id, title, moderationStatus] of [
+        [newId(), '审核中的出租', 'REVIEW'],
+        [newId(), '被屏蔽的出租', 'BLOCKED'],
+      ] as const) {
+        const listingNo = nextNo
+        nextNo += 1n
+        await db.execute(sql`
+          INSERT INTO listing_numbers (listing_no, listing_id)
+          VALUES (${String(listingNo)}::bigint, ${id}::uuid)
+        `)
+        await db.insert(listings).values({
+          id,
+          listingNo,
+          sellerId: verifiedOwner,
+          title,
+          description: 'x',
+          priceCents: 1000,
+          category: 'DIGITAL',
+          condition: 'GOOD',
+          status: 'ACTIVE',
+          moderationStatus,
+          listingType: 'RENTAL',
+        })
+        await db.insert(rentalTerms).values({
+          listingId: id,
+          depositCents: 0,
+          rules: null,
+          minDays: 1,
+          maxDays: 7,
+        })
+      }
+
+      const feed = await service.listFeed({ limit: 50, sort: 'newest' })
+      const titles = feed.items.map((item) => item.title)
+      expect(titles).toContain('过审的出租')
+      expect(titles).not.toContain('审核中的出租')
+      expect(titles).not.toContain('被屏蔽的出租')
+      expect(feed.items.map((item) => item.id)).toContain(approved.id)
+    })
+  })
+
   test('关键词筛选生效', async () => {
     await withCleanup(async () => {
       await service.createRental(verifiedOwner, validInput({ title: '出租 相机' }))
@@ -452,6 +594,24 @@ describe('#706 广场与可见性', () => {
       ]) {
         await expect(
           service.listFeed({ limit: 20, sort: 'newest', cursor: envelope(sortKey) }),
+        ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_FAILED' })
+      }
+    })
+  })
+
+  /**
+   * 价格游标必须是**非负整数分**。`100.5` 不是任何一行的真实值，说明它不是服务端发的；
+   * 放过去会让 `gt(price_cents, 100.5)` 这样的查询悄悄按一个不存在的价格切页。
+   */
+  test('价格游标的非法值（小数 / 负数 / 非数字）→ 422', async () => {
+    await withCleanup(async () => {
+      const created = await service.createRental(verifiedOwner, validInput())
+      const envelope = (sortKey: unknown) =>
+        Buffer.from(JSON.stringify({ sortKey, id: created.id }), 'utf8').toString('base64url')
+
+      for (const sortKey of [100.5, -1, '100', null]) {
+        await expect(
+          service.listFeed({ limit: 20, sort: 'priceAsc', cursor: envelope(sortKey) }),
         ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_FAILED' })
       }
     })

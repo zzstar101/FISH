@@ -8,13 +8,13 @@ import type { Db } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { jsonParam } from '@fish/db/json'
 import { newListingNo } from '@fish/db/listing-no'
-import { listingWantsCount } from '@fish/db/listing-wants'
+import { jobs } from '@fish/db/schema/jobs'
 import { listingNumbers } from '@fish/db/schema/listing-numbers'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { listingModerationRecords } from '@fish/db/schema/moderation'
 import { rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
-import { and, asc, desc, eq, gt, gte, inArray, lte, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, or, type SQL, sql } from 'drizzle-orm'
 
 /**
  * 租赁域持久化（#706 RNT-02）。
@@ -75,11 +75,11 @@ export type CreateRentalRecord = {
   maxDays: number
   condition: ListingCondition
   objectKeys: string[]
-  moderationStatus: 'APPROVED' | 'REVIEW'
+  moderationStatus: 'APPROVED' | 'REVIEW' | 'BLOCKED'
   moderationReason: string | null
   moderationRuleVersion: string | null
   moderation: {
-    decision: 'ALLOW' | 'REVIEW'
+    decision: 'ALLOW' | 'BLOCK' | 'REVIEW'
     ruleVersion: string
     provider: string | null
     providerRequestId: string | null
@@ -136,7 +136,7 @@ export interface RentalStore {
     }>
     objectKeys?: string[]
     moderation?: CreateRentalRecord['moderation']
-    moderationStatus?: 'APPROVED' | 'REVIEW'
+    moderationStatus?: 'APPROVED' | 'REVIEW' | 'BLOCKED'
     moderationReason?: string | null
     moderationRuleVersion?: string | null
   }): Promise<UpdateRentalResult>
@@ -206,15 +206,18 @@ function cursorCondition(criteria: RentalFeedCriteria): SQL | undefined {
       ),
     ) as SQL
   }
-  const price = Number(cursor.sortKey)
+  const price = cursor.sortKey as number
+  // 用 `gt` / `lt` 而不是 `price ± 1`：`±1` 在 sortKey 不是整数时（如伪造的 `100.5`）会变成
+  // `>= 101.5`，把 price = 101 的行整段跳过 —— 那是静默丢行。`gt(price_cents, 100.5)` 语义
+  // 明确：大于 100.5 的第一个整数值就是 101，一行不丢。与出售侧 `listings/store.ts` 同一写法。
   if (criteria.sort === 'priceAsc') {
     return or(
-      gte(listings.priceCents, price + 1),
+      gt(listings.priceCents, price),
       and(eq(listings.priceCents, price), sql`${listings.id} < ${cursor.id}::uuid`),
     ) as SQL
   }
   return or(
-    lte(listings.priceCents, price - 1),
+    lt(listings.priceCents, price),
     and(eq(listings.priceCents, price), sql`${listings.id} < ${cursor.id}::uuid`),
   ) as SQL
 }
@@ -292,7 +295,8 @@ export function createSqlRentalStore(db: Db): RentalStore {
           category: 'DIGITAL',
           condition: record.condition,
           listingType: 'RENTAL',
-          status: record.moderationStatus === 'REVIEW' ? 'OFFLINE' : 'ACTIVE',
+          // 只有 APPROVED 才公开；REVIEW 与 BLOCKED 都落 OFFLINE（与 #732 后的出售侧同口径）。
+          status: record.moderationStatus === 'APPROVED' ? 'ACTIVE' : 'OFFLINE',
           moderationStatus: record.moderationStatus,
           moderationReason: record.moderationReason,
           moderationRuleVersion: record.moderationRuleVersion,
@@ -332,6 +336,20 @@ export function createSqlRentalStore(db: Db): RentalStore {
             sortOrder: index,
           })),
         )
+
+        // #732：REVIEW 要投 `LISTING_MODERATION`，否则「机器二审 → 放行/拒绝/转人工」这条链路
+        // 对出租完全不生效，出租只能干等人工 —— 审核时延与出售不可比。与出售侧同形。
+        // `jobs_listing_moderation_listing_id_pending_uidx` 保证同一商品最多一条待跑任务。
+        if (record.moderationStatus === 'REVIEW') {
+          await tx
+            .insert(jobs)
+            .values({
+              id: newId(),
+              type: 'LISTING_MODERATION',
+              payload: jsonParam({ listingId: record.id }),
+            })
+            .onConflictDoNothing()
+        }
 
         return { kind: 'created' as const, listingId: record.id }
       })
@@ -421,8 +439,6 @@ export function createSqlRentalStore(db: Db): RentalStore {
         .limit(1)
 
       // 出租 V1 没有「想要数」；保留字段是为了与出售卡片同形状（见 listRentals 的说明）。
-      // `listingWantsCount` 在这里不调用：它统计的是买卖会话数，对出租恒 0 且多一次探测。
-      void listingWantsCount
 
       return {
         listing: row.listing,
@@ -501,7 +517,7 @@ export function createSqlRentalStore(db: Db): RentalStore {
            * OFFLINE 仍是 OFFLINE）。这与 `moderation/store.ts` 的 `prior_listing_status`
            * 恢复语义一致，但不需要额外存一列 —— 因为这里压根不改它。
            */
-          if (input.moderationStatus === 'REVIEW') listingPatch.status = 'OFFLINE'
+          if (input.moderationStatus !== 'APPROVED') listingPatch.status = 'OFFLINE'
         }
 
         await tx.update(listings).set(listingPatch).where(eq(listings.id, input.listingId))
@@ -566,6 +582,18 @@ export function createSqlRentalStore(db: Db): RentalStore {
             matchedTermsMasked: jsonParam([]),
             ...input.moderation,
           })
+        }
+
+        // #732：编辑后落 REVIEW 同样要投二审 job（与出售侧 `updateListingAtomic` 同形）。
+        if (input.moderationStatus === 'REVIEW') {
+          await tx
+            .insert(jobs)
+            .values({
+              id: newId(),
+              type: 'LISTING_MODERATION',
+              payload: jsonParam({ listingId: input.listingId }),
+            })
+            .onConflictDoNothing()
         }
 
         return { kind: 'updated' as const, listingId: input.listingId }

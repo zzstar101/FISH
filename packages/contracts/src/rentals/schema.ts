@@ -186,6 +186,15 @@ export const RentalDetailSchema = RentalCardSchema.extend({
    * 不带这个字段，端上只能给一个按下去必然 409 的按钮，并把「审核中」误报成「已下架」。
    */
   moderationStatus: z.enum(['APPROVED', 'REVIEW', 'BLOCKED']).nullable(),
+  /**
+   * 是否被**平台治理下架**（只有本人视角给真值，他人恒 `false`）。
+   *
+   * 与 `moderationStatus` 分开：治理下架会写 `status='OFFLINE'` + `moderation_status='BLOCKED'`
+   * + `governance_delisted_at`，而引擎屏蔽只写后两者中的一个。两者在端上都是 OFFLINE，
+   * 但**只有治理下架**该显示「已被平台下架，请联系客服」并禁用上下架 —— 否则卖家会看到一个
+   * 按下去必然 409 的「重新上架」按钮，页面只弹一句「操作失败」（出售侧有同名字段）。
+   */
+  governanceDelisted: z.boolean(),
   updatedAt: z.iso.datetime(),
 })
 
@@ -307,6 +316,20 @@ export const RentalErrorCodeSchema = z.enum([
   'RENTAL_TERMS_CHANGED',
   /** 422：请求内容未通过审核。 */
   'RENTAL_CONTENT_BLOCKED',
+  /**
+   * 422：图片尚未上传完成（对象存储里还查不到这个键）。
+   *
+   * 与 `RENTAL_CONTENT_BLOCKED` 分开：#706 之前出租把图片/上传类问题一律压成「内容否则未通过
+   * 审核」，用户会被引导去改文案 —— 而实际问题是他没等 presign→PUT 完成就提交了。客户端据
+   * 这个码提示「图片还在上传，请稍候」。
+   */
+  'RENTAL_IMAGE_NOT_UPLOADED',
+  /**
+   * 422：图片引用无效（没走完 confirm / 不属于本人 / 已被摘除，或格式、大小不合规）。
+   *
+   * 与 `RENTAL_IMAGE_NOT_UPLOADED` 分开：一个是「等一等就好」，一个是「这张图不能用，回去重选」。
+   */
+  'RENTAL_IMAGE_INVALID',
 ])
 
 export type RentalErrorCode = z.infer<typeof RentalErrorCodeSchema>

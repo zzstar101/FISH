@@ -135,6 +135,8 @@ export function createRentalService(deps: {
       isOwner,
       // 审核态只给本人：他人视角恒 null（与出售详情的取舍一致）。
       moderationStatus: isOwner ? entry.listing.moderationStatus : null,
+      // 治理下架同理只对本人有意义（他人视角早已 404，这里给 false 保持字段恒在）。
+      governanceDelisted: isOwner && entry.listing.governanceDelistedAt !== null,
       updatedAt: entry.listing.updatedAt.toISOString(),
     }
 
@@ -152,18 +154,28 @@ export function createRentalService(deps: {
     dataId: string
     title: string
     description: string
+    /**
+     * 出租规则（#706）。**必须进审核**：它是详情页直接渲染的公开自由文本，上限 2000 字，
+     * 与 `description` 属同一类 UGC。漏审就等于开了一条「标题描述干净、规则里塞违规内容」
+     * 的旁路，也过不了 #694 对公开 UGC 的全站要求。
+     *
+     * 为什么不给 `ModerationField` 加第三个值：上游词表与腾讯接口都按 `title`/`description`
+     * 两档设计，加值要动 provider 与审计列的语义。这里把规则拼进 description 一起送审 ——
+     * 命中时错误仍然落在 `description` 字段上，是用户能理解的位置（他要改的是同一段说明性文字）。
+     */
+    rules: string | null
     objectKeys: string[] | undefined
     storedKeys: ReadonlySet<string>
     ownerId: string
     action: 'CREATE' | 'UPDATE'
   }): Promise<{
-    moderationStatus: 'APPROVED' | 'REVIEW'
+    moderationStatus: 'APPROVED' | 'REVIEW' | 'BLOCKED'
     moderationReason: string | null
     moderationRuleVersion: string
     moderation: NonNullable<Parameters<RentalStore['createRentalAtomic']>[0]>['moderation']
   }> {
     const reject = (
-      status: 400 | 422 | 503,
+      _status: 400 | 422 | 503,
       code: string,
       message: string,
       details?: ApiErrorDetail[],
@@ -171,13 +183,18 @@ export function createRentalService(deps: {
       if (code === 'LISTING_CONTENT_BLOCKED' || code === 'RENTAL_CONTENT_BLOCKED') {
         throw new RentalServiceError(422, 'RENTAL_CONTENT_BLOCKED', message, details)
       }
-      // 其余码（图片 / 上传）在出租域里没有独立语义，统一按内容未通过处理。
-      throw new RentalServiceError(
-        status === 503 ? 422 : (status as 422),
-        'RENTAL_CONTENT_BLOCKED',
-        message,
-        details,
-      )
+      /*
+       * 图片 / 上传类问题**保留原语义**，不压成「内容未通过审核」。
+       *
+       * 这两类原因对用户要做的事完全不同：`UPLOAD_OBJECT_MISSING` 是「图没传完，重传」，
+       * `IMAGE_REFERENCE_INVALID` 是「这张图不能用，回去重选」。压成一个「内容违规」会让用户
+       * 去改文案，改了也没用。契约为此补了两个专用码（见 `RentalErrorCodeSchema`）。
+       */
+      const mapped =
+        code === 'UPLOAD_OBJECT_MISSING'
+          ? ('RENTAL_IMAGE_NOT_UPLOADED' as const)
+          : ('RENTAL_IMAGE_INVALID' as const)
+      throw new RentalServiceError(422, mapped, message, details)
     }
 
     let textResult: TextModerationResult
@@ -185,7 +202,9 @@ export function createRentalService(deps: {
       textResult = await moderation.moderateText({
         dataId: input.dataId,
         title: input.title,
-        description: input.description,
+        // 规则与描述同源送审（见 `input.rules` 的注释）：用换行拼在一段里，命中时统一报在
+        // `description` 字段上 —— 用户看到的是「这段说明性文字要改」，不是要他去猜哪一句。
+        description: input.rules ? `${input.description}\n${input.rules}` : input.description,
       })
     } catch (error) {
       if (error instanceof ContentModerationUnavailable) {
@@ -203,9 +222,26 @@ export function createRentalService(deps: {
     }
 
     if (textResult.decision === 'BLOCK') {
-      throw new RentalServiceError(422, 'RENTAL_CONTENT_BLOCKED', '出租内容未通过审核', [
-        { field: 'title', message: '内容未通过审核' },
-      ])
+      // #732 / Owner 2026-11-21 口径：**发布不因审核结论被拒**。机器判 BLOCK 时照样落库，
+      // 只是落在 `BLOCKED + OFFLINE` —— 卖家能在「我的出租」看到它、看到原因、删得掉、走申诉，
+      // 而不是在提交表单时收到一句没有上下文的 422。这台口径与出售侧逐字一致。
+      // 图片不再逐张校验：整条已判 BLOCK，落库形态与图片结论无关（且 BLOCK 的图本来就不固化）。
+      return {
+        moderationStatus: 'BLOCKED',
+        moderationReason: moderationReasonCodeFor('BLOCK'),
+        moderationRuleVersion: textResult.policyVersion,
+        moderation: {
+          decision: 'BLOCK',
+          ruleVersion: textResult.policyVersion,
+          provider: textResult.provider,
+          providerRequestId: tracedFieldOf(textResult)?.requestId ?? null,
+          suggestion: textResult.suggestion,
+          label: tracedFieldOf(textResult)?.label ?? null,
+          subLabel: tracedFieldOf(textResult)?.subLabel ?? null,
+          score: tracedFieldOf(textResult)?.score ?? null,
+          priorListingStatus: null,
+        },
+      }
     }
 
     const imageDecisions = input.objectKeys
@@ -224,15 +260,11 @@ export function createRentalService(deps: {
       textResult.decision,
       ...imageDecisions,
     ])
-    if (decision === 'BLOCK') {
-      throw new RentalServiceError(422, 'RENTAL_CONTENT_BLOCKED', '出租内容未通过审核', [
-        { field: 'objectKeys', message: '图片内容未通过审核' },
-      ])
-    }
 
     const traced = tracedFieldOf(textResult)
     return {
-      moderationStatus: decision === 'REVIEW' ? 'REVIEW' : 'APPROVED',
+      moderationStatus:
+        decision === 'ALLOW' ? 'APPROVED' : decision === 'REVIEW' ? 'REVIEW' : 'BLOCKED',
       moderationReason: moderationReasonCodeFor(decision),
       moderationRuleVersion: textResult.policyVersion,
       moderation: {
@@ -264,6 +296,7 @@ export function createRentalService(deps: {
         dataId: encodePublicId(PUBLIC_ID_PREFIX.listing, listingId),
         title: input.title,
         description: input.description,
+        rules: input.rules ?? null,
         objectKeys: input.objectKeys,
         storedKeys: new Set(),
         ownerId,
@@ -311,9 +344,12 @@ export function createRentalService(deps: {
       // 的编辑在审计里看起来是从 ACTIVE 改下来的（审查报告 P2 的那一条）。
       const priorStatus = existing.listing.status
       const storedKeys = new Set(await store.listImageKeys(id))
+      // `rules` 也算内容变更：它是公开自由文本，改它必须重新过审（否则先发干净规则、
+      // 过审后再把规则改成违规内容就能绕过审核）。
       const contentChanged =
         input.title !== undefined ||
         input.description !== undefined ||
+        input.rules !== undefined ||
         input.objectKeys !== undefined
 
       const reviewed = contentChanged
@@ -321,6 +357,7 @@ export function createRentalService(deps: {
             dataId: encodePublicId(PUBLIC_ID_PREFIX.listing, id),
             title: input.title ?? existing.listing.title,
             description: input.description ?? existing.listing.description,
+            rules: input.rules ?? existing.terms.rules,
             objectKeys: input.objectKeys,
             storedKeys,
             ownerId,
@@ -529,7 +566,10 @@ function decodeRentalCursor(
     }
     return { sortKey, id: decodedId }
   }
-  if (typeof sortKey !== 'number' || !Number.isFinite(sortKey)) {
+  // 价格游标必须是**非负整数分**：`price_cents` 是 `integer`，`100.5` 这种值进
+  // `gt(price_cents, ...)` 虽然不丢行（见 store 的注释），但它本身不是任何一行的真实值，
+  // 说明这个 cursor 不是服务端发的 —— 按契约回 422，而不是拿它去猜。
+  if (typeof sortKey !== 'number' || !Number.isInteger(sortKey) || sortKey < 0) {
     throw new RentalServiceError(422, 'VALIDATION_FAILED', 'cursor 无效', [
       { field: 'cursor', message: 'cursor 无效' },
     ])

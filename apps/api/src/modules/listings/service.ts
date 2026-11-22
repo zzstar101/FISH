@@ -1,5 +1,4 @@
 import {
-  ALLOWED_IMAGE_MIME,
   type ListingCard,
   type ListingCreateInput,
   type ListingDetail,
@@ -963,10 +962,6 @@ function moderationBlockDetailsOf(result: TextModerationResult): ApiErrorDetail[
     field,
     message: `${MODERATION_FIELD_LABEL[field]}包含平台禁止发布的内容`,
   }))
-}
-
-function _isAllowedMime(contentType: string): boolean {
-  return (ALLOWED_IMAGE_MIME as readonly string[]).includes(contentType)
 }
 
 /** 两张图片列表是否**逐位**相同（顺序有意义：`objectKeys` 决定 `sort_order`，即封面）。 */

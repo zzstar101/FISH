@@ -1,6 +1,6 @@
 export default defineAppConfig({
   // 主包只保留 4 个 tab 页 + 出物页（#629）：出物页已不是 Tab 页，但它体积小、又是底栏
-  // 中间钮的落点，仍留主包；其余页面按业务域拆进 6 个分包。
+  // 中间钮的落点，仍留主包；其余页面按业务域拆进 7 个分包（#706 新增 pkg-rental）。
   // 分包根目录 = `src/pkg-<group>/`，页面在 `src/pkg-<group>/pages/<page>/`。
   pages: [
     'pages/home/index',

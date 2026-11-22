@@ -1,6 +1,6 @@
 import { RENTAL_DEPOSIT_NOTICE, type RentalDetail } from '@fish/contracts/rentals/schema'
 import { Image, Text, View } from '@tarojs/components'
-import Taro, { useRouter } from '@tarojs/taro'
+import Taro, { useRouter, useShareAppMessage } from '@tarojs/taro'
 import { useCallback, useEffect, useState } from 'react'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
@@ -56,6 +56,22 @@ export default function RentalDetailPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  /**
+   * 右上角菜单转发：分享这件出租给同学。与出售详情（`listing-detail`）同一取舍 ——
+   * `index.config.ts` 开了 `enableShareAppMessage`，不给文案就会用默认标题（微信显示成
+   * 「鱼小应的动态」之类），所以这里显式给标题与直达路径。
+   */
+  useShareAppMessage(() => {
+    const title = detail
+      ? `${detail.title} · ¥${formatAmount(detail.dailyPriceCents)}/天`
+      : '鱼小应 · 校园租赁'
+    return {
+      title,
+      path: `/pkg-rental/pages/rental-detail/index?id=${id}`,
+      ...(detail?.images[0] ? { imageUrl: detail.images[0].url } : {}),
+    }
+  })
 
   const toggleStatus = useCallback(async () => {
     if (!detail || busy) return
@@ -183,9 +199,17 @@ export default function RentalDetailPage() {
 
       <View className="rd__bar">
         {detail.isOwner ? (
-          detail.moderationStatus === 'REVIEW' ? (
+          detail.governanceDelisted ? (
+            // 治理下架：`POST /online` 会因 moderation_status 不是 APPROVED 而 409。
+            // 与「审核中」分开呈现 —— 前者等平台处理，后者等审核结论，卖家要做的事不同。
+            <View className="rd__action rd__action--disabled">已被平台下架，请联系客服</View>
+          ) : detail.moderationStatus === 'REVIEW' ? (
             // 审核中不给上下架入口：`POST /online` 要求 APPROVED，按下去必然 409。
             <View className="rd__action rd__action--disabled">审核中，暂不可操作</View>
+          ) : detail.moderationStatus === 'BLOCKED' ? (
+            // 机器判 BLOCK 后落 OFFLINE（#732 口径：照样发布、给卖家可见的原因）：
+            // 同样不能自助上架，需要平台人工放行。
+            <View className="rd__action rd__action--disabled">未通过审核，暂不可上架</View>
           ) : (
             <View
               className={`rd__action rd__action--ghost${busy ? ' is-off' : ''}`}

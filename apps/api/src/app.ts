@@ -433,10 +433,12 @@ export function createApp(
       },
     ),
   )
+  // 建一次复用：出租的审核内核（下面的 `legacyUserIds`）与商品服务共用同一个 store 实例。
+  const listingStore = createSqlListingStore(db)
 
   // #6：`GET /listings*` 匿名可用，写接口在 router 内逐路由挂 requireAuth（读路径不能整体 401）。
   const listingService = createListingService({
-    store: createSqlListingStore(db),
+    store: listingStore,
     storage,
     mediaObjects,
     // #476：拒绝重新引用一个已被摘除、等待回收的公开键（构造请求在回收删对象前把它引用回来
@@ -467,7 +469,7 @@ export function createApp(
     pendingDeletions: {
       isPending: (objectKey) => isListingImageKeyPendingDeletion(db, objectKey),
     },
-    legacyUserIds: async (userId) => createSqlListingStore(db).legacyUserIds(userId),
+    legacyUserIds: (userId) => listingStore.legacyUserIds(userId),
   })
   app.route(
     '/listings',

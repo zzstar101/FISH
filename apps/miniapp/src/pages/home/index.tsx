@@ -904,7 +904,7 @@ export default function Home() {
         {RENTAL_ENTRY_ENABLED ? (
           <View className="home__rental-entry" onClick={goRentalSquare}>
             <View className="home__rental-entry-ic">
-              <Text className="home__rental-entry-emoji">🔄</Text>
+              <Image className="home__rental-entry-img" src={ICONS.refreshBrand} mode="aspectFit" />
             </View>
             <View className="home__rental-entry-body">
               <Text className="home__rental-entry-title">租赁广场</Text>
