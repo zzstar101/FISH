@@ -40,6 +40,7 @@ import type {
   MessageStore,
   ReplyTargetRow,
 } from './store'
+import { rentalSystemContent } from './system-content'
 
 /** #694 M3：限流拒绝；`retryAfterSeconds` 由服务端窗口算出，端上据此倒计时。 */
 function rateLimited(retryAfterSeconds: number): MessageServiceError {
@@ -172,6 +173,7 @@ export function toMessageDto(
   row: MessageRow,
   listing: ConversationListing | null = null,
 ): MessageDto {
+  const rental = row.type === 'SYSTEM' && !row.recalled_at ? rentalSystemContent(row.content) : null
   return messageDtoSchema.parse({
     id: encodePublicId(PUBLIC_ID_PREFIX.message, row.id),
     conversationId: encodePublicId(PUBLIC_ID_PREFIX.conversation, row.conversation_id),
@@ -186,7 +188,8 @@ export function toMessageDto(
         : null,
     type: row.type,
     // 撤回后正文**不再下发**（DB 保留审计）：客户端只该拿到撤回碑，不该拿到旧文本。
-    content: row.recalled_at ? '' : row.content,
+    content: row.recalled_at ? '' : (rental?.label ?? row.content),
+    ...(rental?.card ? { rental: rental.card } : {}),
     recalledAt: row.recalled_at ? new Date(row.recalled_at).toISOString() : null,
     replyTo: null,
     listing,
@@ -219,12 +222,13 @@ async function enrichMessageRows(
 
   return Promise.all(
     rows.map(async (row) => {
-      const dto = toMessageDto(
-        { ...row, content: await projectContent(row.type, row.content) },
-        listings.get(row.id) ?? null,
-      )
+      const dto = toMessageDto(row, listings.get(row.id) ?? null)
       const target = row.reply_to_id ? replyTargets.get(row.reply_to_id) : undefined
-      return { ...dto, replyTo: target ? toReply(target) : null }
+      return {
+        ...dto,
+        content: dto.rental ? dto.content : await projectContent(dto.type, dto.content),
+        replyTo: target ? toReply(target) : null,
+      }
     }),
   )
 }

@@ -1556,3 +1556,31 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   /* 用 inset 阴影画描边而不是 border：两颗钮高度一致，不吃盒模型差异 */
   box-shadow: inset 0 0 0 2px rgba(23, 35, 61, 0.22);
 }
+
+.conv__rental {
+  align-self: center;
+  width: 100%;
+  max-width: 500px;
+}
+
+.conv__rental-title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.conv__rental-dates {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.conv__rental-action {
+  align-self: flex-start;
+  min-height: var(--btn-h-sm);
+  margin: 0;
+  line-height: normal;
+}
+
+.conv__rental-action::after {
+  border: 0;
+}

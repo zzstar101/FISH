@@ -13,6 +13,7 @@ import {
 import { createApp } from './app'
 import { API_HTTP_IDLE_TIMEOUT_SECONDS } from './modules/auth/phone-bind-budget'
 import { normalizeIp } from './modules/listings/trusted-ip'
+import { RENTAL_MESSAGING_POLL_MS } from './modules/rentals/messaging'
 import type { SubscribeMessageScheduler } from './modules/subscribe-messages/scheduler'
 import { websocket } from './ws'
 
@@ -71,9 +72,11 @@ let server: ReturnType<typeof Bun.serve>
 // 'never'"）。属性读取不做这种窄化。
 const lifecycle: {
   subscribeScheduler: SubscribeMessageScheduler | null
+  deliverRentalMessaging: (() => Promise<void>) | null
   recommendationEmbeddingCheck: (() => Promise<unknown>) | null
 } = {
   subscribeScheduler: null,
+  deliverRentalMessaging: null,
   recommendationEmbeddingCheck: null,
 }
 const app = createApp(
@@ -93,6 +96,9 @@ const app = createApp(
   {
     onSubscribeScheduler: (scheduler) => {
       lifecycle.subscribeScheduler = scheduler
+    },
+    onRentalMessaging: (deliverPending) => {
+      lifecycle.deliverRentalMessaging = deliverPending
     },
     onRecommendationEmbeddingCheck: (run) => {
       lifecycle.recommendationEmbeddingCheck = run
@@ -127,8 +133,22 @@ void lifecycle.recommendationEmbeddingCheck?.()
  * 在途那条落定。SIGINT/SIGTERM 都按 0 退出，部署侧的滚动重启不会把"正常停机"记成失败。
  */
 lifecycle.subscribeScheduler?.start()
+
+// A process exit either rolls back the SQL projection or leaves committed history to recover via HTTP.
+let rentalMessagingInFlight = false
+const rentalMessagingTimer = setInterval(() => {
+  if (rentalMessagingInFlight || !lifecycle.deliverRentalMessaging) return
+  rentalMessagingInFlight = true
+  void lifecycle
+    .deliverRentalMessaging()
+    .catch(() => console.error('[rental-messaging] polling failed'))
+    .finally(() => {
+      rentalMessagingInFlight = false
+    })
+}, RENTAL_MESSAGING_POLL_MS)
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
+    clearInterval(rentalMessagingTimer)
     void (lifecycle.subscribeScheduler?.stop() ?? Promise.resolve())
       .catch((error: unknown) => {
         console.error('[api] 停机时停止订阅消息循环失败', error)

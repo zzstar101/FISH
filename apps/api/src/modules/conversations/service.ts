@@ -62,6 +62,7 @@ function toConversationDto(
     id: encodePublicId(PUBLIC_ID_PREFIX.conversation, row.conversation.id),
     listingId: encodePublicId(PUBLIC_ID_PREFIX.listing, row.conversation.listing_id),
     role: row.conversation.buyer_id === viewerId ? 'buyer' : 'seller',
+    ...(row.listing.type === 'RENTAL' ? { listingType: row.listing.type } : {}),
     listing: {
       id: encodePublicId(PUBLIC_ID_PREFIX.listing, row.listing.id),
       title: row.listing.title,

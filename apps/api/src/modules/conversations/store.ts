@@ -21,7 +21,14 @@ export interface ConversationRow {
  */
 export interface ConversationDetailRow {
   conversation: ConversationRow
-  listing: { id: string; title: string; priceCents: number; status: string; sellerId: string }
+  listing: {
+    id: string
+    title: string
+    priceCents: number
+    status: string
+    sellerId: string
+    type?: 'SALE' | 'RENTAL'
+  }
   counterpart: { id: string; nickname: string; avatarUrl: string | null }
   /** 查看者视角的未读数（对方或系统消息晚于我的 last_read_at）。 */
   unreadCount: number
@@ -152,6 +159,7 @@ function toDetailRow(row: Record<string, unknown>): ConversationDetailRow {
       priceCents: row.listing_price_cents as number,
       status: row.listing_status as string,
       sellerId: row.listing_seller_id as string,
+      type: row.listing_type as 'SALE' | 'RENTAL',
     },
     counterpart: {
       id: row.counterpart_id as string,
@@ -205,7 +213,7 @@ const unreadMessagePredicate = (viewerId: string) => sql`
 const detailSelect = (viewerId: string) => sql`
   SELECT c.id, c.listing_id, c.buyer_id, c.seller_id,
          c.buyer_last_read_at, c.seller_last_read_at, c.last_message_at, c.created_at, c.updated_at,
-         l.seller_id AS listing_seller_id, l.title AS listing_title,
+         l.seller_id AS listing_seller_id, l.title AS listing_title, l.listing_type::text AS listing_type,
          l.price_cents AS listing_price_cents, l.status::text AS listing_status,
          cu.id AS counterpart_id, cu.nickname AS counterpart_nickname,
          cu.avatar_url AS counterpart_avatar_url,
@@ -237,7 +245,7 @@ const detailSelect = (viewerId: string) => sql`
   ) lm ON TRUE
 `
 
-export function createSqlConversationStore(db: Db): ConversationStore {
+export function createSqlConversationStore(db: Pick<Db, 'execute'>): ConversationStore {
   return {
     async findListingBrief(listingId) {
       // #705：会话是买卖域的双人会话，出租商品的会话由租赁域自己建。

@@ -1,3 +1,4 @@
+import { RENTAL_MESSAGING_TITLES, rentalMessageSchema } from '@fish/contracts/rentals/messaging'
 import type { Db } from '@fish/db/client'
 import { encodePublicId, isPublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { sql } from 'drizzle-orm'
@@ -5,13 +6,28 @@ import { sql } from 'drizzle-orm'
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-/** Project only the known tx.accepted reference; the historical message body stays unchanged in DB. */
+export function rentalSystemContent(content: string) {
+  if (!content.startsWith('{"type":"rental",')) return null
+  const fallback = { label: '租赁订单有更新', card: undefined }
+  try {
+    const parsed = rentalMessageSchema.safeParse(JSON.parse(content))
+    return parsed.success
+      ? { label: RENTAL_MESSAGING_TITLES[parsed.data.event], card: parsed.data }
+      : fallback
+  } catch {
+    return fallback
+  }
+}
+
+/** Produce a readable summary for rentals and resolve legacy tx.accepted references. */
 export async function projectSystemContent(
   type: string,
   content: string,
   resolveOldTransaction: (oldId: string) => Promise<string | null>,
 ): Promise<string> {
   if (type !== 'SYSTEM') return content
+  const rental = rentalSystemContent(content)
+  if (rental) return rental.label
   let raw: unknown
   try {
     raw = JSON.parse(content)

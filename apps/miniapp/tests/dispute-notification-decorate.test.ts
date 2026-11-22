@@ -19,6 +19,7 @@ const listingId = encodePublicId(PUBLIC_ID_PREFIX.listing, UUID)
 const wishId = encodePublicId(PUBLIC_ID_PREFIX.wish, otherUuid)
 const conversationId = encodePublicId(PUBLIC_ID_PREFIX.conversation, UUID)
 const transactionId = encodePublicId(PUBLIC_ID_PREFIX.transaction, UUID)
+const rentalOrderId = encodePublicId(PUBLIC_ID_PREFIX.rentalOrder, UUID)
 const disputeId = encodePublicId(PUBLIC_ID_PREFIX.dispute, UUID)
 
 function dto(overrides: Partial<NotificationDto>): NotificationDto {
@@ -39,6 +40,7 @@ const sampleByType: Record<NotificationDto['type'], NotificationDto> = {
   MATCH: dto({ type: 'MATCH', payload: { matchId: notificationId, listingId, wishId } }),
   TX: dto({ type: 'TX', payload: { event: 'COMPLETED', conversationId, listingId } }),
   MODERATION: dto({ type: 'MODERATION', payload: { listingId, outcome: 'APPROVED' } }),
+  RENTAL: dto({ type: 'RENTAL', payload: { rentalOrderId, rentalEvent: 'REQUESTED' } }),
   ACCOUNT: dto({ type: 'ACCOUNT', payload: { subject: 'VERIFICATION', outcome: 'APPROVED' } }),
   DISPUTE: dto({
     type: 'DISPUTE',

@@ -135,3 +135,27 @@ describe('decorateNotifications —— 任务一的三类通知', () => {
     }
   })
 })
+
+test('租赁通知按事件显示，并跳到各自订单', () => {
+  const firstOrderId = encodePublicId(PUBLIC_ID_PREFIX.rentalOrder, UUID)
+  const nextOrderId = encodePublicId(
+    PUBLIC_ID_PREFIX.rentalOrder,
+    '0199a000-0000-7000-8000-000000000002',
+  )
+  const [requested, blocked, missing] = decorateNotifications(
+    [
+      dto({ type: 'RENTAL', payload: { rentalOrderId: firstOrderId, rentalEvent: 'REQUESTED' } }),
+      dto({
+        type: 'RENTAL',
+        payload: { rentalOrderId: nextOrderId, rentalEvent: 'PICKUP_BLOCKED' },
+      }),
+      dto({ type: 'RENTAL' }),
+    ],
+    null,
+  )
+  expect(requested?.title).toBe('已发起租赁预约')
+  expect(requested?.target).toEqual({ kind: 'rentalOrder', orderId: firstOrderId })
+  expect(blocked?.tone).toBe('warn')
+  expect(blocked?.target).toEqual({ kind: 'rentalOrder', orderId: nextOrderId })
+  expect(missing?.target).toBeNull()
+})

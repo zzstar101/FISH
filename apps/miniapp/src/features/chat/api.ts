@@ -21,7 +21,10 @@ import {
   messageListResponseSchema,
   type VoiceMediaMessageInput,
 } from '@fish/contracts/chat/schema'
-import { NOTIFICATION_ROUTES } from '@fish/contracts/notifications/routes'
+import {
+  NOTIFICATION_ROUTES,
+  RENTAL_NOTIFICATION_HEADER,
+} from '@fish/contracts/notifications/routes'
 import {
   type NotificationDto,
   notificationListResponseSchema,
@@ -205,19 +208,29 @@ export async function markConversationRead(conversationId: string): Promise<Conv
 
 /* ------------------------------------------------------------ 通知 */
 
+const notificationHeaders = { [RENTAL_NOTIFICATION_HEADER]: '1' }
+
 export async function fetchNotifications(): Promise<NotificationDto[]> {
-  const payload = await apiRequest(NOTIFICATION_ROUTES.base, { query: { limit: 50 } })
+  const payload = await apiRequest(NOTIFICATION_ROUTES.base, {
+    query: { limit: 50 },
+    headers: notificationHeaders,
+  })
   return notificationListResponseSchema.parse(payload).items
 }
 
 export async function fetchUnreadNotificationCount(): Promise<number> {
-  const payload = await apiRequest(NOTIFICATION_ROUTES.unreadCount)
+  const payload = await apiRequest(NOTIFICATION_ROUTES.unreadCount, {
+    headers: notificationHeaders,
+  })
   return notificationUnreadCountSchema.parse(payload).unreadCount
 }
 
 /** 标记单条通知已读（幂等：已读再点仍是 200，且不改写首次已读时间） */
 export async function markNotificationRead(id: string): Promise<void> {
-  await apiRequest(NOTIFICATION_ROUTES.markRead(id), { method: 'POST' })
+  await apiRequest(NOTIFICATION_ROUTES.markRead(id), {
+    method: 'POST',
+    headers: notificationHeaders,
+  })
 }
 
 /**

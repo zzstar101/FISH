@@ -84,6 +84,7 @@ describe('notificationDtoSchema', () => {
       'MODERATION',
       'ACCOUNT',
       'DISPUTE',
+      'RENTAL',
     ])
     expect(notificationDtoSchema.safeParse({ ...validDto, type: 'PRICE_DROP' }).success).toBe(false)
   })

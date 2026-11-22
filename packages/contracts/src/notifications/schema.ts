@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { DisputeResolutionSchema } from '../disputes/schema'
+import { rentalMessagingEventSchema } from '../rentals/messaging'
 import {
   ConversationIdSchema,
   DisputeIdSchema,
   ListingIdSchema,
   MatchIdSchema,
   NotificationIdSchema,
+  RentalOrderIdSchema,
   TransactionIdSchema,
   WishIdSchema,
 } from '../system/public-id'
@@ -35,7 +37,14 @@ import {
  * 与库里的 `text + TS 收窄` 保持一致而**不用 pgEnum**：值集尚未冻结（P1 还有降价通知），
  * 加类型时改这一处 + `packages/db/src/schema/notifications.ts` 的类型，不必迁移枚举。
  */
-export const notificationTypeSchema = z.enum(['MATCH', 'TX', 'MODERATION', 'ACCOUNT', 'DISPUTE'])
+export const notificationTypeSchema = z.enum([
+  'MATCH',
+  'TX',
+  'MODERATION',
+  'ACCOUNT',
+  'DISPUTE',
+  'RENTAL',
+])
 export type NotificationType = z.infer<typeof notificationTypeSchema>
 
 /**
@@ -90,7 +99,9 @@ export type NotificationDisputeEvent = z.infer<typeof notificationDisputeEventSc
  * - `MODERATION`：`{ listingId, outcome }`；
  * - `ACCOUNT`：`{ subject, outcome }`；
  * - `DISPUTE`：`{ disputeId, transactionId, disputeEvent, resolution? }`（`resolution` 仅 `RESOLVED` 时有）。
- *   注意字段名是 **`disputeEvent`**（与 `TX` 的 `event` 区分）；本 schema 不是 strict，
+ * - `RENTAL`：`{ rentalOrderId, rentalEvent }`。
+ *
+ * DISPUTE 的字段名是 **`disputeEvent`**（与 `TX` 的 `event` 区分）；本 schema 不是 strict，
  *   写错字段名不会报错、只会被静默剥离。
  *
  * 各 ID 都是可选的，公开出口分别为 `mtc_` / `lst_` / `wsh_` / `txn_` / `cnv_` / `dsp_`。
@@ -109,6 +120,8 @@ export const notificationPayloadSchema = z.object({
   disputeId: DisputeIdSchema.transform((id): string => id).optional(),
   event: notificationTxEventSchema.optional(),
   disputeEvent: notificationDisputeEventSchema.optional(),
+  rentalOrderId: RentalOrderIdSchema.optional(),
+  rentalEvent: rentalMessagingEventSchema.optional(),
   outcome: notificationOutcomeSchema.optional(),
   resolution: DisputeResolutionSchema.optional(),
   subject: notificationAccountSubjectSchema.optional(),

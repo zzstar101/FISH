@@ -16,6 +16,7 @@
  * 的注释。
  */
 import type { NotificationDto } from '@fish/contracts/notifications/schema'
+import { RENTAL_MESSAGING_TITLES } from '@fish/contracts/rentals/messaging'
 import { formatAmount } from '@/lib/money'
 import type { MockListing, MockNotification } from '@/mock/types'
 
@@ -152,6 +153,19 @@ function decorateNotification(
               : '这笔交易的争议状态有变化',
       tone: item.payload.disputeEvent === 'RESOLVED' ? 'mint' : 'warn',
       target: disputeId === undefined ? null : { kind: 'dispute', disputeId },
+    }
+  }
+  if (item.type === 'RENTAL') {
+    const { rentalOrderId, rentalEvent } = item.payload
+    return {
+      ...item,
+      title: rentalEvent ? RENTAL_MESSAGING_TITLES[rentalEvent] : '租赁订单有更新',
+      description:
+        rentalEvent === 'PICKUP_BLOCKED'
+          ? '本单预约仍有效，物品归还后可重试'
+          : '打开订单查看当前进度',
+      tone: rentalEvent === 'PICKUP_BLOCKED' ? 'warn' : 'mint',
+      target: rentalOrderId ? { kind: 'rentalOrder', orderId: rentalOrderId } : null,
     }
   }
   return { ...item, title: '新通知', description: '', tone: 'warn', target: null }

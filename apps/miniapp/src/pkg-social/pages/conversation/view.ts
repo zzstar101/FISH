@@ -175,6 +175,7 @@ export type TxBarView = {
 export type TxBarEvent = { type: string; amountCents?: number }
 
 export function txBarView(input: {
+  listingType?: ConversationDto['listingType']
   /** 我在这条会话里的角色：决定「打开交易码」还是「开启扫码」，以及提案的措辞 */
   role: 'buyer' | 'seller'
   /** 商品状态：没有交易时它就是状态词（与「我的发布」同一口径） */
@@ -193,6 +194,15 @@ export function txBarView(input: {
   /** 我在这笔交易下有没有评价；`null` = 还没查 / 查不到 */
   reviewed: boolean | null
 }): TxBarView {
+  if (input.listingType === 'RENTAL') {
+    return {
+      tone: 'is-plain',
+      status:
+        input.listingStatus === 'ACTIVE' ? '出租商品' : listingStatusText(input.listingStatus),
+      label: '查看',
+      action: { kind: 'listing' },
+    }
+  }
   const { role, tx, lastEvent, failed, reviewed } = input
   const proposal = lastEvent?.type === 'tx.proposal' ? lastEvent : null
   /**

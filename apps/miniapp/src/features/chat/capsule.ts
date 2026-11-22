@@ -63,6 +63,7 @@ export function needsProposalScan(
    * 「已取消」。完成态不可能再有新提案（listing 已 SOLD，`propose` 必 409），
    * PENDING_MEETUP 期间 listing 被 RESERVED 锁住、同样提不出案。
    */
+  if (conversation.listingType === 'RENTAL') return false
   const tx = transactions.get(conversation.id)
   if (tx && tx.status !== 'CANCELLED') return false
   const last = conversation.lastMessage

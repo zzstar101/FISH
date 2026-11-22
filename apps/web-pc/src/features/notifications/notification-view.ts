@@ -1,4 +1,5 @@
 import type { NotificationDto } from '@fish/contracts/notifications/schema'
+import { RENTAL_MESSAGING_TITLES } from '@fish/contracts/rentals/messaging'
 import { ApiError } from '../../lib/api-client'
 import { disputeResolutionLabel } from '../disputes/meta'
 
@@ -29,6 +30,7 @@ export function notificationTarget(item: NotificationDto): NotificationTarget {
       return { kind: 'mylist' }
     // ACCOUNT：PC 没有认证页，文案只陈述结果，不给死链接。
     case 'ACCOUNT':
+    case 'RENTAL':
       return { kind: 'none' }
     case 'MATCH': {
       const listingId = item.payload.listingId?.trim()
@@ -104,6 +106,14 @@ export function notificationCopy(item: NotificationDto): {
       }
     // DISPUTE（#496）：与 `notificationTarget` 一致——落点是那条争议的详情，
     // 已处理时文案带上与详情页同源的结论标签（`disputeResolutionLabel`）。
+    case 'RENTAL':
+      return {
+        emoji: '🔔',
+        title: item.payload.rentalEvent
+          ? RENTAL_MESSAGING_TITLES[item.payload.rentalEvent]
+          : '租赁订单有更新',
+        description: '',
+      }
     case 'DISPUTE':
       return {
         emoji: '⚖️',

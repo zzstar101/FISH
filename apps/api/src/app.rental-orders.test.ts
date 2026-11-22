@@ -1,4 +1,21 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { CHAT_ROUTES } from '@fish/contracts/chat/routes'
+import {
+  conversationDtoSchema,
+  conversationListResponseSchema,
+  messageListResponseSchema,
+  type RealtimeServerEvent,
+  realtimeServerEventSchema,
+} from '@fish/contracts/chat/schema'
+import {
+  NOTIFICATION_ROUTES,
+  RENTAL_NOTIFICATION_HEADER,
+} from '@fish/contracts/notifications/routes'
+import {
+  notificationDtoSchema,
+  notificationListResponseSchema,
+  notificationUnreadCountSchema,
+} from '@fish/contracts/notifications/schema'
 import {
   addRentalDays,
   RentalAvailabilitySchema,
@@ -11,8 +28,10 @@ import { RentalDetailSchema } from '@fish/contracts/rentals/schema'
 import { ApiErrorSchema } from '@fish/contracts/system/error'
 import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
+import { conversations } from '@fish/db/schema/conversations'
 import { userRestrictions } from '@fish/db/schema/governance'
 import { listings } from '@fish/db/schema/listings'
+import { notifications } from '@fish/db/schema/notifications'
 import {
   rentalDateOccupancies,
   rentalOrderEvents,
@@ -27,6 +46,8 @@ import { migrate } from 'drizzle-orm/bun-sql/migrator'
 import { createApp } from './app'
 import { createTestUser, type TestUserSession } from './modules/auth/testing'
 import { lockUserWrites } from './modules/governance/lock'
+import { writeNotification } from './modules/notifications/writer'
+import { createRentalMessagingDelivery } from './modules/rentals/messaging'
 import {
   createRentalOrderStore,
   readRentalClock,
@@ -133,6 +154,158 @@ async function occupancies(listingId: string) {
     .where(eq(rentalDateOccupancies.listingId, listingId))
     .orderBy(rentalDateOccupancies.rentalDate)
 }
+
+function notificationRequest(path: string, actor: TestUserSession, optIn = true, method = 'GET') {
+  return app.request(path, {
+    method,
+    headers: { cookie: actor.cookie, ...(optIn ? { [RENTAL_NOTIFICATION_HEADER]: '1' } : {}) },
+  })
+}
+
+test('两笔租赁共用双人会话，每条历史与实时消息携带本单 ID，通知按客户端能力读写', async () => {
+  const listing = await addListing()
+  const first = await request(listing.publicId, renter, 2, 4)
+  const second = await request(listing.publicId, renter, 4, 6)
+  expect((await accept(first.id)).status).toBe(200)
+  expect((await accept(second.id)).status).toBe(200)
+
+  const pushed: { users: readonly string[]; event: RealtimeServerEvent }[] = []
+  const deliver = createRentalMessagingDelivery(db, (users, event) => {
+    pushed.push({ users, event: realtimeServerEventSchema.parse(event) })
+  })
+  await Promise.all([deliver(), deliver()])
+  await deliver()
+
+  const { items } = conversationListResponseSchema.parse(
+    await (await get(CHAT_ROUTES.base, renter)).json(),
+  )
+  const related = items.filter((item) => item.listingId === listing.publicId)
+  expect(related).toHaveLength(1)
+  const [conversation] = related
+  if (!conversation) throw new Error('Missing rental conversation')
+  expect(conversation.listingType).toBe('RENTAL')
+  expect(conversation.unreadCount).toBe(4)
+  expect(conversation.lastMessage?.content).toBe('租赁预约已接受')
+  const history = messageListResponseSchema.parse(
+    await (await get(CHAT_ROUTES.messages(conversation.id), renter)).json(),
+  ).items
+  const accepted = history.filter((message) => message.rental?.event === 'ACCEPTED')
+  expect(accepted).toHaveLength(2)
+  for (const order of [first, second]) {
+    const card = accepted.find((message) => message.rental?.orderId === order.id)
+    expect(card?.rental?.startDate).toBe(order.startDate)
+  }
+  expect(pushed).toHaveLength(4)
+  for (const { users, event } of pushed) {
+    expect(new Set(users)).toEqual(new Set([owner.userId, renter.userId]))
+    expect(event.type).toBe('message.new')
+    if (event.type !== 'message.new') throw new Error('Expected message.new')
+    expect(history.find((message) => message.id === event.message.id)).toEqual(event.message)
+  }
+
+  for (const id of [first.id, second.id]) {
+    const detail = await get(routes.detail(id), renter)
+    expect(RentalOrderSchema.parse(await detail.json()).id).toBe(id)
+    await expectError(await get(routes.detail(id), stranger), 404, 'RENTAL_ORDER_NOT_FOUND')
+  }
+  expect((await get(CHAT_ROUTES.messages(conversation.id), stranger)).status).toBe(404)
+  const read = await post(CHAT_ROUTES.read(conversation.id), renter)
+  expect(read.status).toBe(200)
+  expect(conversationDtoSchema.parse(await read.json()).unreadCount).toBe(0)
+  expect(
+    (await post(CHAT_ROUTES.messages(conversation.id), renter, { type: 'TEXT', content: '周末见' }))
+      .status,
+  ).toBe(201)
+
+  await writeNotification(db, { type: 'ACCOUNT', userId: renter.userId, payload: {} })
+  const legacy = await notificationRequest(NOTIFICATION_ROUTES.base, renter, false)
+  expect(
+    notificationListResponseSchema.parse(await legacy.json()).items.map((item) => item.type),
+  ).toEqual(['ACCOUNT'])
+  const optedIn = await notificationRequest(NOTIFICATION_ROUTES.base, renter)
+  const rental = notificationListResponseSchema
+    .parse(await optedIn.json())
+    .items.filter((item) => item.type === 'RENTAL')
+  expect(rental).toHaveLength(2)
+  expect(new Set(rental.map((item) => item.payload.rentalOrderId))).toEqual(
+    new Set([first.id, second.id]),
+  )
+  expect(rental.every((item) => item.payload.rentalEvent === 'ACCEPTED')).toBe(true)
+  const notice = rental[0]
+  if (!notice) throw new Error('Missing rental notification')
+
+  async function unread(optIn: boolean) {
+    const res = await notificationRequest(NOTIFICATION_ROUTES.unreadCount, renter, optIn)
+    return notificationUnreadCountSchema.parse(await res.json()).unreadCount
+  }
+  expect(await unread(false)).toBe(1)
+  expect(await unread(true)).toBe(3)
+  const markRead = NOTIFICATION_ROUTES.markRead(notice.id)
+  expect((await notificationRequest(markRead, renter, false, 'POST')).status).toBe(404)
+  expect((await notificationRequest(markRead, stranger, true, 'POST')).status).toBe(404)
+  expect(await unread(true)).toBe(3)
+  const marked = notificationDtoSchema.parse(
+    await (await notificationRequest(markRead, renter, true, 'POST')).json(),
+  )
+  expect(marked.readAt).not.toBeNull()
+  expect(
+    notificationDtoSchema.parse(
+      await (await notificationRequest(markRead, renter, true, 'POST')).json(),
+    ).readAt,
+  ).toBe(marked.readAt)
+  expect(await unread(true)).toBe(2)
+  expect(await unread(false)).toBe(1)
+})
+
+test('通知写失败不回滚预约，补投原事件且卡片和通知都只写一次', async () => {
+  const listing = await addListing()
+  const payload = application(2, 4)
+  const order = RentalOrderSchema.parse(
+    await (await post(routes.request(listing.publicId), otherRenter, payload)).json(),
+  )
+  const id = orderUuid(order.id)
+  const deliver = createRentalMessagingDelivery(db, () => {})
+  await db.execute(sql`
+    ALTER TABLE notifications
+      ADD CONSTRAINT rental_projection_test_failure
+      CHECK (type <> 'RENTAL') NOT VALID
+  `)
+  try {
+    const replay = await post(routes.request(listing.publicId), otherRenter, payload)
+    expect(replay.status).toBe(200)
+    expect(RentalOrderSchema.parse(await replay.json()).id).toBe(order.id)
+    await deliver()
+    expect(await db.$count(conversations, eq(conversations.listingId, listing.id))).toBe(0)
+    const [event] = await db
+      .select()
+      .from(rentalOrderEvents)
+      .where(eq(rentalOrderEvents.orderId, id))
+    expect(event?.messagingAvailableAt?.getTime()).toBeGreaterThan(Date.now())
+    const detail = await get(routes.detail(order.id), otherRenter)
+    expect(RentalOrderSchema.parse(await detail.json()).status).toBe('REQUESTED')
+  } finally {
+    await db.execute(sql`ALTER TABLE notifications DROP CONSTRAINT rental_projection_test_failure`)
+  }
+
+  await db
+    .update(rentalOrderEvents)
+    .set({ messagingAvailableAt: new Date(0) })
+    .where(eq(rentalOrderEvents.orderId, id))
+  await Promise.all([deliver(), deliver()])
+  expect(
+    await db.$count(notifications, sql`${notifications.payload}->>'rentalOrderId' = ${id}`),
+  ).toBe(1)
+  const [conversation] = await db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.listingId, listing.id))
+  if (!conversation) throw new Error('Missing rental conversation after retry')
+  const conversationId = encodePublicId(PUBLIC_ID_PREFIX.conversation, conversation.id)
+  const history = messageListResponseSchema.parse(
+    await (await get(CHAT_ROUTES.messages(conversationId), otherRenter)).json(),
+  ).items
+  expect(history.map((message) => message.rental?.orderId)).toEqual([order.id])
+})
 
 test('申请幂等，服务端按日计费，严格限制输入和访问权限', async () => {
   const listing = await addListing()
