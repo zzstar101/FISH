@@ -1,7 +1,12 @@
 import type { Db } from '@fish/db/client'
 import { rentalHandoverEvidence } from '@fish/db/schema/rental-orders'
+import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { MediaStorage } from '../uploads/storage'
+
+export function rentalEvidenceObjectKey(orderId: string, evidenceId: string) {
+  return `rental-handover-media/${encodePublicId(PUBLIC_ID_PREFIX.rentalOrder, orderId)}/${encodePublicId(PUBLIC_ID_PREFIX.media, evidenceId)}`
+}
 
 type CleanupStorage = Pick<MediaStorage, 'delete'>
 
@@ -20,9 +25,15 @@ export async function removePendingRentalEvidence(
       .where(
         and(eq(rentalHandoverEvidence.id, evidenceId), isNull(rentalHandoverEvidence.uploadedAt)),
       )
-      .returning({ objectKey: rentalHandoverEvidence.objectKey })
+      .returning({
+        orderId: rentalHandoverEvidence.orderId,
+        objectKey: rentalHandoverEvidence.objectKey,
+      })
     if (!claimed) return 'skipped'
 
+    if (claimed.objectKey !== rentalEvidenceObjectKey(claimed.orderId, evidenceId)) {
+      throw new Error('Rental evidence object key does not match its reservation')
+    }
     await storage.delete(claimed.objectKey)
     await db
       .delete(rentalHandoverEvidence)
@@ -52,7 +63,11 @@ export async function sweepPendingRentalEvidence(db: Db, storage: CleanupStorage
         sql`${rentalHandoverEvidence.createdAt} <= statement_timestamp() - interval '1 hour'`,
       ),
     )
-    .orderBy(asc(rentalHandoverEvidence.createdAt))
+    .orderBy(
+      sql`${rentalHandoverEvidence.cleanupRequestedAt} ASC NULLS FIRST`,
+      asc(rentalHandoverEvidence.createdAt),
+      asc(rentalHandoverEvidence.id),
+    )
     .limit(100)
   const counts = { removed: 0, failed: 0, skipped: 0 }
   for (const row of rows) {

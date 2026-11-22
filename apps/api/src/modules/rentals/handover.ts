@@ -19,11 +19,11 @@ import {
 } from '@fish/db/schema/rental-orders'
 import { sniffImageMime } from '@fish/shared/image-mime'
 import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
-import { and, asc, eq, gt, isNotNull, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { probeImage } from '../messages/media-probe'
 import { contentDigestOf } from '../uploads/dispute-media'
 import type { MediaStorage } from '../uploads/storage'
-import { removePendingRentalEvidence } from './handover-evidence-cleanup'
+import { removePendingRentalEvidence, rentalEvidenceObjectKey } from './handover-evidence-cleanup'
 import {
   addEvent,
   findVisibleRentalOrder,
@@ -167,9 +167,6 @@ async function findCustodyHolder(tx: Transaction, order: RentalOrderRow) {
 }
 
 type Storage = Pick<MediaStorage, 'writeMediaBytesIfAbsent' | 'readMediaBytes' | 'delete'>
-const privateEvidenceKey = (orderId: string, evidenceId: string) =>
-  `rental-handover-media/${encodePublicId(PUBLIC_ID_PREFIX.rentalOrder, orderId)}/${encodePublicId(PUBLIC_ID_PREFIX.media, evidenceId)}`
-
 export function createRentalHandoverStore(db: Db, storage: Storage) {
   async function checkedEvidence(row: EvidenceRow) {
     if (!storage.readMediaBytes) throw new Error('Rental evidence storage cannot read')
@@ -392,10 +389,11 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
               orderId,
               phase,
               uploaderId: actorId,
-              objectKey: privateEvidenceKey(orderId, id),
+              objectKey: rentalEvidenceObjectKey(orderId, id),
               mimeType: mime,
               sizeBytes: bytes.length,
               contentDigest,
+              createdAt: sql`clock_timestamp()`,
             })
             .returning()
           if (!pending) throw new Error('Rental evidence reservation did not return a row')

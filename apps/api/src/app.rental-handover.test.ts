@@ -40,6 +40,7 @@ import {
   removePendingRentalEvidence,
   sweepPendingRentalEvidence,
 } from './modules/rentals/handover-evidence-cleanup'
+import { readClock } from './modules/rentals/order-store'
 import { contentDigestOf } from './modules/uploads/dispute-media'
 
 const env = loadServerEnv()
@@ -498,7 +499,8 @@ test('拆分交接阶段图片按订单鉴权，同字节重放只登记一次�
 })
 
 test('上传期间允许取消，落台账时复核阶段并清除未登记对象', async () => {
-  const order = await accepted(await listingId(), 0, 2)
+  const listing = await listingId()
+  const order = await accepted(listing, 0, 2)
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const temporary = new Map<string, Uint8Array>()
@@ -516,11 +518,32 @@ test('上传期间允许取消，落台账时复核阶段并清除未登记对�
       temporary.delete(key)
     },
   })
-  const upload = store.uploadEvidence(renter.userId, order.id, 'PICKUP', png)
-  const uploadOutcome = upload.then(
-    () => null,
-    (error: unknown) => error,
-  )
+  let uploadOutcome: Promise<unknown> | undefined
+  const releasedAt = await db.transaction(async (tx) => {
+    await tx
+      .select({ id: listings.id })
+      .from(listings)
+      .where(eq(listings.id, listing))
+      .for('update')
+    uploadOutcome = store.uploadEvidence(renter.userId, order.id, 'PICKUP', png).then(
+      () => null,
+      (error: unknown) => error,
+    )
+    const deadline = performance.now() + 1500
+    let blocked = false
+    for (; !blocked && performance.now() < deadline; await Bun.sleep(10)) {
+      const [row] = await db.execute<{ blocked: boolean }>(sql`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity WHERE datname = ${name}
+          AND wait_event_type = 'Lock' AND query LIKE 'select %from "listings"%for update%'
+        ) AS blocked
+      `)
+      blocked = row?.blocked ?? false
+    }
+    expect(blocked).toBe(true)
+    await Bun.sleep(30)
+    return (await readClock(tx)).now
+  })
   await entered.promise
   let cancelledWhileWriting: Response | null
   try {
@@ -530,6 +553,7 @@ test('上传期间允许取消，落台账时复核阶段并清除未登记对�
       .where(eq(rentalHandoverEvidence.orderId, order.id))
     if (!pending) throw new Error('Expected a durable reservation before storage received bytes')
     expect(pending.uploadedAt).toBeNull()
+    expect(pending.createdAt.getTime()).toBeGreaterThanOrEqual(releasedAt.getTime())
     const detail = RentalHandoverSchema.parse(
       await (await call(handover.detail(order.publicId), owner)).json(),
     )
@@ -637,16 +661,43 @@ test('超期待登记证据清理可以重试，保留仍在上传窗口内的�
     .from(rentalHandoverEvidence)
     .where(eq(rentalHandoverEvidence.id, expired.id))
   expect(pending?.cleanupRequestedAt).toBeInstanceOf(Date)
+  const notTried = await reservePendingEvidence(order, 90 * 60 * 1000)
   available = true
   expect(await sweepPendingRentalEvidence(db, storage, order.id)).toEqual({
     failed: 0,
-    removed: 1,
+    removed: 2,
     skipped: 0,
   })
-  expect(removed).toEqual([expired.objectKey])
+  expect(removed).toEqual([notTried.objectKey, expired.objectKey])
   const rows = await db
     .select({ id: rentalHandoverEvidence.id })
     .from(rentalHandoverEvidence)
     .where(eq(rentalHandoverEvidence.orderId, order.id))
   expect(rows).toEqual([{ id: active.id }])
+})
+
+test('清理台账只可删除与本单和本证据匹配的对象键', async () => {
+  const order = await accepted(await listingId(), 0, 2)
+  const pending = await reservePendingEvidence(order)
+  await db
+    .update(rentalHandoverEvidence)
+    .set({ objectKey: 'listings/other-object.jpg' })
+    .where(eq(rentalHandoverEvidence.id, pending.id))
+  const deleted: string[] = []
+  const result = await removePendingRentalEvidence(
+    db,
+    {
+      async delete(key) {
+        deleted.push(key)
+      },
+    },
+    pending.id,
+  )
+  expect(result).toBe('failed')
+  expect(deleted).toEqual([])
+  // The afterAll cleanup only handles generated test object keys.
+  await db
+    .update(rentalHandoverEvidence)
+    .set({ objectKey: pending.objectKey })
+    .where(eq(rentalHandoverEvidence.id, pending.id))
 })
