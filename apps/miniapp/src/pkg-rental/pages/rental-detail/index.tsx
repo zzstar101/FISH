@@ -1,10 +1,11 @@
 import { RENTAL_DEPOSIT_NOTICE, type RentalDetail } from '@fish/contracts/rentals/schema'
-import { Image, Text, View } from '@tarojs/components'
+import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { useRouter, useShareAppMessage } from '@tarojs/taro'
 import { useCallback, useEffect, useState } from 'react'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
 import { fetchRentalDetail, offlineRental, onlineRental } from '@/features/rental/api'
+import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { formatAmount } from '@/lib/money'
 import './index.scss'
 
@@ -17,15 +18,7 @@ import './index.scss'
  * （平台不代收 / 不托管 / 不垫付 / 不赔付），小程序审核会看这一段。所以它是一块独立卡片，
  * 不与规则文字挤在一起。
  *
- * ## 联系出租人
- *
- * 复用买卖域的会话（同一个 `POST /conversations`）—— 出租与出售共用「双人会话」这张表，
- * 会话头部的商品卡按 `listingId` 取。本页只负责发起，聊天页本身不改。
- *
- * ## 预约入口
- *
- * **本单不提供**：租期计算、档期占用与预约提交归 #707。这里只显示「档期以预约时为准」，
- * 不给一个点了会 404 的按钮。
+ * 预约在独立页展示档期和当前条款。
  */
 export default function RentalDetailPage() {
   const router = useRouter()
@@ -163,6 +156,10 @@ export default function RentalDetailPage() {
           ) : null}
         </View>
 
+        {detail.nextAvailableDate ? (
+          <Text className="rd__footnote">最早可取物 · {detail.nextAvailableDate}</Text>
+        ) : null}
+
         {/* —— 出租规则（契约要求：位于押金说明**上方**） —— */}
         {detail.rules ? (
           <View className="rd__card">
@@ -192,42 +189,44 @@ export default function RentalDetailPage() {
             ) : null}
           </View>
         </View>
-
-        {/* 预约入口归 #707：这里如实说明，而不是给一个点了会失败的空按钮。 */}
-        <Text className="rd__footnote">档期与预约将在下一版开放，可先联系出租人</Text>
       </View>
 
-      <View className="rd__bar">
-        {detail.isOwner ? (
-          detail.governanceDelisted ? (
-            // 治理下架：`POST /online` 会因 moderation_status 不是 APPROVED 而 409。
-            // 与「审核中」分开呈现 —— 前者等平台处理，后者等审核结论，卖家要做的事不同。
-            <View className="rd__action rd__action--disabled">已被平台下架，请联系客服</View>
-          ) : detail.moderationStatus === 'REVIEW' ? (
-            // 审核中不给上下架入口：`POST /online` 要求 APPROVED，按下去必然 409。
-            <View className="rd__action rd__action--disabled">审核中，暂不可操作</View>
-          ) : detail.moderationStatus === 'BLOCKED' ? (
-            // 机器判 BLOCK 后落 OFFLINE（#732 口径：照样发布、给卖家可见的原因）：
-            // 同样不能自助上架，需要平台人工放行。
-            <View className="rd__action rd__action--disabled">未通过审核，暂不可上架</View>
-          ) : (
-            <View
-              className={`rd__action rd__action--ghost${busy ? ' is-off' : ''}`}
-              onClick={busy ? undefined : toggleStatus}
+      {detail.isOwner || RENTAL_ENTRY_ENABLED ? (
+        <View className="rd__bar">
+          {detail.isOwner ? (
+            detail.governanceDelisted ? (
+              // 治理下架：`POST /online` 会因 moderation_status 不是 APPROVED 而 409。
+              // 与「审核中」分开呈现 —— 前者等平台处理，后者等审核结论，卖家要做的事不同。
+              <View className="rd__action rd__action--disabled">已被平台下架，请联系客服</View>
+            ) : detail.moderationStatus === 'REVIEW' ? (
+              // 审核中不给上下架入口：`POST /online` 要求 APPROVED，按下去必然 409。
+              <View className="rd__action rd__action--disabled">审核中，暂不可操作</View>
+            ) : detail.moderationStatus === 'BLOCKED' ? (
+              // 机器判 BLOCK 后落 OFFLINE（#732 口径：照样发布、给卖家可见的原因）：
+              // 同样不能自助上架，需要平台人工放行。
+              <View className="rd__action rd__action--disabled">未通过审核，暂不可上架</View>
+            ) : (
+              <View
+                className={`rd__action rd__action--ghost${busy ? ' is-off' : ''}`}
+                onClick={busy ? undefined : toggleStatus}
+              >
+                {detail.status === 'ACTIVE' ? '下架' : '重新上架'}
+              </View>
+            )
+          ) : RENTAL_ENTRY_ENABLED ? (
+            <Button
+              className="rd__action"
+              onClick={() =>
+                void Taro.navigateTo({
+                  url: `/pkg-rental/pages/rental-booking/index?id=${detail.id}`,
+                })
+              }
             >
-              {detail.status === 'ACTIVE' ? '下架' : '重新上架'}
-            </View>
-          )
-        ) : (
-          /*
-           * 「联系出租人」需要租赁域的会话通道：`POST /conversations` 在 #705 已被限定为
-           * 只服务 SALE（出租会话由租赁域自己建），而那条通道归 #709（聊天系统卡与站内通知）。
-           * 在此之前给一个按下去必然 404 的按钮比不给更糟 —— 用户会以为出租人失联。
-           * 所以这里如实标注「即将开放」，等 #709 接通后换成真入口。
-           */
-          <View className="rd__action rd__action--disabled">联系出租人（即将开放）</View>
-        )}
-      </View>
+              查看档期并预约
+            </Button>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   )
 }

@@ -12,7 +12,8 @@ import { jobs } from '@fish/db/schema/jobs'
 import { listingNumbers } from '@fish/db/schema/listing-numbers'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { listingModerationRecords } from '@fish/db/schema/moderation'
-import { rentalTerms } from '@fish/db/schema/rentals'
+import { rentalDateOccupancies } from '@fish/db/schema/rental-orders'
+import { RENTAL_MAX_DAYS, rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, or, type SQL, sql } from 'drizzle-orm'
 
@@ -46,6 +47,7 @@ export type RentalEntry = {
     authStatus: 'UNVERIFIED' | 'VERIFIED'
   }
   coverObjectKey: string | null
+  nextAvailableDate: string | null
   wants: number
   /** 微秒精度 `created_at` 文本（仅用于构造 `newest` 游标）。 */
   createdAtCursor: string
@@ -174,6 +176,21 @@ const ENTRY_COLUMNS = {
    */
   createdAtCursor: sql<string>`to_char(${listings.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
   terms: rentalTerms,
+  nextAvailableDate: sql<string | null>`
+    CASE WHEN ${listings.status} = 'ACTIVE' AND ${listings.moderationStatus} = 'APPROVED'
+      AND ${listings.governanceDelistedAt} IS NULL THEN (
+      SELECT to_char(min(candidate.day)::timestamp, 'YYYY-MM-DD')
+      FROM (
+        SELECT (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date + generate_series(0, ${RENTAL_MAX_DAYS - 1}) AS day
+      ) AS candidate
+      WHERE NOT EXISTS (
+        SELECT 1 FROM ${rentalDateOccupancies}
+        WHERE ${rentalDateOccupancies.listingId} = ${listings.id}
+          AND ${rentalDateOccupancies.rentalDate} >= candidate.day
+          AND ${rentalDateOccupancies.rentalDate} < candidate.day + ${rentalTerms.minDays}
+      )
+    ) END
+  `,
   owner: {
     id: users.id,
     nickname: users.nickname,
@@ -413,6 +430,7 @@ export function createSqlRentalStore(db: Db): RentalStore {
       return rows.map((row) => ({
         listing: row.listing,
         terms: row.terms,
+        nextAvailableDate: row.nextAvailableDate,
         owner: row.owner,
         coverObjectKey: coverByListing.get(row.listing.id) ?? null,
         wants: 0,
@@ -443,6 +461,7 @@ export function createSqlRentalStore(db: Db): RentalStore {
       return {
         listing: row.listing,
         terms: row.terms,
+        nextAvailableDate: row.nextAvailableDate,
         owner: row.owner,
         coverObjectKey: covers[0]?.objectKey ?? null,
         wants: 0,

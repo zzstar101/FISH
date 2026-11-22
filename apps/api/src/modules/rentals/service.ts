@@ -106,8 +106,7 @@ export function createRentalService(deps: {
         avatarUrl: publicAvatarUrl(entry.owner.avatarUrl),
         authStatus: entry.owner.authStatus,
       },
-      // #706 不实现档期查询（#707 负责）：恒 null，端上显示「档期以预约时为准」。
-      nextAvailableDate: null,
+      nextAvailableDate: entry.nextAvailableDate,
     }
 
     const parsed = RentalCardSchema.safeParse(card)

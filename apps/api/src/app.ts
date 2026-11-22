@@ -130,6 +130,8 @@ import { createRecommendationRecall } from './modules/recommendation/recall/serv
 import { createRecommendationRouter } from './modules/recommendation/router'
 import { createRecommendationService } from './modules/recommendation/service'
 import { createSqlRecommendationStore } from './modules/recommendation/store'
+import { createRentalOrdersRouter } from './modules/rentals/order-router'
+import { createRentalOrderStore } from './modules/rentals/order-store'
 import { createRentalsRouter } from './modules/rentals/router'
 import { createRentalService } from './modules/rentals/service'
 import { createSqlRentalStore } from './modules/rentals/store'
@@ -484,6 +486,11 @@ export function createApp(
       requirePhone: requirePhoneBound,
     }),
   )
+  const rentalOrders = createRentalOrderStore(db)
+  app.route(
+    '/rental-orders',
+    createRentalOrdersRouter({ store: rentalOrders, requireAuth: auth.requireAuth }),
+  )
   // #706 RNT-02：租赁域的发布 / 编辑 / 详情 / 广场。与 `/listings` 共用同一套三道写门禁
   // （登录 → 绑手机 → 治理限制），额外的一道「教育邮箱认证」由 service 的 `assertEligible` 判定
   // （它是业务规则，不是入口安全门）。审核与图片确认走共享内核 `createContentModeration`，
@@ -491,6 +498,7 @@ export function createApp(
   app.route(
     '/rentals',
     createRentalsRouter({
+      orders: rentalOrders,
       service: createRentalService({
         store: createSqlRentalStore(db),
         storage,

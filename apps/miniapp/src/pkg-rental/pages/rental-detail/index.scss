@@ -218,6 +218,8 @@
 }
 
 .rd__action {
+  width: 100%;
+  margin: 0;
   height: 88px;
   border-radius: 44px;
   background: #4285ff;
@@ -227,6 +229,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+
+  &::after {
+    border: none;
+  }
 }
 
 .rd__action--ghost {
@@ -239,7 +245,7 @@
   opacity: 0.5;
 }
 
-/* 不可用的动作（例如尚未开放的「联系出租人」）：灰底、无按压反馈。 */
+/* 审核中的操作禁用。 */
 .rd__action--disabled {
   background: #eef1f7;
   color: #9fb0cd;

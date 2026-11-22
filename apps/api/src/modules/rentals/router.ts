@@ -1,5 +1,9 @@
 import { ListingIdSchema } from '@fish/contracts/listings/schema'
 import {
+  RentalAvailabilityQuerySchema,
+  RentalRequestInputSchema,
+} from '@fish/contracts/rentals/orders'
+import {
   RentalCreateInputSchema,
   RentalFeedQuerySchema,
   RentalUpdateInputSchema,
@@ -10,6 +14,8 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { Hono } from 'hono'
 import type { AuthVariables } from '../auth/middleware'
 import type { RestrictionGuard } from '../governance/guard'
+import { rentalOrderErrorResponse } from './order-router'
+import type { RentalOrderStore } from './order-store'
 import { type RentalService, RentalServiceError } from './service'
 
 /**
@@ -25,6 +31,7 @@ import { type RentalService, RentalServiceError } from './service'
  */
 export type RentalsRouterOptions = {
   service: RentalService
+  orders: RentalOrderStore
   requireAuth: MiddlewareHandler<{ Variables: AuthVariables }>
   /** 读接口的可选身份：匿名返回 null，用于 `isOwner` 与非公开商品的可见性。 */
   resolveViewerId: (c: Context) => Promise<string | null>
@@ -103,6 +110,37 @@ export function createRentalsRouter(options: RentalsRouterOptions) {
       return c.json(await service.getDetail(viewerId, id), 200)
     } catch (error) {
       return toErrorResponse(c, error)
+    }
+  })
+
+  router.get('/:id/availability', async (c) => {
+    const parsed = RentalAvailabilityQuerySchema.safeParse(c.req.query())
+    if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
+    try {
+      const id = requireListingId(c)
+      return c.json(await options.orders.availability(id, parsed.data), 200)
+    } catch (error) {
+      if (error instanceof RentalServiceError) return toErrorResponse(c, error)
+      return rentalOrderErrorResponse(c, error)
+    }
+  })
+
+  router.post('/:id/orders', options.requireAuth, async (c) => {
+    const parsed = RentalRequestInputSchema.safeParse(await readJson(c))
+    if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
+    try {
+      const id = requireListingId(c)
+      // The order transaction acquires the governance locks for both participants.
+      const { order, created } = await options.orders.request(
+        c.get('userId'),
+        id,
+        parsed.data,
+        c.req.raw.signal,
+      )
+      return c.json(order, created ? 201 : 200)
+    } catch (error) {
+      if (error instanceof RentalServiceError) return toErrorResponse(c, error)
+      return rentalOrderErrorResponse(c, error)
     }
   })
 
