@@ -46,7 +46,8 @@
     "db:seed": "bun run --filter '@fish/db' seed",
     "db:promote": "bun run --filter '@fish/db' promote",
     "db:studio": "bun run --filter '@fish/db' studio",
-    "db:dev": "bun run scripts/dev-db.ts"
+    "db:dev": "bun run scripts/dev-db.ts",
+    "rental:evidence:cleanup": "bun run apps/api/scripts/rental-handover-evidence-cleanup.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.13",

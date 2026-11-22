@@ -78,6 +78,7 @@ type RequestOptions = {
   /** 查询参数；值为 undefined 的键会被跳过 */
   query?: Record<string, string | number | boolean | undefined>
   body?: unknown
+  bodyContentType?: 'application/octet-stream'
   /**
    * 额外的请求头。推荐域用它带匿名会话标识（`x-anonymous-session-id`）——
    * 那是跟着**别人的**请求走的带外上下文，塞进任何业务 body 都会给该契约加无关字段。
@@ -152,7 +153,7 @@ export async function apiRequestWithMeta(
 ): Promise<ApiResponseMeta> {
   const header: Record<string, string> = {
     ...options.headers,
-    'content-type': 'application/json',
+    'content-type': options.bodyContentType ?? 'application/json',
   }
   const cookie = sessionCookieHeader()
   if (cookie) header.Cookie = cookie

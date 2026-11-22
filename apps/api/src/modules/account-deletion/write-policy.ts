@@ -5,7 +5,7 @@ import { ACCOUNT_DELETION_ROUTES } from '@fish/contracts/account-deletion/routes
  *
  * ## 为什么是白名单，而不是给每个业务模块加一句判断
  *
- * 冻结口径是「申请之后一切写操作都拒，只有登出 / 重新登录 / 撤回申请例外」。反过来写
+ * 冷静期内默认拒绝写操作，由白名单保留账号操作与既有租赁的受控归还。反过来写
  * （枚举被禁的写入口）就会漏：`app.ts` 里挂了几十个写路由，将来新增一个没人记得来加一条。
  * 这里改成**默认拒绝**：非安全方法一律拒，白名单是唯一的放行口。于是新模块天然被拦，
  * 漏判只可能表现为「某个入口被误拦」，而不是「某个入口没被拦」。
@@ -33,7 +33,7 @@ import { ACCOUNT_DELETION_ROUTES } from '@fish/contracts/account-deletion/routes
  * `read(cookie)` 再解析），所以 `/auth/logout`、
  * `/auth/wechat/scan/ticket/:ticket/exchange` 这些不挂守卫的入口根本走不到这里 ——
  * 冷静期内「登出」「重新登录」自然可用，不需要在白名单里重复列举。唯一需要显式放行的
- * 已认证写入口是**扫码登录确认**（`/auth/wechat/scan/ticket/:ticket/confirm`，挂 requireAuth）：
+ * 登录相关的已认证写入口是**扫码登录确认**（`/auth/wechat/scan/ticket/:ticket/confirm`，挂 requireAuth）：
  * 用户在电脑端扫码换设备登录，正是冷静期内允许的动作。
  */
 
@@ -54,11 +54,12 @@ const ALLOWED_WRITE_PATHS: ReadonlySet<string> = new Set([ACCOUNT_DELETION_ROUTE
 /**
  * 白名单：带路径参数的写路径。
  *
- * 用正则而不是 `path-to-regexp`：只有一个入口，且必须与 `auth/router.ts` 里的
- * `router.post('/wechat/scan/ticket/:ticket/confirm', requireAuth, …)` 逐字对应。
+ * 带参数的白名单必须与实际 POST 路径一致。租赁只放行订单参与方的受控归还，
+ * 订单存在性、参与资格和可写阶段仍由交接服务校验。
  */
 const ALLOWED_WRITE_PATH_PATTERNS: readonly RegExp[] = [
   /^\/auth\/wechat\/scan\/ticket\/[^/]+\/confirm$/,
+  /^\/rental-orders\/[^/]+\/handover\/return\/(?:start|confirm|evidence)$/,
 ]
 
 /**

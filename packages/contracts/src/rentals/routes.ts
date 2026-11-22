@@ -30,3 +30,14 @@ export const RENTAL_ORDER_ROUTES = {
   cancel: (id: string) => `/rental-orders/${id}/cancel`,
   reconfirm: (id: string) => `/rental-orders/${id}/reconfirm`,
 } as const
+
+export const RENTAL_HANDOVER_ROUTES = {
+  detail: (id: string) => `/rental-orders/${id}/handover`,
+  pickup: (id: string) => `/rental-orders/${id}/handover/pickup`,
+  startReturn: (id: string) => `/rental-orders/${id}/handover/return/start`,
+  confirmReturn: (id: string) => `/rental-orders/${id}/handover/return/confirm`,
+  uploadEvidence: (id: string, phase: 'pickup' | 'return') =>
+    `/rental-orders/${id}/handover/${phase}/evidence`,
+  evidence: (id: string, evidenceId: string) =>
+    `/rental-orders/${id}/handover/evidence/${evidenceId}`,
+} as const

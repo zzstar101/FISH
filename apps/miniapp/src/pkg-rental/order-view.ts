@@ -1,3 +1,4 @@
+import type { RentalHandover } from '@fish/contracts/rentals/handover'
 import type { RentalOrder, RentalOrderTerms } from '@fish/contracts/rentals/orders'
 import type { RentalOrderAction } from '@/features/rental/orders-api'
 import { formatYuan } from '@/lib/money'
@@ -11,6 +12,17 @@ const STATUS_LABELS: Record<RentalOrder['status'], string> = {
   EXPIRED: '已过期',
   IN_USE: '租用中',
   COMPLETED: '已归还',
+}
+
+export function applyRentalHandoverStatus(
+  order: RentalOrder,
+  handover: Pick<RentalHandover, 'status' | 'canCancel'>,
+): RentalOrder {
+  if (order.status === 'CANCELLED' || order.status === 'COMPLETED') return order
+  if (order.status === 'IN_USE' && handover.status === 'ACCEPTED') return order
+  const canCancel = order.canCancel && handover.canCancel
+  if (order.status === handover.status && order.canCancel === canCancel) return order
+  return { ...order, status: handover.status, canCancel }
 }
 
 export function rentalStatusLabel(order: RentalOrder) {

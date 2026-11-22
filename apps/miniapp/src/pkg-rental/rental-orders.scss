@@ -92,3 +92,9 @@
   border: 1px solid var(--border, #d7e3f0);
   border-radius: 14rpx;
 }
+
+.rental-order__handover-phase {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}

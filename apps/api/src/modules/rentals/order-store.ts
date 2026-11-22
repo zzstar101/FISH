@@ -23,7 +23,7 @@ import {
 import { rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
 import { decodePublicId, encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
-import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { tryLockUserWrites } from '../governance/lock'
 import { ACTIVE_RESTRICTION_WHERE } from '../governance/store'
 
@@ -285,7 +285,7 @@ function occupiedRange(listingId: string, range: RentalAvailabilityQuery) {
   )
 }
 
-async function addEvent(
+export async function addEvent(
   tx: Transaction,
   order: RentalOrderRow,
   type: EventType,
@@ -301,7 +301,7 @@ async function addEvent(
   })
 }
 
-async function updateOrder(
+export async function updateOrder(
   tx: Transaction,
   order: RentalOrderRow,
   values: Partial<typeof rentalOrders.$inferInsert>,
@@ -317,6 +317,53 @@ async function updateOrder(
   if (!updated) throw new Error('Locked rental order disappeared')
   await addEvent(tx, updated, event, actorId, now)
   return updated
+}
+
+export async function findVisibleRentalOrder(
+  db: Db | Transaction,
+  actorId: string,
+  orderId: string,
+) {
+  const [order] = await db
+    .select()
+    .from(rentalOrders)
+    .where(
+      and(
+        eq(rentalOrders.id, orderId),
+        or(eq(rentalOrders.ownerId, actorId), eq(rentalOrders.renterId, actorId)),
+      ),
+    )
+  if (!order) throw orderNotFound()
+  return order
+}
+
+export type LockedRentalOrder = {
+  tx: Transaction
+  order: RentalOrderRow
+  requireEligibleActor: () => Promise<void>
+}
+
+export function withLockedRentalOrder<T>(
+  db: Db,
+  actorId: string,
+  orderId: string,
+  run: (locked: LockedRentalOrder) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  return withRentalWrite(
+    db,
+    async (tx) => {
+      const reference = await findVisibleRentalOrder(tx, actorId, orderId)
+      const accounts = await lockParties(tx, reference.ownerId, reference.renterId)
+      if (accounts === PARTY_LOCK_BUSY) return PARTY_LOCK_BUSY
+      if (!accounts.some((account) => account.id === actorId && account.status !== 'DELETED'))
+        throw orderNotFound()
+      await lockRentalListing(tx, reference.listingId)
+      const order = await lockRentalOrder(tx, orderId)
+      return run({ tx, order, requireEligibleActor: () => assertEligible(tx, accounts, [actorId]) })
+    },
+    signal,
+  )
 }
 
 export function createRentalOrderStore(db: Db) {

@@ -27,6 +27,7 @@ import { createModerationJobHandlers } from './jobs/moderation/handlers'
 import { createModerationModelClient } from './jobs/moderation/model-client'
 import { createJobQueue } from './jobs/queue'
 import { cleanupExpiredRecommendationData } from './jobs/recommendation/cleanup'
+import { cleanupPendingRentalEvidence } from './jobs/rental-evidence-cleanup'
 import { cleanupExpiredViewHistory } from './jobs/view-history/cleanup'
 import { createVisualBackfillRunner } from './jobs/visual-embedding/backfill'
 import { cleanupExpiredVisualQueryImages } from './jobs/visual-embedding/cleanup'
@@ -62,6 +63,14 @@ const VIEW_HISTORY_CLEANUP_INTERVAL_MS = 3_600_000
  * 晚删一会儿不会让任何人看到坏图（对象早已无人引用）。
  */
 const LISTING_IMAGE_CLEANUP_INTERVAL_MS = 3_600_000
+
+/**
+ * 未完成上传的交接证据回收（#708）间隔。
+ *
+ * 行本身在 1 小时后才可清（见 `jobs/rental-evidence-cleanup.ts` 的 age gate），小时级扫一次
+ * 足够：垃圾对象不对外可见，晚清一小时不会让任何人看到它。
+ */
+const RENTAL_EVIDENCE_CLEANUP_INTERVAL_MS = 3_600_000
 
 /**
  * 账号注销到期执行（#464）的间隔。
@@ -260,6 +269,26 @@ async function runListingImageCleanup(now: Date): Promise<void> {
   }
 }
 
+/** 周期性回收「已预留但从未完成上传」的交接证据（#708）。失败只记日志，不影响主循环。 */
+async function runRentalEvidenceCleanup(now: Date): Promise<void> {
+  try {
+    const result = await cleanupPendingRentalEvidence({
+      db,
+      storage: mediaStorage,
+      now,
+    })
+    if (result.removed > 0) {
+      console.log(`[worker] 清理未完成的交接证据 ${result.removed} 个`)
+    }
+    if (result.failed > 0) {
+      console.warn(`[worker] 交接证据清理有 ${result.failed} 个失败，下一轮重试`)
+    }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    console.error(`[worker] 交接证据清理失败：${detail}`)
+  }
+}
+
 /** 周期性保留期清理（#323 R6）：删 90 天前的推荐上下文与 180 天前的埋点。 */
 async function runRecommendationCleanup(now: Date): Promise<void> {
   try {
@@ -328,6 +357,12 @@ const SCHEDULES: MaintenanceSchedule[] = [
   { intervalMs: VIEW_HISTORY_CLEANUP_INTERVAL_MS, lastRunAt: 0, run: runViewHistoryCleanup },
   // #476：回收被替换掉的公开商品图对象（24 小时保留期，小时级）。
   { intervalMs: LISTING_IMAGE_CLEANUP_INTERVAL_MS, lastRunAt: 0, run: runListingImageCleanup },
+  // #708：回收「已预留但从未完成上传」的交接证据（1 小时 age gate，小时级）。
+  {
+    intervalMs: RENTAL_EVIDENCE_CLEANUP_INTERVAL_MS,
+    lastRunAt: 0,
+    run: runRentalEvidenceCleanup,
+  },
   // #464：账号注销冷静期到期（7 天）后执行去标识化。低频、单调、可重复执行。
   {
     intervalMs: ACCOUNT_DELETION_PURGE_INTERVAL_MS,
