@@ -681,23 +681,26 @@ test('清理台账只可删除与本单和本证据匹配的对象键', async ()
   const pending = await reservePendingEvidence(order)
   await db
     .update(rentalHandoverEvidence)
-    .set({ objectKey: 'listings/other-object.jpg' })
+    .set({ objectKey: `listings/bogus-test-${newId()}.jpg` })
     .where(eq(rentalHandoverEvidence.id, pending.id))
-  const deleted: string[] = []
-  const result = await removePendingRentalEvidence(
-    db,
-    {
-      async delete(key) {
-        deleted.push(key)
+  try {
+    const deleted: string[] = []
+    const result = await removePendingRentalEvidence(
+      db,
+      {
+        async delete(key) {
+          deleted.push(key)
+        },
       },
-    },
-    pending.id,
-  )
-  expect(result).toBe('failed')
-  expect(deleted).toEqual([])
-  // The afterAll cleanup only handles generated test object keys.
-  await db
-    .update(rentalHandoverEvidence)
-    .set({ objectKey: pending.objectKey })
-    .where(eq(rentalHandoverEvidence.id, pending.id))
+      pending.id,
+    )
+    expect(result).toBe('failed')
+    expect(deleted).toEqual([])
+  } finally {
+    // The afterAll cleanup only handles generated test object keys.
+    await db
+      .update(rentalHandoverEvidence)
+      .set({ objectKey: pending.objectKey })
+      .where(eq(rentalHandoverEvidence.id, pending.id))
+  }
 })
