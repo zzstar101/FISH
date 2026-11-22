@@ -353,6 +353,21 @@ export const RentalErrorCodeSchema = z.enum([
   'USER_GUARD_BUSY',
   /** 403：账号被治理限制（发布限制 / 封禁），当前不能执行该动作。 */
   'USER_RESTRICTED',
+  // —— 交接与证据（#708 RNT-04）——
+  /** 409：交接阶段冲突（顺序错乱、重复确认，或与当前订单状态不符）。 */
+  'RENTAL_HANDOVER_STAGE_CONFLICT',
+  /** 404：证据不存在，或对当前查看者不可见（不泄漏存在性）。 */
+  'RENTAL_EVIDENCE_NOT_FOUND',
+  /** 422：证据图片不合法（类型 / 大小 / 前缀不在允许范围）。 */
+  'RENTAL_EVIDENCE_INVALID_IMAGE',
+  /** 409：证据内容摘要与已登记的不一致（上传后被替换或损坏）。 */
+  'RENTAL_EVIDENCE_INTEGRITY',
+  /** 422：证据数量超出该阶段上限。 */
+  'RENTAL_EVIDENCE_LIMIT',
+  /** 422：物品尚未归还，不能完成该阶段。 */
+  'RENTAL_ITEM_NOT_RETURNED',
+  /** 422：取物时间不在租期内（早于 start_date 或晚于 end_date_exclusive）。 */
+  'RENTAL_PICKUP_OUTSIDE_PERIOD',
 ])
 
 export type RentalErrorCode = z.infer<typeof RentalErrorCodeSchema>

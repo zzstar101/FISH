@@ -29,7 +29,7 @@ import {
   findVisibleRentalOrder,
   type LockedRentalOrder,
   RentalOrderError,
-  readClock,
+  readRentalClock,
   updateOrder,
   withLockedRentalOrder,
 } from './order-store'
@@ -183,7 +183,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
       return db.transaction(
         async (tx) => {
           const order = await findVisibleRentalOrder(tx, actorId, orderId)
-          const { today } = await readClock(tx)
+          const { today } = await readRentalClock(tx)
           return state(tx, order, actorId, today)
         },
         { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -201,7 +201,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
         actorId,
         orderId,
         async ({ tx, order, requireEligibleActor }) => {
-          const { today, now } = await readClock(tx)
+          const { today, now } = await readRentalClock(tx)
           if (action === 'startReturn') {
             if (order.returnStartedAt) return { state: await state(tx, order, actorId, today) }
             if (!mayStartReturn(order)) throw phaseConflict()
@@ -420,7 +420,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
           async (locked) => {
             const duplicate = await checkUpload(locked)
             if (duplicate) return duplicate
-            const { now } = await readClock(locked.tx)
+            const { now } = await readRentalClock(locked.tx)
             const [updated] = await locked.tx
               .update(rentalHandoverEvidence)
               .set({ uploadedAt: now })

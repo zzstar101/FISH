@@ -1,3 +1,0 @@
-ALTER TABLE "rental_handover_evidence" DROP CONSTRAINT "rental_handover_evidence_digest_uq";--> statement-breakpoint
-ALTER TABLE "rental_handover_evidence" ADD COLUMN "uploaded_at" timestamp with time zone;--> statement-breakpoint
-CREATE UNIQUE INDEX "rental_handover_evidence_digest_uq" ON "rental_handover_evidence" USING btree ("order_id","phase","uploader_id","content_digest") WHERE "rental_handover_evidence"."uploaded_at" IS NOT NULL;

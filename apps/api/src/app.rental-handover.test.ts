@@ -40,7 +40,7 @@ import {
   removePendingRentalEvidence,
   sweepPendingRentalEvidence,
 } from './modules/rentals/handover-evidence-cleanup'
-import { readClock } from './modules/rentals/order-store'
+import { readRentalClock } from './modules/rentals/order-store'
 import { contentDigestOf } from './modules/uploads/dispute-media'
 
 const env = loadServerEnv()
@@ -542,7 +542,7 @@ test('上传期间允许取消，落台账时复核阶段并清除未登记对�
     }
     expect(blocked).toBe(true)
     await Bun.sleep(30)
-    return (await readClock(tx)).now
+    return (await readRentalClock(tx)).now
   })
   await entered.promise
   let cancelledWhileWriting: Response | null
