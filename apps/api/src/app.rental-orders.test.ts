@@ -27,7 +27,11 @@ import { migrate } from 'drizzle-orm/bun-sql/migrator'
 import { createApp } from './app'
 import { createTestUser, type TestUserSession } from './modules/auth/testing'
 import { lockUserWrites } from './modules/governance/lock'
-import { createRentalOrderStore } from './modules/rentals/order-store'
+import {
+  createRentalOrderStore,
+  readRentalClock,
+  readRentalClockAt,
+} from './modules/rentals/order-store'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('租赁订单集成测试需要 DATABASE_URL')
@@ -360,6 +364,13 @@ test('等待商品锁期间过期，返回 409 前已提交 EXPIRED 和唯一事
     ),
   ).toBe(1)
   expect(await occupancies(listing.id)).toEqual([])
+  /*
+   * `requestExpired` 是端上「是否显示『申请已失效』」的唯一依据（审查 T2）。
+   * 过期后必须为 true，且此时 `canCancel` 恒 false —— 终态单既不能取消也不需要提示过期。
+   */
+  expect(
+    RentalOrderSchema.parse(await (await get(routes.detail(order.id), renter)).json()),
+  ).toMatchObject({ status: 'EXPIRED', requestExpired: true, canCancel: false })
 }, 10000)
 
 test('双方按角色独立分页，接单复核治理，下架后已接单仍可查看和取消', async () => {
@@ -408,6 +419,18 @@ test('双方按角色独立分页，接单复核治理，下架后已接单仍�
     .set({ firstPickupConfirmedAt: new Date() })
     .where(eq(rentalOrders.id, orderUuid(first.id)))
   await expectError(await post(routes.cancel(first.id), renter), 409, 'RENTAL_PICKUP_STARTED')
+  /*
+   * `canCancel` 必须与上面那个 409 一致：它是端上「是否显示取消按钮」的唯一依据。
+   * 若退化为恒真，UI 会给一个按下去必然 409 的按钮（审查 T2：ACCEPTED 单在取物确认后
+   * 仍要 `canCancel === false`）。
+   */
+  expect(
+    RentalOrderSchema.parse(await (await get(routes.detail(first.id), renter)).json()),
+  ).toMatchObject({
+    status: 'ACCEPTED',
+    canCancel: false,
+    requestExpired: false,
+  })
   expect(await occupancies(listing.id)).toHaveLength(2)
   // The neighboring pending order can still be withdrawn when the listing is offline.
   expect(
@@ -476,4 +499,107 @@ test('承租人已受限时，合资格出租人仍会提交已超时订单的�
   } finally {
     await db.delete(userRestrictions).where(eq(userRestrictions.userId, renter.userId))
   }
+})
+
+/**
+ * 与上一条**对称的另一半**：受限的是**操作者自己**。
+ *
+ * 两条一起才能锁住「过期是订单终局，不是一次操作失败」这条口径。上面那条走的是「对方
+ * 受限」（检查点在过期判定之后）；这一条走「操作者受限」——若把资格校验排到过期判定之前，
+ * 本用例会拿到 403 且订单停在 REQUESTED，没有 EXPIRED 事件，对方的档期被永久占住。
+ */
+test('出租人自己受限时，接单已超时订单仍会提交 EXPIRED（过期判定先于资格校验）', async () => {
+  const listing = await addListing()
+  const order = await request(listing.publicId, renter, 60, 61)
+  const id = orderUuid(order.id)
+  await db
+    .update(rentalOrders)
+    .set({
+      createdAt: sql`clock_timestamp() - interval '2 hours 1 second'`,
+      expiresAt: sql`clock_timestamp() - interval '1 second'`,
+    })
+    .where(eq(rentalOrders.id, id))
+  // `user_restrictions_no_self_restrict` 禁止自己限制自己，所以用承租人当 op 记录人。
+  await db.insert(userRestrictions).values({
+    userId: owner.userId,
+    actorUserId: renter.userId,
+    type: 'PUBLISH_RESTRICT',
+    reason: '验收：操作者本人受限',
+  })
+  try {
+    // 409 而不是 403：过期结论不取决于谁在按。
+    await expectError(await accept(order.id), 409, 'RENTAL_REQUEST_EXPIRED')
+    expect((await db.select().from(rentalOrders).where(eq(rentalOrders.id, id)))[0]?.status).toBe(
+      'EXPIRED',
+    )
+    expect(
+      await db.$count(
+        rentalOrderEvents,
+        and(eq(rentalOrderEvents.orderId, id), eq(rentalOrderEvents.type, 'EXPIRED')),
+      ),
+    ).toBe(1)
+  } finally {
+    await db.delete(userRestrictions).where(eq(userRestrictions.userId, owner.userId))
+  }
+})
+
+/**
+ * 清理类动作只要求账号可用（#707 审查 D3，Owner 2026-11-22 拍板）。
+ *
+ * 「被限制发布」不该连带禁止用户清理**自己已有**的订单：否则申请停在 REQUESTED、占用一直
+ * 挂着，对方档期被永久占住。接单（新增占用）仍走完整资格校验 —— 下面第二段同时验证这一点。
+ */
+test('被限制发布的承租人仍能撤回自己的申请，但不能替自己接单', async () => {
+  const listing = await addListing()
+  const order = await request(listing.publicId, renter, 70, 71)
+  await db.insert(userRestrictions).values({
+    userId: renter.userId,
+    actorUserId: owner.userId,
+    type: 'PUBLISH_RESTRICT',
+    reason: '验收：清理类操作放宽',
+  })
+  try {
+    // 撤回成功：释放占用。
+    const withdrawn = RentalOrderSchema.parse(
+      await (await post(routes.withdraw(order.id), renter)).json(),
+    )
+    expect(withdrawn.status).toBe('WITHDRAWN')
+
+    // 但「新增占用」仍被拦住：同一受限用户再发起申请要 403。
+    // 用原始 post 而不是 `request()` 辅助：后者内部就断言 201。
+    await expectError(
+      await post(routes.request(listing.publicId), renter, application(72, 73)),
+      403,
+      'USER_RESTRICTED',
+    )
+  } finally {
+    await db.delete(userRestrictions).where(eq(userRestrictions.userId, renter.userId))
+  }
+})
+
+/**
+ * 「按 Asia/Shanghai 自然日计算」这条验收不能靠「恰好跑在上海 08:00 之后」来覆盖 ——
+ * 那种用例一天里 2/3 的时间是**假绿**（审查 T1：把 `AT TIME ZONE 'Asia/Shanghai'` 改成
+ * `'UTC'` 后原有测试全天大部分时间仍然通过）。
+ *
+ * 这里用可注入瞬间的 `readRentalClockAt`：取 UTC 16:30（= 上海次日 00:30），要求上海口径
+ * 已经跨到次日。这个断言与运行时刻无关，且**只要时区写错就必然红**。
+ */
+test('readRentalClockAt 的「今天」按 Asia/Shanghai 计算，不是 UTC', async () => {
+  const probe = new Date('2026-11-21T16:30:00Z')
+
+  const shanghai = await db.transaction(async (tx) => readRentalClockAt(tx, probe))
+  // UTC 16:30 = 上海 2026-11-22 00:30：若按 UTC 算会得到 11-21。
+  expect(shanghai.today).toBe('2026-11-22')
+  expect(shanghai.now.toISOString()).toBe(probe.toISOString())
+
+  // 生产路径（不注入）也必须给出合法日期，且与进程内上海时区口径一致。
+  const live = await db.transaction(async (tx) => readRentalClock(tx))
+  const liveShanghai = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(live.now)
+  expect(live.today).toBe(liveShanghai)
 })

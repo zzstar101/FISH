@@ -10,6 +10,7 @@ import {
   type RentalRequestInput,
   rentalDays,
 } from '@fish/contracts/rentals/orders'
+import type { RentalErrorCode } from '@fish/contracts/rentals/schema'
 import type { Db } from '@fish/db/client'
 import { userRestrictions } from '@fish/db/schema/governance'
 import { listings } from '@fish/db/schema/listings'
@@ -39,7 +40,11 @@ type Action =
 export class RentalOrderError extends Error {
   constructor(
     readonly status: 403 | 404 | 409 | 422 | 503,
-    readonly code: string,
+    /**
+     * 收窄到契约的 `RentalErrorCodeSchema`（#707 审查 D2）：裸 `string` 会让「客户端按 code
+     * 分支」这件事在类型层完全失效，新增/拼错一个码也不会有任何检查。
+     */
+    readonly code: RentalErrorCode,
     message: string,
   ) {
     super(message)
@@ -184,6 +189,26 @@ async function assertEligible(
     throw new RentalOrderError(403, 'USER_RESTRICTED', '账号受限，当前无法操作租赁订单')
 }
 
+/**
+ * 清理类动作（`withdraw` / `cancel`）的准入：只要账号**可用**。
+ *
+ * 为什么不复用 `assertEligible`：那一层额外要求「教育邮箱认证 + 无任何治理限制」，是为**新增
+ * 占用**设的门 —— 发布、接单会让别人的档期被占。而撤回自己的申请、取消自己的单是**释放**
+ * 占用；被限制发布的用户恰恰更需要能把自己留下的申请清掉。否则订单停在原状、对方档期被永久
+ * 占着，谁都动不了（审查实测：`PUBLISH_RESTRICT` 的承租人撤回自己的 REQUESTED 单 → 403，
+ * 两行占用不释放）。
+ *
+ * 账号非 `ACTIVE`（如注销去标识化中）仍要拦：此时用户已不可代表自己操作任何业务对象。
+ */
+async function assertAccountUsable(
+  accounts: Exclude<Awaited<ReturnType<typeof lockParties>>, symbol>,
+  partyIds: string[],
+) {
+  if (partyIds.some((id) => !accounts.some((row) => row.id === id && row.status === 'ACTIVE'))) {
+    throw new RentalOrderError(403, 'RENTAL_NOT_ELIGIBLE', '账号当前不可用')
+  }
+}
+
 // RNT-04 and other writers must also take the Listing lock before locking the order.
 export async function lockRentalListing(tx: Transaction, listingId: string) {
   const [listing] = await tx.select().from(listings).where(eq(listings.id, listingId)).for('update')
@@ -210,12 +235,27 @@ async function readTerms(tx: Transaction, listingId: string) {
   return terms
 }
 
-async function readClock(tx: Transaction) {
+/**
+ * 读「现在 + 上海自然日」。
+ *
+ * 导出仅为测试可断言：`AT TIME ZONE` 若被改成 `UTC`，只有真正调用这个函数才能发现
+ * （审查 T1：针对 SQL 字面量的用例测的是 Postgres 而不是本仓代码）。
+ */
+export async function readRentalClock(tx: Transaction) {
   // Evaluate after all row-lock waits. PostgreSQL now() would use the transaction start.
+  return readRentalClockAt(tx, null)
+}
+
+/**
+ * `readRentalClock` 的可注入版本：`at === null` 用 `clock_timestamp()`（生产路径），
+ * 否则用给定瞬间。导出只为让「上海 vs UTC 自然日」这条能被**确定性地**测到 ——
+ * 直接断言 `readRentalClock` 的话，用例只在 UTC 16:00 之后才敏感（一天里 2/3 时间假绿）。
+ */
+export async function readRentalClockAt(tx: Transaction, at: Date | null) {
   const result = await tx.execute<{ today: string; epochMs: string }>(sql`
     SELECT to_char(instant AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS today,
            (extract(epoch FROM instant) * 1000)::text AS "epochMs"
-    FROM (SELECT clock_timestamp() AS instant) AS clock
+    FROM (SELECT ${at === null ? sql`clock_timestamp()` : sql`${at}::timestamptz`} AS instant) AS clock
   `)
   const [clock] = result
   if (!clock) throw new Error('Could not read the rental database clock')
@@ -367,7 +407,7 @@ export function createRentalOrderStore(db: Db) {
           }
           await assertEligible(tx, accounts, [actorId, listing.sellerId])
           if (terms.termsVersion !== input.termsVersion) throw termsChanged()
-          const { today, now } = await readClock(tx)
+          const { today, now } = await readRentalClock(tx)
           const rentCents = priceFor(input, terms, today)
           const [occupied] = await tx
             .select({ orderId: rentalDateOccupancies.orderId })
@@ -482,13 +522,37 @@ export function createRentalOrderStore(db: Db) {
           if (accounts === PARTY_LOCK_BUSY) return PARTY_LOCK_BUSY
           const listing = await lockRentalListing(tx, reference.listingId)
           const order = await lockRentalOrder(tx, orderId)
-          await assertEligible(tx, accounts, [actorId])
 
-          const { today, now } = await readClock(tx)
+          /*
+           * 过期终结必须在**任何资格校验之前**。
+           *
+           * 范围原文：「按锁取得后的 DB 时间判定 `expires_at`。过期须提交 `EXPIRED` 和事件，
+           * 再返回 `409 RENTAL_REQUEST_EXPIRED`，规则独立于 Worker」。这把「过期」定成一个
+           * **订单状态终局**，不是一次操作失败 —— 它不看谁在操作，也不看操作者是否合格。
+           *
+           * 若把 `assertEligible([actorId])` 排在这里之上：一个受限/未认证的操作者去接一张
+           * **已过期**的单会拿到 403，而订单永远停在 `REQUESTED`、没有 EXPIRED 事件，对方的
+           * 档期也一直被这条僵尸申请占着（没有任何人能让它过期）。这与「对方受限时仍落
+           * EXPIRED」的既有行为相反，两个方向不对称。
+           */
+          const { today, now } = await readRentalClock(tx)
           if (order.status === 'EXPIRED') return null
           if (order.status === 'REQUESTED' && order.expiresAt <= now) {
             await updateOrder(tx, order, { status: 'EXPIRED' }, 'EXPIRED', null, now)
             return null
+          }
+
+          /*
+           * 动作分级（#707 审查 D3，Owner 2026-11-22 拍板）：
+           * - `accept` / `reject` / `reconfirm` 会**新增或延续占用**（接单占日、重确认保留申请），
+           *   走完整的 `assertEligible`（认证 + 无限制）。
+           * - `withdraw` / `cancel` 只**释放**占用，走 `assertAccountUsable`（只要求账号可用）。
+           *   被限制发布的用户必须能清掉自己留下的申请，否则占用永远挂着。
+           */
+          if (action.type === 'withdraw' || action.type === 'cancel') {
+            await assertAccountUsable(accounts, [actorId])
+          } else {
+            await assertEligible(tx, accounts, [actorId])
           }
 
           if (action.type === 'cancel') {

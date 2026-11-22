@@ -325,6 +325,34 @@ export const RentalErrorCodeSchema = z.enum([
    * 与 `RENTAL_IMAGE_NOT_UPLOADED` 分开：一个是「等一等就好」，一个是「这张图不能用，回去重选」。
    */
   'RENTAL_IMAGE_INVALID',
+  // —— 订单域（#707 RNT-03）——
+  // 每个码都注明 HTTP 状态与触发条件：客户端按 code 直接分支，不必解析 message。
+  /** 404：订单不存在，或对当前查看者不可见（不泄漏存在性）。 */
+  'RENTAL_ORDER_NOT_FOUND',
+  /** 409：所选日期已被占用（含并发接单只赢一笔时的败者）。事务已回滚，无部分占用。 */
+  'RENTAL_DATES_OCCUPIED',
+  /** 409：申请已过期；服务端在返回前已提交 `EXPIRED` 状态与事件。 */
+  'RENTAL_REQUEST_EXPIRED',
+  /** 403：当前角色不能执行该操作（如承租人接单、出租人撤回申请）。 */
+  'RENTAL_ORDER_ACTION_FORBIDDEN',
+  /** 409：订单当前状态不允许该操作（如重复接单、取消非 ACCEPTED 单）。 */
+  'RENTAL_ORDER_STATUS_CONFLICT',
+  /** 422：不能预约自己发布的出租。 */
+  'RENTAL_SELF_REQUEST',
+  /** 409：同一 `clientRequestId` 被用于不同的预约内容（幂等键复用）。 */
+  'IDEMPOTENCY_KEY_REUSED',
+  /** 422：商品当前不可预约（未过审 / 已下架 / 被治理下架 / 非 RENTAL）。 */
+  'RENTAL_NOT_BOOKABLE',
+  /** 409：已开始取物确认，不能取消预约（#704 M0 冻结：取物确认后取消须 409）。 */
+  'RENTAL_PICKUP_STARTED',
+  /** 422：取物日期早于今天（Asia/Shanghai 自然日）。 */
+  'RENTAL_DATE_PASSED',
+  /** 422：所选租期超出该商品允许的 `[minDays, maxDays]`。 */
+  'RENTAL_DURATION_INVALID',
+  /** 503：账号状态校验暂时拿不到锁，可重试（非业务失败）。 */
+  'USER_GUARD_BUSY',
+  /** 403：账号被治理限制（发布限制 / 封禁），当前不能执行该动作。 */
+  'USER_RESTRICTED',
 ])
 
 export type RentalErrorCode = z.infer<typeof RentalErrorCodeSchema>
