@@ -66,19 +66,25 @@ export default function RentalHandoverPanel({
     active.current = false
   })
 
-  const refresh = useCallback(async (id: string) => {
-    const seq = ++readSequence.current
-    setLoadFailed(false)
-    setLoading(true)
-    try {
-      const result = await fetchRentalHandover(id)
-      if (seq === readSequence.current) setView(result)
-    } catch {
-      if (seq === readSequence.current) setLoadFailed(true)
-    } finally {
-      if (seq === readSequence.current) setLoading(false)
-    }
-  }, [])
+  const refresh = useCallback(
+    async (id: string) => {
+      const seq = ++readSequence.current
+      setLoadFailed(false)
+      setLoading(true)
+      try {
+        const result = await fetchRentalHandover(id)
+        if (seq === readSequence.current && active.current) {
+          setView(result)
+          onChange(result)
+        }
+      } catch {
+        if (seq === readSequence.current) setLoadFailed(true)
+      } finally {
+        if (seq === readSequence.current) setLoading(false)
+      }
+    },
+    [onChange],
+  )
 
   useEffect(() => {
     active.current = true
@@ -156,6 +162,8 @@ export default function RentalHandoverPanel({
     })
   }
 
+  if (!view && order.status === 'CANCELLED' && !loadFailed) return null
+
   if (!view)
     return (
       <View className="rental-order__card">
@@ -168,22 +176,26 @@ export default function RentalHandoverPanel({
       </View>
     )
 
+  const cancelled = order.status === 'CANCELLED' || view.status === 'CANCELLED'
+  if (cancelled && !view.evidence.length && !loadFailed) return null
+
   const controlsDisabled = disabled || pending !== null || loading || loadFailed
   const actorId = order.role === 'owner' ? order.ownerId : order.renterId
-  const uploadPhase = view.evidenceUploadPhase
+  const uploadPhase = cancelled ? null : view.evidenceUploadPhase
   const uploadsInPhase = view.evidence.filter(
     (photo) => photo.phase === uploadPhase && photo.uploaderId === actorId,
   ).length
   const actions: RentalHandoverAction[] = []
-  if (view.canConfirmPickup) actions.push('pickup')
-  if (view.canStartReturn) actions.push('startReturn')
-  if (view.canConfirmReturn) actions.push('confirmReturn')
+  if (!cancelled && view.canConfirmPickup) actions.push('pickup')
+  if (!cancelled && view.canStartReturn) actions.push('startReturn')
+  if (!cancelled && view.canConfirmReturn) actions.push('confirmReturn')
 
   return (
     <View className="rental-order__card">
-      <Text className="rental-order__title">取物与归还</Text>
-      <ConfirmationStatus title="取物" value={view.pickup} />
-      {view.status === 'ACCEPTED' &&
+      <Text className="rental-order__title">{cancelled ? '交接证据' : '取物与归还'}</Text>
+      {cancelled ? null : <ConfirmationStatus title="取物" value={view.pickup} />}
+      {!cancelled &&
+      view.status === 'ACCEPTED' &&
       !view.canConfirmPickup &&
       !view.pickup.ownerConfirmedAt &&
       !view.pickup.renterConfirmedAt ? (

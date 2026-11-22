@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { RentalOrder } from '@fish/contracts/rentals/orders'
 import {
+  applyRentalHandoverStatus,
   rentalOrderActions,
   rentalStatusLabel,
   rentalTermsChanges,
@@ -55,4 +56,21 @@ test('沿用服务端过期判定和取物限制', () => {
   expect(rentalOrderActions({ ...order, requestExpired: true })).toEqual([])
   expect(rentalOrderActions({ ...order, status: 'ACCEPTED', canCancel: true })).toEqual(['cancel'])
   expect(rentalOrderActions({ ...order, status: 'ACCEPTED' })).toEqual([])
+})
+
+test('交接读取同步外层取消资格和状态，旧读结果不能恢复取消或倒退状态', () => {
+  const accepted: RentalOrder = { ...order, status: 'ACCEPTED', canCancel: true }
+  const partial = applyRentalHandoverStatus(accepted, { status: 'ACCEPTED', canCancel: false })
+  expect(partial.canCancel).toBe(false)
+  expect(applyRentalHandoverStatus(partial, { status: 'ACCEPTED', canCancel: true })).toBe(partial)
+  const inUse = applyRentalHandoverStatus(partial, { status: 'IN_USE', canCancel: false })
+  expect(inUse.status).toBe('IN_USE')
+  expect(applyRentalHandoverStatus(inUse, { status: 'ACCEPTED', canCancel: true })).toBe(inUse)
+  const completed = applyRentalHandoverStatus(inUse, { status: 'COMPLETED', canCancel: false })
+  expect(completed.status).toBe('COMPLETED')
+  const cancelled = applyRentalHandoverStatus(accepted, { status: 'CANCELLED', canCancel: false })
+  expect(cancelled.status).toBe('CANCELLED')
+  expect(applyRentalHandoverStatus(cancelled, { status: 'ACCEPTED', canCancel: true })).toBe(
+    cancelled,
+  )
 })

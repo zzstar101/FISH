@@ -17,6 +17,7 @@ import {
 import { formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
 import {
+  applyRentalHandoverStatus,
   RENTAL_ACTION_LABELS,
   rentalOrderActions,
   rentalStatusLabel,
@@ -35,10 +36,7 @@ function OrderDetail({ id }: { id: string }) {
   const [pendingAction, setPendingAction] = useState<RentalOrderAction | null>(null)
   const [handoverBusy, setHandoverBusy] = useState(false)
   const updateHandover = useCallback((handover: RentalHandover) => {
-    setOrder(
-      (current) =>
-        current && { ...current, status: handover.status, canCancel: handover.canCancel },
-    )
+    setOrder((current) => current && applyRentalHandoverStatus(current, handover))
   }, [])
   const busy = useRef(false)
   const revision = useRef(0)
@@ -147,7 +145,7 @@ function OrderDetail({ id }: { id: string }) {
         <Text className="rental-order__muted">{RENTAL_DEPOSIT_NOTICE.full}</Text>
       </View>
 
-      {['ACCEPTED', 'IN_USE', 'COMPLETED'].includes(order.status) ? (
+      {['ACCEPTED', 'IN_USE', 'COMPLETED', 'CANCELLED'].includes(order.status) ? (
         <RentalHandoverPanel
           order={order}
           disabled={loading || failed || pendingAction !== null}

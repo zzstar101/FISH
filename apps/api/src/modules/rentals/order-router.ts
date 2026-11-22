@@ -15,6 +15,12 @@ import { RentalOrderError, type RentalOrderStore } from './order-store'
 export function rentalOrderErrorResponse(c: Context, error: unknown) {
   if (error instanceof RentalOrderError) {
     if (error.status === 503) c.header('Retry-After', '1')
+    if (
+      error.status === 409 &&
+      (c.req.path.includes('/handover/') || error.code === 'RENTAL_PICKUP_STARTED')
+    ) {
+      console.info('[rental-handover] conflict', { code: error.code })
+    }
     return c.json(errorBody(error.code, error.message), error.status)
   }
   throw error

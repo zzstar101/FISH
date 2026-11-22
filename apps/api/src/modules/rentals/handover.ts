@@ -311,8 +311,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
 
       if (result.blocked) {
         if (result.recorded)
-          console.info('[rental-handover] pickup blocked', {
-            code: 'RENTAL_ITEM_NOT_RETURNED',
+          console.info('[rental-handover] custody conflict recorded', {
             overdueDays: result.overdueDays,
           })
         throw new RentalOrderError(
