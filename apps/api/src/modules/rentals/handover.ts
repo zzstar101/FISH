@@ -111,7 +111,12 @@ async function state(
   const evidence = await tx
     .select()
     .from(rentalHandoverEvidence)
-    .where(eq(rentalHandoverEvidence.orderId, order.id))
+    .where(
+      and(
+        eq(rentalHandoverEvidence.orderId, order.id),
+        isNotNull(rentalHandoverEvidence.uploadedAt),
+      ),
+    )
     .orderBy(asc(rentalHandoverEvidence.createdAt), asc(rentalHandoverEvidence.id))
   const phase = activePhase(order)
   const firstPickupInWindow = today >= order.startDate && today < order.endDateExclusive
@@ -175,11 +180,24 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
     return bytes
   }
 
-  async function removeTemporaryObject(key: string) {
+  async function removePendingEvidence(row: EvidenceRow) {
     try {
-      await storage.delete?.(key)
+      const [pending] = await db
+        .select({ uploadedAt: rentalHandoverEvidence.uploadedAt })
+        .from(rentalHandoverEvidence)
+        .where(eq(rentalHandoverEvidence.id, row.id))
+      // On an unknown commit outcome, the row decides whether the object is already evidence.
+      if (!pending || pending.uploadedAt !== null) return
+      if (!storage.delete) throw new Error('Rental evidence storage cannot clean up')
+      await storage.delete(row.objectKey)
+      await db
+        .delete(rentalHandoverEvidence)
+        .where(
+          and(eq(rentalHandoverEvidence.id, row.id), isNull(rentalHandoverEvidence.uploadedAt)),
+        )
     } catch {
-      console.warn('[rental-handover] evidence cleanup failed', { key })
+      // The pending row retains the key for recovery even if storage or the DB is unavailable.
+      console.warn('[rental-handover] pending evidence cleanup failed', { evidenceId: row.id })
     }
   }
 
@@ -368,6 +386,7 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
               eq(rentalHandoverEvidence.orderId, orderId),
               eq(rentalHandoverEvidence.phase, phase),
               eq(rentalHandoverEvidence.uploaderId, actorId),
+              isNotNull(rentalHandoverEvidence.uploadedAt),
             ),
           )
         const duplicate = matching.find((row) => row.contentDigest === contentDigest)
@@ -378,18 +397,42 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
         return null
       }
 
-      const existing = await withLockedRentalOrder(db, actorId, orderId, checkUpload, signal)
-      if (existing) {
-        await checkedEvidence(existing)
-        return evidenceDto(existing)
+      const reservation = await withLockedRentalOrder(
+        db,
+        actorId,
+        orderId,
+        async (locked) => {
+          const duplicate = await checkUpload(locked)
+          if (duplicate) return duplicate
+          const id = newId()
+          const [pending] = await locked.tx
+            .insert(rentalHandoverEvidence)
+            .values({
+              id,
+              orderId,
+              phase,
+              uploaderId: actorId,
+              objectKey: privateEvidenceKey(orderId, id),
+              mimeType: mime,
+              sizeBytes: bytes.length,
+              contentDigest,
+            })
+            .returning()
+          if (!pending) throw new Error('Rental evidence reservation did not return a row')
+          return pending
+        },
+        signal,
+      )
+      if (reservation.uploadedAt !== null) {
+        await checkedEvidence(reservation)
+        return evidenceDto(reservation)
       }
 
-      const evidenceId = newId()
-      const objectKey = privateEvidenceKey(orderId, evidenceId)
+      let evidence: EvidenceRow
       try {
-        // Storage latency must not hold the Listing lock and block physical handover or cancellation.
-        await storage.writeMediaBytes(objectKey, bytes, mime)
-        const row = await withLockedRentalOrder(
+        // The private key is durable before storage receives bytes. A slow write holds no order lock.
+        await storage.writeMediaBytes(reservation.objectKey, bytes, mime)
+        evidence = await withLockedRentalOrder(
           db,
           actorId,
           orderId,
@@ -397,38 +440,30 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
             const duplicate = await checkUpload(locked)
             if (duplicate) return duplicate
             const { now } = await readClock(locked.tx)
-            const [inserted] = await locked.tx
-              .insert(rentalHandoverEvidence)
-              .values({
-                id: evidenceId,
-                orderId,
-                phase,
-                uploaderId: actorId,
-                objectKey,
-                mimeType: mime,
-                sizeBytes: bytes.length,
-                contentDigest,
-                createdAt: now,
-              })
+            const [updated] = await locked.tx
+              .update(rentalHandoverEvidence)
+              .set({ uploadedAt: now })
+              .where(
+                and(
+                  eq(rentalHandoverEvidence.id, reservation.id),
+                  isNull(rentalHandoverEvidence.uploadedAt),
+                ),
+              )
               .returning()
-            if (!inserted) throw new Error('Rental evidence insert did not return a row')
-            return inserted
+            if (!updated) throw new Error('Rental evidence reservation disappeared')
+            return updated
           },
           signal,
         )
-        if (row.id !== evidenceId) {
-          await removeTemporaryObject(objectKey)
-          await checkedEvidence(row)
-        }
-        return evidenceDto(row)
       } catch (error) {
-        // If the commit outcome is unknown, only delete after confirming the object is unreferenced.
-        const exists = await db
-          .$count(rentalHandoverEvidence, eq(rentalHandoverEvidence.id, evidenceId))
-          .catch(() => null)
-        if (exists === 0) await removeTemporaryObject(objectKey)
+        await removePendingEvidence(reservation)
         throw error
       }
+      if (evidence.id !== reservation.id) {
+        await removePendingEvidence(reservation)
+        await checkedEvidence(evidence)
+      }
+      return evidenceDto(evidence)
     },
 
     async readEvidence(actorId: string, orderId: string, evidenceId: string) {

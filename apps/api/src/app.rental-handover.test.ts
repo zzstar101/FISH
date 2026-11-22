@@ -513,6 +513,22 @@ test('上传期间允许取消，落台账时复核阶段并清除未登记对�
     (error: unknown) => error,
   )
   await entered.promise
+  const [pending] = await db
+    .select()
+    .from(rentalHandoverEvidence)
+    .where(eq(rentalHandoverEvidence.orderId, order.id))
+  if (!pending) throw new Error('Expected a durable reservation before storage received bytes')
+  expect(pending.uploadedAt).toBeNull()
+  const detail = RentalHandoverSchema.parse(
+    await (await call(handover.detail(order.publicId), owner)).json(),
+  )
+  expect(detail.evidence).toEqual([])
+  const evidenceId = encodePublicId(PUBLIC_ID_PREFIX.media, pending.id)
+  await error(
+    await call(handover.evidence(order.publicId, evidenceId), owner),
+    404,
+    'RENTAL_EVIDENCE_NOT_FOUND',
+  )
   const cancel = call(orderRoutes.cancel(order.publicId), owner, 'POST')
   const cancelledWhileWriting = await Promise.race([cancel, Bun.sleep(700).then(() => null)])
   release.resolve()

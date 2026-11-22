@@ -194,15 +194,14 @@ export const rentalHandoverEvidence = pgTable(
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     contentDigest: text('content_digest').notNull(),
+    // A durable reservation precedes the storage write. Only registered objects can be read.
+    uploadedAt: timestamptz('uploaded_at'),
     createdAt: createdAt(),
   },
   (table) => [
-    unique('rental_handover_evidence_digest_uq').on(
-      table.orderId,
-      table.phase,
-      table.uploaderId,
-      table.contentDigest,
-    ),
+    uniqueIndex('rental_handover_evidence_digest_uq')
+      .on(table.orderId, table.phase, table.uploaderId, table.contentDigest)
+      .where(sql`${table.uploadedAt} IS NOT NULL`),
     check('rental_handover_evidence_digest_format', sql`${table.contentDigest} ~ '^[0-9a-f]{64}$'`),
     check(
       'rental_handover_evidence_mime',
