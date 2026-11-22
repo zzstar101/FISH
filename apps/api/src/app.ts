@@ -130,6 +130,7 @@ import { createRecommendationRecall } from './modules/recommendation/recall/serv
 import { createRecommendationRouter } from './modules/recommendation/router'
 import { createRecommendationService } from './modules/recommendation/service'
 import { createSqlRecommendationStore } from './modules/recommendation/store'
+import { createRentalHandoverStore } from './modules/rentals/handover'
 import { createRentalOrdersRouter } from './modules/rentals/order-router'
 import { createRentalOrderStore } from './modules/rentals/order-store'
 import { createRentalsRouter } from './modules/rentals/router'
@@ -489,7 +490,11 @@ export function createApp(
   const rentalOrders = createRentalOrderStore(db)
   app.route(
     '/rental-orders',
-    createRentalOrdersRouter({ store: rentalOrders, requireAuth: auth.requireAuth }),
+    createRentalOrdersRouter({
+      store: rentalOrders,
+      handover: createRentalHandoverStore(db, storage),
+      requireAuth: auth.requireAuth,
+    }),
   )
   // #706 RNT-02：租赁域的发布 / 编辑 / 详情 / 广场。与 `/listings` 共用同一套三道写门禁
   // （登录 → 绑手机 → 治理限制），额外的一道「教育邮箱认证」由 service 的 `assertEligible` 判定

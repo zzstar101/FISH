@@ -665,6 +665,9 @@ const ALLOWED_WHILE_PENDING = new Set([
   'POST /me/account-deletion',
   'DELETE /me/account-deletion',
   'POST /auth/wechat/scan/ticket/:ticket/confirm',
+  'POST /rental-orders/:id/handover/return/start',
+  'POST /rental-orders/:id/handover/return/confirm',
+  'POST /rental-orders/:id/handover/return/evidence',
 ])
 
 /**

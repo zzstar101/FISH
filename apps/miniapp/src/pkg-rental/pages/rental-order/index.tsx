@@ -1,3 +1,4 @@
+import type { RentalHandover } from '@fish/contracts/rentals/handover'
 import { type RentalOrder, type RentalOrderTerms, rentalDays } from '@fish/contracts/rentals/orders'
 import { RENTAL_DEPOSIT_NOTICE } from '@fish/contracts/rentals/schema'
 import { Button, Text, View } from '@tarojs/components'
@@ -22,6 +23,7 @@ import {
   rentalTermsComparison,
 } from '../../order-view'
 import RentalTermsChanges from '../../terms-changes'
+import RentalHandoverPanel from './handover-panel'
 import '../../rental-orders.scss'
 
 function OrderDetail({ id }: { id: string }) {
@@ -31,6 +33,13 @@ function OrderDetail({ id }: { id: string }) {
   const [message, setMessage] = useState('')
   const [reviewedTerms, setReviewedTerms] = useState<RentalOrderTerms | null>(null)
   const [pendingAction, setPendingAction] = useState<RentalOrderAction | null>(null)
+  const [handoverBusy, setHandoverBusy] = useState(false)
+  const updateHandover = useCallback((handover: RentalHandover) => {
+    setOrder(
+      (current) =>
+        current && { ...current, status: handover.status, canCancel: handover.canCancel },
+    )
+  }, [])
   const busy = useRef(false)
   const revision = useRef(0)
 
@@ -55,12 +64,12 @@ function OrderDetail({ id }: { id: string }) {
     }
   }, [id, load])
   usePullDownRefresh(async () => {
-    if (id && !busy.current) await load()
+    if (id && !busy.current && !handoverBusy) await load()
     await Taro.stopPullDownRefresh()
   })
 
   async function act(action: RentalOrderAction) {
-    if (!order || busy.current || loading) return
+    if (!order || busy.current || loading || handoverBusy) return
     const shownTerms = action === 'reconfirm' ? order.currentTerms : order.terms
     if (!shownTerms) return
     const mutation: Parameters<typeof actOnRentalOrder>[1] =
@@ -138,6 +147,15 @@ function OrderDetail({ id }: { id: string }) {
         <Text className="rental-order__muted">{RENTAL_DEPOSIT_NOTICE.full}</Text>
       </View>
 
+      {['ACCEPTED', 'IN_USE', 'COMPLETED'].includes(order.status) ? (
+        <RentalHandoverPanel
+          order={order}
+          disabled={loading || failed || pendingAction !== null}
+          onChange={updateHandover}
+          onBusyChange={setHandoverBusy}
+        />
+      ) : null}
+
       {comparison ? (
         <View className="rental-order__card">
           <RentalTermsChanges before={comparison.before} after={comparison.after} days={days} />
@@ -168,7 +186,9 @@ function OrderDetail({ id }: { id: string }) {
               <Button
                 key={action}
                 className={`rental-order__button${primary ? ' is-primary' : ''}`}
-                disabled={pendingAction !== null || loading || failed || invalidReconfirm}
+                disabled={
+                  pendingAction !== null || handoverBusy || loading || failed || invalidReconfirm
+                }
                 loading={pendingAction === action}
                 onClick={() => void act(action)}
               >

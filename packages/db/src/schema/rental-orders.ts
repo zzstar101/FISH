@@ -10,6 +10,7 @@ import {
   pgTable,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 import { createdAt, primaryKey, timestamps, timestamptz } from './common'
@@ -36,6 +37,12 @@ export const rentalOrderEventType = pgEnum('rental_order_event_type', [
   'CANCELLED',
   'EXPIRED',
   'TERMS_RECONFIRMED',
+  'PICKUP_CONFIRMED',
+  'PICKUP_COMPLETED',
+  'PICKUP_BLOCKED',
+  'RETURN_STARTED',
+  'RETURN_CONFIRMED',
+  'RETURN_COMPLETED',
 ])
 
 export const rentalOrders = pgTable(
@@ -68,6 +75,8 @@ export const rentalOrders = pgTable(
     acceptedAt: timestamptz('accepted_at'),
     // RNT-04 writes this under the same Listing → order lock when first pickup is confirmed.
     firstPickupConfirmedAt: timestamptz('first_pickup_confirmed_at'),
+    returnStartedAt: timestamptz('return_started_at'),
+    returnedAt: timestamptz('returned_at'),
     ...timestamps(),
   },
   (table) => [
@@ -76,6 +85,16 @@ export const rentalOrders = pgTable(
     index('rental_orders_renter_id_idx').on(table.renterId, table.id.desc()),
     index('rental_orders_owner_id_idx').on(table.ownerId, table.id.desc()),
     index('rental_orders_listing_status_idx').on(table.listingId, table.status),
+    uniqueIndex('rental_orders_item_in_custody_uq')
+      .on(table.listingId)
+      .where(sql`${table.firstPickupConfirmedAt} IS NOT NULL AND ${table.returnedAt} IS NULL`),
+    check(
+      'rental_orders_handover_chronology',
+      sql`
+      (${table.returnStartedAt} IS NULL OR (${table.firstPickupConfirmedAt} IS NOT NULL AND ${table.returnStartedAt} >= ${table.firstPickupConfirmedAt}))
+      AND (${table.returnedAt} IS NULL OR (${table.returnStartedAt} IS NOT NULL AND ${table.returnedAt} >= ${table.returnStartedAt}))
+    `,
+    ),
     check('rental_orders_distinct_parties', sql`${table.ownerId} <> ${table.renterId}`),
     check(
       'rental_orders_positive_versions',
@@ -125,11 +144,70 @@ export const rentalOrderEvents = pgTable(
       .notNull()
       .references(() => rentalOrders.id),
     actorId: uuid('actor_id').references(() => users.id),
+    blockedByOrderId: uuid('blocked_by_order_id').references(() => rentalOrders.id),
     type: rentalOrderEventType('type').notNull(),
     termsVersion: integer('terms_version').notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index('rental_order_events_order_id_idx').on(table.orderId, table.id)],
+  (table) => [
+    index('rental_order_events_order_id_idx').on(table.orderId, table.id),
+    unique('rental_order_events_pickup_block_uq').on(table.orderId, table.blockedByOrderId),
+  ],
 )
 
 export type RentalOrderRow = typeof rentalOrders.$inferSelect
+
+export const rentalHandoverPhase = pgEnum('rental_handover_phase', ['PICKUP', 'RETURN'])
+
+export const rentalHandoverConfirmations = pgTable(
+  'rental_handover_confirmations',
+  {
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => rentalOrders.id),
+    phase: rentalHandoverPhase('phase').notNull(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    compositeKey({
+      name: 'rental_handover_confirmations_pk',
+      columns: [table.orderId, table.phase, table.actorId],
+    }),
+  ],
+)
+
+export const rentalHandoverEvidence = pgTable(
+  'rental_handover_evidence',
+  {
+    ...primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => rentalOrders.id),
+    phase: rentalHandoverPhase('phase').notNull(),
+    uploaderId: uuid('uploader_id')
+      .notNull()
+      .references(() => users.id),
+    objectKey: text('object_key').notNull().unique(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    contentDigest: text('content_digest').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('rental_handover_evidence_digest_uq').on(
+      table.orderId,
+      table.phase,
+      table.uploaderId,
+      table.contentDigest,
+    ),
+    check('rental_handover_evidence_digest_format', sql`${table.contentDigest} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'rental_handover_evidence_mime',
+      sql`${table.mimeType} IN ('image/jpeg','image/png','image/webp')`,
+    ),
+    check('rental_handover_evidence_size', sql`${table.sizeBytes} BETWEEN 1 AND 5242880`),
+  ],
+)
