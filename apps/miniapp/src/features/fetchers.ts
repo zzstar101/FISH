@@ -340,18 +340,22 @@ export async function loadListingDetail(
  * 所以真实数据也要过一遍 `decorateNotification` —— 与 Web 端同口径，不重写第二份。
  */
 /** 通知列表的加载结果：`failed` 时页面显示错误态而不是空态 */
-export type LoadedNotifications = { items: MockNotification[]; failed: boolean }
+export type LoadedNotifications = {
+  items: MockNotification[]
+  failed: boolean
+  nextCursor?: string
+}
 
-export async function loadNotifications(): Promise<LoadedNotifications> {
+export async function loadNotifications(cursor?: string): Promise<LoadedNotifications> {
   try {
-    const items = await fetchNotifications()
+    const { items, nextCursor } = await fetchNotifications(cursor)
     // 传 `null`：真实通知只有 payload 里的 listingId，**没有查标题的能力**
     // （契约不返回文案，也没有按 id 批量查商品的端点）。给个「查不到」就当
     // 「已下架」是错的，所以这里只出通用文案 + 保留跳转目标。
-    return { items: decorateNotifications(items, null), failed: false }
+    return { items: decorateNotifications(items, null), failed: false, nextCursor }
   } catch (error) {
     reportFailure('通知列表', error)
-    if (!MOCK_FALLBACK_ENABLED) return { items: [], failed: true }
+    if (cursor || !MOCK_FALLBACK_ENABLED) return { items: [], failed: true }
     return { items: demoNotifications(), failed: false }
   }
 }

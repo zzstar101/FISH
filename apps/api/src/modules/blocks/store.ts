@@ -72,7 +72,7 @@ function cursorCondition(cursor: BlockCursor): SQL {
   ) as SQL
 }
 
-export function createSqlBlockStore(db: Db): BlockStore {
+export function createSqlBlockStore(db: Pick<Db, 'select' | 'insert' | 'delete'>): BlockStore {
   return {
     async userExists(userId) {
       const rows = await db

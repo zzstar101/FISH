@@ -370,6 +370,12 @@ export const RentalErrorCodeSchema = z.enum([
   'RENTAL_PICKUP_OUTSIDE_PERIOD',
   /** 413：单张证据图片超出大小上限（5 MB）。 */
   'RENTAL_EVIDENCE_TOO_LARGE',
+  /**
+   * 403：双方之间存在拉黑关系，无法提交或继续该租赁预约。
+   *
+   * 与商品域的会话阻断同义（拉黑者不能被未拉黑一方继续触达），码名沿用聊天域的既有叫法。
+   */
+  'CONVERSATION_UNAVAILABLE',
 ])
 
 export type RentalErrorCode = z.infer<typeof RentalErrorCodeSchema>

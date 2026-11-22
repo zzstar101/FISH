@@ -45,6 +45,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/bun-sql/migrator'
 import { createApp } from './app'
 import { createTestUser, type TestUserSession } from './modules/auth/testing'
+import { createSqlBlockStore } from './modules/blocks/store'
 import { lockUserWrites } from './modules/governance/lock'
 import { writeNotification } from './modules/notifications/writer'
 import { createRentalMessagingDelivery } from './modules/rentals/messaging'
@@ -86,7 +87,7 @@ afterAll(async () => {
   await admin.$client.close()
 })
 
-async function addListing() {
+async function addListing(listingType: 'SALE' | 'RENTAL' = 'RENTAL') {
   const id = newId()
   await db.insert(listings).values({
     id,
@@ -97,13 +98,15 @@ async function addListing() {
     priceCents: 2500,
     category: 'DIGITAL',
     condition: 'GOOD',
-    listingType: 'RENTAL',
+    listingType,
     status: 'ACTIVE',
     moderationStatus: 'APPROVED',
   })
-  await db
-    .insert(rentalTerms)
-    .values({ listingId: id, depositCents: 10000, rules: '请当面验机', minDays: 1, maxDays: 30 })
+  if (listingType === 'RENTAL') {
+    await db
+      .insert(rentalTerms)
+      .values({ listingId: id, depositCents: 10000, rules: '请当面验机', minDays: 1, maxDays: 30 })
+  }
   return { id, publicId: encodePublicId(PUBLIC_ID_PREFIX.listing, id) }
 }
 
@@ -163,6 +166,9 @@ function notificationRequest(path: string, actor: TestUserSession, optIn = true,
 }
 
 test('两笔租赁共用双人会话，每条历史与实时消息携带本单 ID，通知按客户端能力读写', async () => {
+  const sale = await addListing('SALE')
+  const saleResponse = await post(CHAT_ROUTES.base, renter, { listingId: sale.publicId })
+  expect(saleResponse.status).toBe(201)
   const listing = await addListing()
   const first = await request(listing.publicId, renter, 2, 4)
   const second = await request(listing.publicId, renter, 4, 6)
@@ -183,6 +189,17 @@ test('两笔租赁共用双人会话，每条历史与实时消息携带本单 I
   expect(related).toHaveLength(1)
   const [conversation] = related
   if (!conversation) throw new Error('Missing rental conversation')
+  // The sale conversation is older than the rental one. The pending-proposal scanner
+  // can still find it on its first page with the SALE filter.
+  const mixed = conversationListResponseSchema.parse(
+    await (await get(`${CHAT_ROUTES.base}?limit=1`, owner)).json(),
+  )
+  expect(mixed.items.map((item) => item.listingId)).toEqual([listing.publicId])
+  const salesOnly = conversationListResponseSchema.parse(
+    await (await get(`${CHAT_ROUTES.base}?listingType=SALE&limit=1`, owner)).json(),
+  )
+  expect(salesOnly.items.map((item) => item.listingId)).toEqual([sale.publicId])
+  expect(salesOnly.nextCursor).toBeNull()
   expect(conversation.listingType).toBe('RENTAL')
   expect(conversation.unreadCount).toBe(4)
   expect(conversation.lastMessage?.content).toBe('租赁预约已接受')
@@ -305,6 +322,44 @@ test('通知写失败不回滚预约，补投原事件且卡片和通知都只�
     await (await get(CHAT_ROUTES.messages(conversationId), otherRenter)).json(),
   ).items
   expect(history.map((message) => message.rental?.orderId)).toEqual([order.id])
+})
+
+test('双向拉黑阻止新预约发起私聊，既有预约仍支持重放与状态通知', async () => {
+  const listing = await addListing()
+  const actor = await createTestUser(db, { authStatus: 'VERIFIED' })
+  const blocks = createSqlBlockStore(db)
+  const path = routes.request(listing.publicId)
+  const payload = application(2, 4)
+  const response = await post(path, actor, payload)
+  expect(response.status).toBe(201)
+  const first = RentalOrderSchema.parse(await response.json())
+
+  await blocks.block(owner.userId, actor.userId)
+  try {
+    const replay = await post(path, actor, payload)
+    expect(replay.status).toBe(200)
+    expect(RentalOrderSchema.parse(await replay.json()).id).toBe(first.id)
+    await expectError(await post(path, actor, application(4, 6)), 403, 'CONVERSATION_UNAVAILABLE')
+    expect((await accept(first.id)).status).toBe(200)
+    await createRentalMessagingDelivery(db, () => {})()
+    const page = await notificationRequest(NOTIFICATION_ROUTES.base, actor)
+    expect(notificationListResponseSchema.parse(await page.json()).items[0]?.payload).toMatchObject(
+      {
+        rentalOrderId: first.id,
+        rentalEvent: 'ACCEPTED',
+      },
+    )
+  } finally {
+    await blocks.unblock(owner.userId, actor.userId)
+  }
+
+  await blocks.block(actor.userId, owner.userId)
+  try {
+    await expectError(await post(path, actor, application(4, 6)), 403, 'CONVERSATION_UNAVAILABLE')
+  } finally {
+    await blocks.unblock(actor.userId, owner.userId)
+  }
+  expect((await post(path, actor, application(4, 6))).status).toBe(201)
 })
 
 test('申请幂等，服务端按日计费，严格限制输入和访问权限', async () => {

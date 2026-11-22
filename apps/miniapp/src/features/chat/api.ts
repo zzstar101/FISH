@@ -21,12 +21,13 @@ import {
   messageListResponseSchema,
   type VoiceMediaMessageInput,
 } from '@fish/contracts/chat/schema'
+import type { ListingType } from '@fish/contracts/listings/schema'
 import {
   NOTIFICATION_ROUTES,
   RENTAL_NOTIFICATION_HEADER,
 } from '@fish/contracts/notifications/routes'
 import {
-  type NotificationDto,
+  type NotificationListResponse,
   notificationListResponseSchema,
   notificationUnreadCountSchema,
 } from '@fish/contracts/notifications/schema'
@@ -50,9 +51,12 @@ export const CONVERSATION_UNAVAILABLE_TEXT = '会话当前不可用'
  * 一页会话列表。`cursor` 传上一页的 `nextCursor`（不透明字符串，只能原样回传）。
  * 返回整个响应：Chat 页要「加载更多」就必须拿到游标。
  */
-export async function fetchConversationPage(cursor?: string): Promise<ConversationListResponse> {
+export async function fetchConversationPage(
+  cursor?: string,
+  listingType?: ListingType,
+): Promise<ConversationListResponse> {
   const payload = await apiRequest(CHAT_ROUTES.base, {
-    query: { limit: CONVERSATION_LIMIT, cursor },
+    query: { limit: CONVERSATION_LIMIT, cursor, listingType },
   })
   return conversationListResponseSchema.parse(payload)
 }
@@ -210,12 +214,12 @@ export async function markConversationRead(conversationId: string): Promise<Conv
 
 const notificationHeaders = { [RENTAL_NOTIFICATION_HEADER]: '1' }
 
-export async function fetchNotifications(): Promise<NotificationDto[]> {
+export async function fetchNotifications(cursor?: string): Promise<NotificationListResponse> {
   const payload = await apiRequest(NOTIFICATION_ROUTES.base, {
-    query: { limit: 50 },
+    query: { limit: 50, cursor },
     headers: notificationHeaders,
   })
-  return notificationListResponseSchema.parse(payload).items
+  return notificationListResponseSchema.parse(payload)
 }
 
 export async function fetchUnreadNotificationCount(): Promise<number> {

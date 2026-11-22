@@ -1,3 +1,4 @@
+import type { ListingType } from '@fish/contracts/listings/schema'
 import type { Db } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { sql } from 'drizzle-orm'
@@ -27,7 +28,7 @@ export interface ConversationDetailRow {
     priceCents: number
     status: string
     sellerId: string
-    type?: 'SALE' | 'RENTAL'
+    type?: ListingType
   }
   counterpart: { id: string; nickname: string; avatarUrl: string | null }
   /** 查看者视角的未读数（对方或系统消息晚于我的 last_read_at）。 */
@@ -81,7 +82,11 @@ export interface ConversationStore {
   /** 按 last_message_at 降序的一页；多取一行由调用方丢弃（契约不另给 hasMore）。 */
   listForUser(
     viewerId: string,
-    filter: { limit: number; cursor: { sortKey: string; id: string } | null },
+    filter: {
+      limit: number
+      cursor: { sortKey: string; id: string } | null
+      listingType?: ListingType
+    },
   ): Promise<ConversationDetailRow[]>
   /** 一页会话的封面 objectKey（每个 listing 取 sort_order = 0 的一张）。 */
   coverObjectKeys(listingIds: string[]): Promise<Map<string, string | null>>
@@ -159,7 +164,7 @@ function toDetailRow(row: Record<string, unknown>): ConversationDetailRow {
       priceCents: row.listing_price_cents as number,
       status: row.listing_status as string,
       sellerId: row.listing_seller_id as string,
-      type: row.listing_type as 'SALE' | 'RENTAL',
+      type: row.listing_type as ListingType,
     },
     counterpart: {
       id: row.counterpart_id as string,
@@ -326,16 +331,17 @@ export function createSqlConversationStore(db: Pick<Db, 'execute'>): Conversatio
       return row ? toDetailRow(row) : null
     },
 
-    async listForUser(viewerId, { limit, cursor }) {
+    async listForUser(viewerId, { limit, cursor, listingType }) {
       // 子查询按 (last_message_at, id) DESC 取 limit+1 行；游标条件用行值比较，
       // 同一 last_message_at 的会话靠 id 决出稳定顺序（契约的 tie-break 口径）。
       const cursorCondition = cursor
         ? sql`AND (c.last_message_at, c.id) < (${cursor.sortKey}::timestamptz, ${cursor.id}::uuid)`
         : sql``
+      const listingCondition = listingType ? sql`AND l.listing_type = ${listingType}` : sql``
       const result = await db.execute(sql`
         SELECT * FROM (
           ${detailSelect(viewerId)}
-          WHERE (c.buyer_id = ${viewerId} OR c.seller_id = ${viewerId}) ${cursorCondition}
+          WHERE (c.buyer_id = ${viewerId} OR c.seller_id = ${viewerId}) ${cursorCondition} ${listingCondition}
           ORDER BY c.last_message_at DESC, c.id DESC
           LIMIT ${limit + 1}
         ) page

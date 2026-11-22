@@ -1,7 +1,7 @@
 import type { ConversationDto, MessageDto } from '@fish/contracts/chat/schema'
 import type { ListingCard } from '@fish/contracts/listings/schema'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
-import { Image, Text, View } from '@tarojs/components'
+import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, usePageScroll } from '@tarojs/taro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
@@ -115,6 +115,8 @@ export default function Chat() {
 
   /** 通知列表（原独立通知页的数据与状态机随页面并入，加载口径不变） */
   const [notifs, setNotifs] = useState<MockNotification[]>([])
+  const [notifsNextCursor, setNotifsNextCursor] = useState<string | null>(null)
+  const [moreNotifsState, setMoreNotifsState] = useState<'idle' | 'loading' | 'error'>('idle')
   const [unreadOutsidePage, setUnreadOutsidePage] = useState(0)
   const [notifsReady, setNotifsReady] = useState(false)
   /** 真实接口失败且没有回退 mock（生产口径）：「通知」tab 显示错误态而不是空态 */
@@ -143,6 +145,7 @@ export default function Chat() {
    */
   const listEpoch = useRef(0)
   const notifEpoch = useRef(0)
+  const notifMoreEpoch = useRef<number | null>(null)
 
   /**
    * 正在回写的通知 id（#431 任务二）。同一条在途时再点一次**不再发第二个请求** ——
@@ -233,6 +236,8 @@ export default function Chat() {
     setLoadingMore(false)
     setLoadMoreFailed(false)
     setNotifs([])
+    setNotifsNextCursor(null)
+    setMoreNotifsState('idle')
     setUnreadOutsidePage(0)
     setNotifsReady(false)
     setNotifsFailed(false)
@@ -446,9 +451,11 @@ export default function Chat() {
     }
     notifReloadQueued.current = false
     const epoch = ++notifEpoch.current
+    setNotifsNextCursor(null)
+    setMoreNotifsState('idle')
     const readVersion = notifReadVersion.current
     void Promise.all([loadNotifications(), fetchUnreadNotificationCount().catch(() => null)])
-      .then(([{ items: list, failed: nextFailed }, unreadCount]) => {
+      .then(([{ items: list, failed: nextFailed, nextCursor }, unreadCount]) => {
         // 并发加载（快速换账号 / 连点重试）时旧响应后到，不能覆盖新账号的列表
         if (epoch !== notifEpoch.current) return
         if (readVersion !== notifReadVersion.current) {
@@ -458,6 +465,7 @@ export default function Chat() {
         const visibleUnread = list.filter((item) => item.readAt === null).length
         setUnreadOutsidePage(unreadCount === null ? 0 : Math.max(0, unreadCount - visibleUnread))
         setNotifs(list)
+        setNotifsNextCursor(nextCursor ?? null)
         setNotifsFailed(nextFailed)
         setNotifsReady(true)
       })
@@ -471,6 +479,30 @@ export default function Chat() {
         setNotifsReady(true)
       })
   }, [])
+
+  const loadMoreNotifs = async () => {
+    const epoch = notifEpoch.current
+    if (!notifsNextCursor || notifMoreEpoch.current === epoch) return
+    notifMoreEpoch.current = epoch
+    setMoreNotifsState('loading')
+    try {
+      const page = await loadNotifications(notifsNextCursor)
+      if (epoch !== notifEpoch.current) return
+      if (page.failed || page.nextCursor === notifsNextCursor) {
+        setMoreNotifsState('error')
+        return
+      }
+      const addedUnread = page.items.filter((item) => item.readAt === null).length
+      setNotifs((list) => [...list, ...page.items])
+      setUnreadOutsidePage((count) => Math.max(0, count - addedUnread))
+      setNotifsNextCursor(page.nextCursor ?? null)
+      setMoreNotifsState('idle')
+    } catch {
+      if (epoch === notifEpoch.current) setMoreNotifsState('error')
+    } finally {
+      if (notifMoreEpoch.current === epoch) notifMoreEpoch.current = null
+    }
+  }
 
   /**
    * 登录态变化的取数：登录 / 换账号后重拉会话与通知，并**先丢弃共享未读快照**。
@@ -1033,6 +1065,21 @@ export default function Chat() {
                   now={now}
                   onOpen={openNotif}
                 />
+              ) : null}
+              {notifsNextCursor ? (
+                <View className="chat__more">
+                  <Button
+                    className="chat__more-btn"
+                    disabled={moreNotifsState === 'loading'}
+                    onClick={() => void loadMoreNotifs()}
+                  >
+                    {moreNotifsState === 'loading'
+                      ? '正在加载通知…'
+                      : moreNotifsState === 'error'
+                        ? '加载失败，点击重试'
+                        : '加载更多通知'}
+                  </Button>
+                </View>
               ) : null}
               {!notifsReady && !notifsFailed ? (
                 <View className="chat__empty">

@@ -2,6 +2,7 @@ import { notificationTypeSchema } from '@fish/contracts/notifications/schema'
 import type { Db } from '@fish/db/client'
 import { notifications } from '@fish/db/schema/notifications'
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 
 /**
  * 通知持久化接口。表与索引由 #2 冻结（`packages/db/src/schema/notifications.ts`），
@@ -25,7 +26,12 @@ export interface NotificationRow {
 
 export interface NotificationStore {
   /** 本人的通知，`created_at DESC, id DESC`，封顶 `limit`（`limit` 只数可行）。 */
-  listByUser(userId: string, limit: number, includeRental?: boolean): Promise<NotificationRow[]>
+  listByUser(
+    userId: string,
+    limit: number,
+    includeRental?: boolean,
+    cursor?: string,
+  ): Promise<NotificationRow[]>
   /** 本人未读数（`read_at IS NULL`，且与列表同一套可展示性判据）。 */
   countUnread(userId: string, includeRental?: boolean): Promise<number>
   /**
@@ -86,13 +92,20 @@ const notificationColumns = {
 
 export function createSqlNotificationStore(db: Db): NotificationStore {
   return {
-    async listByUser(userId, limit, includeRental) {
+    async listByUser(userId, limit, includeRental, cursor) {
+      const anchor = alias(notifications, 'notification_cursor')
+      const before = cursor
+        ? sql`(${notifications.createdAt}, ${notifications.id}) < (${db
+            .select({ createdAt: anchor.createdAt, id: anchor.id })
+            .from(anchor)
+            .where(and(eq(anchor.id, cursor), eq(anchor.userId, userId)))})`
+        : undefined
       // 排序方向与 `notifications_user_id_created_at_idx` 同向；`id` 兜底让同一
       // `created_at` 的多行顺序稳定（否则同秒写入的两条通知在两次请求里可能换位）。
       return db
         .select(notificationColumns)
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), projectable(includeRental)))
+        .where(and(eq(notifications.userId, userId), projectable(includeRental), before))
         .orderBy(desc(notifications.createdAt), desc(notifications.id))
         .limit(limit)
     },

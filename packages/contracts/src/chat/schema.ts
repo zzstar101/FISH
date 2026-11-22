@@ -358,6 +358,7 @@ export const messageSendBodySchema = z.union([
 export type MessageSendBody = z.infer<typeof messageSendBodySchema>
 
 export const conversationListQuerySchema = z.strictObject({
+  listingType: ListingTypeSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   /**
    * 不透明字符串：服务端对 `(lastMessageAt, id)` 编码，前端禁止解析或构造，只能原样回传。

@@ -12,7 +12,12 @@ import {
   notificationTxEventSchema,
 } from '@fish/contracts/notifications/schema'
 import { rentalMessagingEventSchema } from '@fish/contracts/rentals/messaging'
-import { encodePublicId, PUBLIC_ID_PREFIX, type PublicIdPrefix } from '@fish/shared/public-id'
+import {
+  decodePublicId,
+  encodePublicId,
+  PUBLIC_ID_PREFIX,
+  type PublicIdPrefix,
+} from '@fish/shared/public-id'
 import type { NotificationRow, NotificationStore } from './store'
 
 export class NotificationServiceError extends Error {
@@ -127,14 +132,19 @@ export function createNotificationService({
 }): NotificationService {
   return {
     async listNotifications(userId, query, includeRental) {
-      const rows = await store.listByUser(userId, query.limit, includeRental)
+      const cursor = query.cursor
+        ? decodePublicId(PUBLIC_ID_PREFIX.notification, query.cursor)
+        : undefined
+      const rows = await store.listByUser(userId, query.limit + 1, includeRental, cursor)
+      const anchor = rows.length > query.limit ? rows[query.limit - 1] : undefined
       return {
         // store 的 projectable 谓词（SQL 层）已经把契约表示不了的行全部挡在 SELECT 之外，
         // 角标用的是**同一个**谓词，所以「列表能展示的未读条数」与 unreadCount 恒相等，
         // 脏行也不会占掉 LIMIT 名额。这里的投影校验保留为**纵深防御**：谓词与契约由两套语言
         // 描述（SQL 判据 vs zod），万一将来加字段时两边没对齐，这里记日志跳过而不是把整页打成 500
         // （与 #12 profile 的决策 C 同一取舍）。
-        items: rows.flatMap((row) => {
+        ...(anchor ? { nextCursor: encodePublicId(PUBLIC_ID_PREFIX.notification, anchor.id) } : {}),
+        items: rows.slice(0, query.limit).flatMap((row) => {
           const dto = toNotificationDto(row)
           if (!dto) {
             console.error('[notifications] 跳过无法映射为契约的通知', row.id)

@@ -1,8 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type {
-  NotificationDto,
-  NotificationListResponse,
-  NotificationUnreadCount,
+import {
+  NOTIFICATION_ROUTES,
+  RENTAL_NOTIFICATION_HEADER,
+} from '@fish/contracts/notifications/routes'
+import {
+  type NotificationDto,
+  type NotificationListResponse,
+  type NotificationUnreadCount,
+  notificationListResponseSchema,
+  notificationUnreadCountSchema,
 } from '@fish/contracts/notifications/schema'
 import { createDb, type Db } from '@fish/db/client'
 import { jsonParam } from '@fish/db/json'
@@ -436,4 +442,59 @@ describe('notifications API wiring (#23)', () => {
     expect(unknown.status).toBe(404)
     expect(await unknown.json()).toMatchObject({ error: { code: 'NOTIFICATION_NOT_FOUND' } })
   })
+})
+
+test('同时间戳 51 条通知可继续翻页，旧未读租赁通知可标为已读', async () => {
+  const user = await registerUser('paging')
+  const other = await registerUser('paging-other')
+  // Fixed UUIDv7 values create a tie on created_at and a unique order on each cursor boundary.
+  const orderId = '01991234-0000-7000-8000-0000000000b1'
+  const oldestId = '01991234-0000-7000-8000-0000000000b0'
+  await db.execute(sql`
+    INSERT INTO notifications (id, user_id, type, payload, created_at, read_at)
+    SELECT ('01991234-0001-7000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+           ${user.userId}, 'ACCOUNT', '{}'::jsonb,
+           ${SAME_MOMENT}::timestamptz, ${SAME_MOMENT}::timestamptz
+    FROM generate_series(1, 50) AS n
+  `)
+  await db.insert(notifications).values({
+    id: oldestId,
+    userId: user.userId,
+    type: 'RENTAL',
+    payload: jsonParam({ rentalOrderId: orderId, rentalEvent: 'ACCEPTED' }),
+    createdAt: new Date(SAME_MOMENT),
+  })
+
+  const headers = { cookie: user.cookie, [RENTAL_NOTIFICATION_HEADER]: '1' }
+  const first = notificationListResponseSchema.parse(
+    await (await app.request(`${NOTIFICATION_ROUTES.base}?limit=50`, { headers })).json(),
+  )
+  expect(first.items).toHaveLength(50)
+  expect(first.items.at(-1)?.id).toBe(first.nextCursor)
+  const path = `${NOTIFICATION_ROUTES.base}?limit=50&cursor=${first.nextCursor}`
+  const page = notificationListResponseSchema.parse(
+    await (await app.request(path, { headers })).json(),
+  )
+  expect(page.nextCursor).toBeUndefined()
+  expect(page.items).toHaveLength(1)
+  const [notice] = page.items
+  expect(notice?.payload.rentalOrderId).toBe(encodePublicId(PUBLIC_ID_PREFIX.rentalOrder, orderId))
+  expect(notice?.readAt).toBeNull()
+
+  const denied = await app.request(path, {
+    headers: { ...headers, cookie: other.cookie },
+  })
+  expect(notificationListResponseSchema.parse(await denied.json()).items).toEqual([])
+
+  const unread = async () =>
+    notificationUnreadCountSchema.parse(
+      await (await app.request(NOTIFICATION_ROUTES.unreadCount, { headers })).json(),
+    ).unreadCount
+  expect(await unread()).toBe(1)
+  const read = await app.request(
+    NOTIFICATION_ROUTES.markRead(encodePublicId(PUBLIC_ID_PREFIX.notification, oldestId)),
+    { headers, method: 'POST' },
+  )
+  expect(read.status).toBe(200)
+  expect(await unread()).toBe(0)
 })

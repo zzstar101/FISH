@@ -143,17 +143,19 @@ export const notificationDtoSchema = z.object({
 export type NotificationDto = z.infer<typeof notificationDtoSchema>
 
 /**
- * 列表查询。`limit` 默认 20、上限 50；越界（`0` / `51` / 非数字）→ 422 `VALIDATION_FAILED`。
- *
- * 没有 cursor 也没有 `total`：P0 的通知量级是个位数到几十，超出上限的翻页属于 demo 数据量
- * 之外的规模，届时应扩游标端点而不是在这里加 `offset`（与 #8 的 `MatchListQuerySchema` 同一取舍）。
+ * 列表查询。limit 默认 20、上限 50，cursor 传上一页的 nextCursor。
  */
 export const notificationListQuerySchema = z.strictObject({
+  cursor: NotificationIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 })
 export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>
 
-export const notificationListResponseSchema = z.object({ items: z.array(notificationDtoSchema) })
+export const notificationListResponseSchema = z.object({
+  items: z.array(notificationDtoSchema),
+  /** 下一页起点；没有更多记录时省略。 */
+  nextCursor: NotificationIdSchema.optional(),
+})
 export type NotificationListResponse = z.infer<typeof notificationListResponseSchema>
 
 /**

@@ -243,7 +243,11 @@ export function createConversationService({
       }
 
       // 多取一行判断"还有没有下一页"，返回前丢掉（契约：不另给 hasMore）。
-      const rows = await store.listForUser(userId, { limit: query.limit, cursor })
+      const rows = await store.listForUser(userId, {
+        limit: query.limit,
+        cursor,
+        listingType: query.listingType,
+      })
       const hasMore = rows.length > query.limit
       const page = hasMore ? rows.slice(0, query.limit) : rows
 
