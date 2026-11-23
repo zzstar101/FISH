@@ -218,11 +218,7 @@ export interface RentalDisputeStore {
     messageCreatedAt: Date
   } | null>
   findEvidenceRow(disputeId: string, messageId: string): Promise<RentalDisputeEvidenceRow | null>
-  insertEvidence(input: {
-    disputeId: string
-    messageId: string
-    addedBy: string
-  }): Promise<{
+  insertEvidence(input: { disputeId: string; messageId: string; addedBy: string }): Promise<{
     kind: 'created' | 'duplicate' | 'not-found' | 'not-pending'
     evidenceId: string | null
   }>

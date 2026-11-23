@@ -138,7 +138,8 @@ function Detail({ id }: { id: string }) {
           租期 {dispute.order.startDate} ~ {dispute.order.endDateExclusive}
         </Text>
         <Text className="rdp__line">
-          租金 {formatYuan(dispute.order.rentCents)} · 约定押金 {formatYuan(dispute.order.depositCents)}
+          租金 {formatYuan(dispute.order.rentCents)} · 约定押金{' '}
+          {formatYuan(dispute.order.depositCents)}
         </Text>
         <Text className="rdp__line">
           发起人 {dispute.initiator.nickname} · 被诉方 {dispute.respondent.nickname}
@@ -212,7 +213,8 @@ function Detail({ id }: { id: string }) {
       {dispute.status === 'RESOLVED' ? (
         <View className="rdp__card">
           <Text className="rdp__section">
-            处理结论 · {dispute.resolution ? RENTAL_DISPUTE_RESOLUTION_LABEL[dispute.resolution] : ''}
+            处理结论 ·{' '}
+            {dispute.resolution ? RENTAL_DISPUTE_RESOLUTION_LABEL[dispute.resolution] : ''}
           </Text>
           <Text className="rdp__detail">{dispute.resolutionNote ?? ''}</Text>
           <Text className="rdp__muted">

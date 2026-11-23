@@ -118,7 +118,9 @@ export default function RentalDisputesPage() {
               key={item.id}
               className="rdsp__card"
               onClick={() =>
-                void Taro.navigateTo({ url: `/pkg-rental/pages/rental-dispute/index?id=${item.id}` })
+                void Taro.navigateTo({
+                  url: `/pkg-rental/pages/rental-dispute/index?id=${item.id}`,
+                })
               }
             >
               <View className="rdsp__top">

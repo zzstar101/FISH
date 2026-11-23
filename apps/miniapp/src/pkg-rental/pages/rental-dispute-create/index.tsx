@@ -1,8 +1,9 @@
+import type { RentalDisputeType } from '@fish/contracts/rentals/disputes'
 import { MAX_RENTAL_DISPUTE_DETAIL_LENGTH } from '@fish/contracts/rentals/disputes'
 import { type RentalOrder, RentalOrderSchema } from '@fish/contracts/rentals/orders'
-import { RentalOrderIdSchema } from '@fish/contracts/system/public-id'
 import { RENTAL_ORDER_ROUTES } from '@fish/contracts/rentals/routes'
-import { Text, Textarea, View, Button } from '@tarojs/components'
+import { RentalOrderIdSchema } from '@fish/contracts/system/public-id'
+import { Button, Text, Textarea, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AuthRequired from '@/components/auth-required'
@@ -18,7 +19,6 @@ import {
 } from '@/features/rental/disputes-meta'
 import { formatYuan } from '@/lib/money'
 import { apiRequest, isApiError } from '@/lib/request'
-import type { RentalDisputeType } from '@fish/contracts/rentals/disputes'
 import './index.scss'
 
 /**
@@ -158,9 +158,7 @@ function Form() {
       </View>
 
       <View className="rdc__card">
-        <Text className="rdc__section">
-          补充说明{type === 'OTHER' ? '（必填）' : '（选填）'}
-        </Text>
+        <Text className="rdc__section">补充说明{type === 'OTHER' ? '（必填）' : '（选填）'}</Text>
         <Textarea
           className="rdc__textarea"
           value={detailText}

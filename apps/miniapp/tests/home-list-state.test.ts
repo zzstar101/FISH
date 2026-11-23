@@ -101,7 +101,7 @@ describe('一次加载的完整结转（rebase 审查 P1 的回归锁）', () =>
     const empty = { items: [] as number[], loadedFor: null }
 
     // 2. 断网，进页那次加载失败，再点「推荐」重试 → 失败：items 清空、loadedFor 作废
-    let state = applyLoadResult({
+    const state = applyLoadResult({
       requested: 'ALL',
       items: [],
       failed: true,
