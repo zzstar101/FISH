@@ -831,3 +831,64 @@ test('readRentalClockAt 的「今天」按 Asia/Shanghai 计算，不是 UTC', a
   }).format(live.now)
   expect(live.today).toBe(liveShanghai)
 })
+
+/**
+ * 同一订单的多个事件必须**按序**投递（`messaging.ts` 的 `notExists(更早未完成事件)` 守卫）。
+ *
+ * 为什么必须有：投递是「逐条取一条、投完置 null」，如果允许跳过尚未投递的更早事件，
+ * 一次瞬时失败（投递置 +30s）就会让后来的事件先落进会话，用户看到「已接单」出现在
+ * 「已申请」之前。而通知与会话卡片都靠这个顺序读，乱序在端上不可修复。
+ *
+ * 现有用例都是「一单一事件」，删掉这个守卫它们全绿 —— 这条专门造「一单两事件且首个被推迟」。
+ */
+test('同一订单的更早事件未投递成功前，不会先投递后来的事件', async () => {
+  const listing = await addListing()
+  const order = await request(listing.publicId, renter, 2, 4)
+  const id = orderUuid(order.id)
+  const deliver = createRentalMessagingDelivery(db, () => {})
+
+  // 先让接单事件落库（REQUESTED + ACCEPTED 两个事件）。
+  expect((await accept(order.id)).status).toBe(200)
+
+  // 把更早那个事件（REQUESTED）推到未来，模拟它刚失败、正在 30 秒退避。
+  const events = await db
+    .select({ id: rentalOrderEvents.id, type: rentalOrderEvents.type })
+    .from(rentalOrderEvents)
+    .where(eq(rentalOrderEvents.orderId, id))
+    .orderBy(rentalOrderEvents.id)
+  expect(events.length).toBeGreaterThanOrEqual(2)
+  const earliest = events[0]
+  const later = events[1]
+  if (!earliest || !later) throw new Error('缺少事件')
+  await db
+    .update(rentalOrderEvents)
+    .set({ messagingAvailableAt: sql`clock_timestamp() + interval '30 seconds'` })
+    .where(eq(rentalOrderEvents.id, earliest.id))
+  await db
+    .update(rentalOrderEvents)
+    .set({ messagingAvailableAt: new Date(0) })
+    .where(eq(rentalOrderEvents.id, later.id))
+
+  // 后来的事件已到期，但更早的还在退避 —— 守卫必须让本轮什么都投不出去。
+  await deliver()
+
+  const [check] = await db
+    .select({ available: rentalOrderEvents.messagingAvailableAt })
+    .from(rentalOrderEvents)
+    .where(eq(rentalOrderEvents.id, later.id))
+  expect(check?.available).toEqual(new Date(0)) // 仍是待投，没被消费
+
+  // 更早那条恢复可投后，两条按序投出（会话里不应出现倒序）。
+  await db
+    .update(rentalOrderEvents)
+    .set({ messagingAvailableAt: new Date(0) })
+    .where(eq(rentalOrderEvents.id, earliest.id))
+  await deliver()
+  await deliver()
+
+  const ours = await db
+    .select({ id: rentalOrderEvents.id, available: rentalOrderEvents.messagingAvailableAt })
+    .from(rentalOrderEvents)
+    .where(eq(rentalOrderEvents.orderId, id))
+  expect(ours.every((row) => row.available === null)).toBe(true)
+})

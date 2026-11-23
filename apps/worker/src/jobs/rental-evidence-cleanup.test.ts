@@ -89,6 +89,12 @@ async function seedEvidence(input: {
     rules: null,
     minDays: 1,
     maxDays: 5,
+    /*
+     * `rental_orders_expiry` 要求 `expires_at > created_at`，而 `created_at` 走 `timestamps()`
+     * 的默认 `now()`（真实当前时间）。所以这里必须显式钉住 `createdAt`，否则一旦真实时间
+     * 越过 `NOW + 1h`，固定字面量的 `expiresAt` 就比它小，用例会在未来某天突然变红。
+     */
+    createdAt: NOW,
     expiresAt: new Date(NOW.getTime() + HOUR_MS),
     acceptedAt: NOW,
   })
