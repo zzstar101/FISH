@@ -1007,7 +1007,7 @@ test('暂停和接单并发时，已占用与暂停日期互斥，批量返回�
   })
 })
 
-test('详情返回 90 天后的首个可取日，广场按商品租期上下限筛选', async () => {
+test('详情保留 90 天取物窗口，末日仍须满足完整租期，广场按租期筛选', async () => {
   const listing = await addListing()
   const title = '远期档期测试相机'
   await db.update(listings).set({ title }).where(eq(listings.id, listing.id))
@@ -1018,13 +1018,19 @@ test('详情返回 90 天后的首个可取日，广场按商品租期上下限�
         listing.publicId,
         owner,
         'pause',
-        Array.from({ length: 90 }, (_, n) => n),
+        Array.from({ length: 89 }, (_, n) => n),
       )
     ).status,
   ).toBe(200)
-  expect((await changeDates(listing.publicId, owner, 'pause', [92])).status).toBe(200)
   const detail = await get(RENTAL_ROUTES.detail(listing.publicId))
-  expect(RentalDetailSchema.parse(await detail.json()).nextAvailableDate).toBe(date(90))
+  expect(RentalDetailSchema.parse(await detail.json()).nextAvailableDate).toBe(date(89))
+  expect((await changeDates(listing.publicId, owner, 'pause', [90])).status).toBe(200)
+  const blocked = await get(RENTAL_ROUTES.detail(listing.publicId))
+  expect(RentalDetailSchema.parse(await blocked.json()).nextAvailableDate).toBeNull()
+  const laterRange = await get(
+    `${routes.availability(listing.publicId)}?startDate=${date(91)}&endDateExclusive=${date(93)}`,
+  )
+  expect(RentalAvailabilitySchema.parse(await laterRange.json()).occupiedDates).toEqual([])
   const filtered = await get(`${RENTAL_ROUTES.base}?q=${encodeURIComponent(title)}&days=3`)
   expect(RentalFeedResponseSchema.parse(await filtered.json()).items.map(({ id }) => id)).toEqual([
     listing.publicId,

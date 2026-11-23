@@ -144,6 +144,7 @@ function stubOpenid(code: string): string {
 export async function seed(tx: SeedTx): Promise<void> {
   // 一次性列出全部业务表：单条 TRUNCATE 可以跨外键，但必须把所有被引用的表都列全。
   // `rental_terms`（#706，引用 listings，ON DELETE CASCADE）/ `sessions` /
+  // `rental_paused_dates`（#755，引用 listings，ON DELETE CASCADE）/
   // `campus_email_verifications`（#68）/ `listing_moderation_records`（#80）
   // / `admin_audit_logs`（#73，引用 users 且 ON DELETE RESTRICT）/ `message_media`（#79）
   // / `comments`（#111，引用 users 与 listings）/ `transaction_meetup_tokens`（#70，引用

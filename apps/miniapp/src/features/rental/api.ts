@@ -44,16 +44,19 @@ export type RentalFeedPage = {
 }
 
 /**
- * 广场（公开）。默认按最新排序，每批最多翻 5 页。
+ * 广场（公开）。默认按最新排序，每批最多翻 5 页；刷新时可重取已加载的批次。
  *
  * **游标没前进就不收这一页**（与 `features/listing/api.ts` 的 `fetchMyListings` 同一判据）：
  * 服务端若重复给同一个 cursor，收下等于把同一页叠 5 次。
  */
-export async function fetchRentalFeed(args: RentalFeedArgs = {}): Promise<RentalFeedPage> {
+export async function fetchRentalFeed(
+  args: RentalFeedArgs = {},
+  batches = 1,
+): Promise<RentalFeedPage> {
   const items: RentalCard[] = []
   let cursor = args.cursor
   const seen = new Set(cursor === undefined ? [] : [cursor])
-  for (let page = 0; page < FEED_MAX_PAGES; page += 1) {
+  for (let page = 0; page < FEED_MAX_PAGES * batches; page += 1) {
     const payload = await apiRequest(RENTAL_ROUTES.base, {
       query: {
         q: args.keyword,

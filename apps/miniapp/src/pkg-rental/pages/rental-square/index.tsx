@@ -44,26 +44,29 @@ export default function RentalSquarePage() {
   const requestSeq = useRef(0)
   const requestedQuery = useRef('')
   const loadedQuery = useRef<string | null>(null)
+  const loadedBatches = useRef(0)
   const refreshing = useRef(false)
   const returningFromDetail = useRef(false)
 
   const load = useCallback(
-    async (options: { silent?: boolean; keyword?: string } = {}) => {
+    async (options: { silent?: boolean; keyword?: string; keepDepth?: boolean } = {}) => {
       const activeKeyword = (options.keyword ?? keyword).trim()
       requestedQuery.current = activeKeyword
       const seq = ++requestSeq.current
       const keepResults = options.silent && loadedQuery.current === activeKeyword
+      const batches = keepResults && options.keepDepth ? loadedBatches.current : 1
       refreshing.current = true
       setLoadingMore(false)
       setLoading(!keepResults)
       setFailed(false)
       setSearching(Boolean(activeKeyword))
       try {
-        const page = await fetchRentalFeed(activeKeyword ? { keyword: activeKeyword } : {})
+        const page = await fetchRentalFeed(activeKeyword ? { keyword: activeKeyword } : {}, batches)
         if (seq !== requestSeq.current) return
         setItems(page.items)
         setNextCursor(page.nextCursor)
         loadedQuery.current = activeKeyword
+        loadedBatches.current = batches
         setFailed(false)
       } catch {
         if (seq !== requestSeq.current) return
@@ -94,6 +97,7 @@ export default function RentalSquarePage() {
       if (seq !== requestSeq.current) return
       setItems((previous) => [...previous, ...page.items])
       setNextCursor(page.nextCursor)
+      loadedBatches.current += 1
     } catch {
       if (seq === requestSeq.current) {
         void Taro.showToast({ title: '加载失败，请重试', icon: 'none' })
@@ -108,7 +112,7 @@ export default function RentalSquarePage() {
       if (status === 'OFFLINE') {
         setItems((previous) => previous.filter((item) => item.id !== id))
       }
-      void load({ silent: true, keyword: requestedQuery.current })
+      void load({ silent: true, keyword: requestedQuery.current, keepDepth: true })
     }
     Taro.eventCenter.on(RENTAL_LISTING_STATUS_CHANGED, refreshListing)
     return () => {

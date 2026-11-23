@@ -185,6 +185,9 @@ export default function ManageAvailabilitySheet({
   const hint =
     message ||
     (loadingRange ? '正在查询所选日期…' : '') ||
+    (booked.length > 0 && booked.length === selected.length
+      ? `档期未变更，跳过 ${booked.length} 天锁定日期`
+      : '') ||
     (rangeStart
       ? `起日 ${rangeStart.slice(5)}，请选择结束日期`
       : selected.length

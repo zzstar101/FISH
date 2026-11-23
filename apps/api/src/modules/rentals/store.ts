@@ -3,7 +3,7 @@ import type {
   ListingCondition,
   ListingStatus,
 } from '@fish/contracts/listings/schema'
-import type { RentalSort } from '@fish/contracts/rentals/schema'
+import { RENTAL_MAX_DAYS, type RentalSort } from '@fish/contracts/rentals/schema'
 import type { Db } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { jsonParam } from '@fish/db/json'
@@ -166,7 +166,9 @@ function rowsOf(result: unknown): Record<string, unknown>[] {
 
 function availablePickupDays(duration: SQL) {
   const today = sql`(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date`
-  // 每个可租区间只需检查第一天，即今天或上一个不可租日的次日。
+  const pickupEnd = sql`(${today} + ${RENTAL_MAX_DAYS}::int)`
+  // 保留取物日窗口，连租校验覆盖最后一个候选日的完整租期。
+  const occupiedEnd = sql`(${pickupEnd} + ${duration} - 1)`
   return sql`
     SELECT rental_date + 1 AS day
     FROM (
@@ -174,10 +176,11 @@ function availablePickupDays(duration: SQL) {
       FROM (
         SELECT ${today} - 1 AS rental_date
         UNION
-        SELECT rental_date FROM (${unavailableRentalDates(sql`${listings.id}`, today, sql`'infinity'::date`)}) AS unavailable
+        SELECT rental_date FROM (${unavailableRentalDates(sql`${listings.id}`, today, occupiedEnd)}) AS unavailable
       ) AS dates
     ) AS boundaries
-    WHERE next_date IS NULL OR next_date - rental_date - 1 >= ${duration}
+    WHERE rental_date + 1 < ${pickupEnd}
+      AND (next_date IS NULL OR next_date - rental_date - 1 >= ${duration})
   `
 }
 
