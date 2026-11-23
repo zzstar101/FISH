@@ -55,8 +55,9 @@ export default function RentalSquarePage() {
         : (options.keyword ?? keyword).trim()
       requestedQuery.current = activeKeyword
       const seq = ++requestSeq.current
-      const keepResults = options.silent === true && loadedQuery.current === activeKeyword
-      const batches = keepResults ? loadedBatches.current : 1
+      const refreshLoadedQuery = options.silent === true && loadedQuery.current === activeKeyword
+      const keepResults = refreshLoadedQuery && items.length > 0
+      const batches = refreshLoadedQuery ? loadedBatches.current : 1
       refreshing.current = true
       setLoadingMore(keepResults)
       setLoading(!keepResults)
@@ -85,7 +86,7 @@ export default function RentalSquarePage() {
         }
       }
     },
-    [keyword],
+    [items.length, keyword],
   )
 
   async function loadMore() {
@@ -234,7 +235,7 @@ export default function RentalSquarePage() {
       </View>
 
       {failed ? (
-        <LoadError onRetry={() => void load()} />
+        <LoadError onRetry={() => void load({ silent: true })} />
       ) : loading ? (
         <View className="rs__skeleton">
           {/* 骨架是静态装饰，用固定 key 而不是数组下标（下标 key 在数量变化时会复用错节点）。 */}

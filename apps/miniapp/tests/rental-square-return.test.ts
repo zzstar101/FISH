@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test'
+import { beforeEach, expect, mock, test } from 'bun:test'
 import type { RentalCard } from '@fish/contracts/rentals/schema'
 
 let hookIndex = 0
@@ -10,6 +10,7 @@ const stopPullDownRefresh = mock(async () => {})
 const navigateTo = mock(async (_options: { url: string }) => {})
 const requests: Array<{ keyword?: string; cursor?: string; batches: number }> = []
 let pendingRefresh: Promise<void> | undefined
+let emptyFeed = false
 
 mock.module('react', () => ({
   useState: <T>(initial: T) => {
@@ -80,6 +81,7 @@ mock.module('@/features/rental/api', () => ({
   fetchRentalFeed: async (args: { keyword?: string; cursor?: string }, batches = 1) => {
     requests.push({ ...args, batches })
     if (pendingRefresh) await pendingRefresh
+    if (emptyFeed) return { items: [], nextCursor: null }
     const offset = Number(args.cursor ?? 0)
     return {
       items: Array.from({ length: batches }, (_, index) => ({
@@ -117,6 +119,16 @@ function handler(className: string, event: string) {
   if (typeof callback !== 'function') throw new Error(`Missing ${event} on ${className}`)
   return callback
 }
+
+beforeEach(() => {
+  slots.length = 0
+  requests.length = 0
+  pendingRefresh = undefined
+  emptyFeed = false
+  navigateTo.mockClear()
+  showToast.mockClear()
+  stopPullDownRefresh.mockClear()
+})
 
 test('从发布后的详情返回，按已提交的关键词保留已加载的两批商品', async () => {
   handler('rs__search-input', 'onInput')({ detail: { value: '相机' } })
@@ -158,4 +170,31 @@ test('从发布后的详情返回，按已提交的关键词保留已加载的�
   expect(afterRetry.find(({ props }) => props.className === 'rs__search-input')?.props.value).toBe(
     '手机',
   )
+})
+
+test('空列表返回刷新失败，显示错误并可按已提交的关键词重试', async () => {
+  emptyFeed = true
+  handler('rs__search-input', 'onInput')({ detail: { value: '相机' } })
+  await handler('rs__search-submit', 'onClick')()
+  expect(elements(render()).some(({ props }) => props.className === 'rs__empty')).toBe(true)
+
+  handler('rs__search-input', 'onInput')({ detail: { value: '手机' } })
+  const refresh = Promise.withResolvers<void>()
+  pendingRefresh = refresh.promise
+  render()
+  didShow()
+  expect(elements(render()).some(({ props }) => props.className === 'rs__skeleton')).toBe(true)
+
+  refresh.reject(new Error('请求失败'))
+  pendingRefresh = undefined
+  await Bun.sleep(0)
+  const retry = elements(render()).find(({ props }) => typeof props.onRetry === 'function')?.props
+    .onRetry
+  if (typeof retry !== 'function') throw new Error('未显示重试按钮')
+
+  emptyFeed = false
+  retry()
+  await Bun.sleep(0)
+  expect(requests.at(-1)).toEqual({ keyword: '相机', batches: 1 })
+  expect(elements(render()).some(({ props }) => props.className === 'rs__card')).toBe(true)
 })
