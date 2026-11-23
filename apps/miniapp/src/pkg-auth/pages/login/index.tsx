@@ -5,7 +5,7 @@ import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
 import NavBar from '@/components/nav-bar'
 import { DEMO_AUTH_ENABLED } from '@/features/auth/demo'
-import { confirmBackTicket } from '@/features/auth/login-continue'
+import { confirmBackTicket, rentalBookingAfterLogin } from '@/features/auth/login-continue'
 import { wechatLoginFailureMessage } from '@/features/auth/login-messages'
 import { signInWithWechat, useAuth } from '@/features/auth/store'
 import { applyConsent, takeConsent } from '@/features/legal/entry'
@@ -38,7 +38,13 @@ import './index.scss'
  */
 
 export default function Login() {
-  const router = useRouter<{ back?: string; ticket?: string }>()
+  const router = useRouter<{
+    back?: string
+    ticket?: string
+    rentalId?: string
+    startDate?: string
+    endDateExclusive?: string
+  }>()
   /** 微信登录的忙碌位：防连点（成功跳转期间保持 loading），同时驱动按钮的 loading 态 */
   const [wechatBusy, setWechatBusy] = useState(false)
   /**
@@ -113,6 +119,14 @@ export default function Login() {
         // 跳转失败必须给出口：否则按钮会永远停在「登录中…」的禁用态上
         setBusy(false)
         void Taro.showToast({ title: '已登录，请手动返回扫码确认页', icon: 'none' })
+      })
+      return
+    }
+    const rentalBooking = rentalBookingAfterLogin(router.params)
+    if (rentalBooking) {
+      void Taro.redirectTo({ url: rentalBooking }).catch(() => {
+        setBusy(false)
+        void Taro.showToast({ title: '已登录，请返回商品页继续预约', icon: 'none' })
       })
       return
     }

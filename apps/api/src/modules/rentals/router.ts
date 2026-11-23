@@ -1,5 +1,6 @@
 import { ListingIdSchema } from '@fish/contracts/listings/schema'
 import {
+  RentalAvailabilityChangeSchema,
   RentalAvailabilityQuerySchema,
   RentalRequestInputSchema,
 } from '@fish/contracts/rentals/orders'
@@ -97,7 +98,7 @@ export function createRentalsRouter(options: RentalsRouterOptions) {
    */
   router.get('/mine', options.requireAuth, async (c) => {
     try {
-      return c.json(await service.listMine(c.get('userId')), 200)
+      return c.json(await service.listMine(c.get('userId'), c.req.query('cursor')), 200)
     } catch (error) {
       return toErrorResponse(c, error)
     }
@@ -124,6 +125,43 @@ export function createRentalsRouter(options: RentalsRouterOptions) {
       return rentalOrderErrorResponse(c, error)
     }
   })
+
+  router.get('/:id/availability/manage', options.requireAuth, async (c) => {
+    const parsed = RentalAvailabilityQuerySchema.safeParse(c.req.query())
+    if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
+    try {
+      return c.json(
+        await options.orders.ownerAvailability(c.get('userId'), requireListingId(c), parsed.data),
+        200,
+      )
+    } catch (error) {
+      if (error instanceof RentalServiceError) return toErrorResponse(c, error)
+      return rentalOrderErrorResponse(c, error)
+    }
+  })
+
+  router.patch(
+    '/:id/availability/manage',
+    options.requireAuth,
+    options.guard.publish,
+    async (c) => {
+      const parsed = RentalAvailabilityChangeSchema.safeParse(await readJson(c))
+      if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
+      try {
+        return c.json(
+          await options.orders.changeAvailability(
+            c.get('userId'),
+            requireListingId(c),
+            parsed.data,
+          ),
+          200,
+        )
+      } catch (error) {
+        if (error instanceof RentalServiceError) return toErrorResponse(c, error)
+        return rentalOrderErrorResponse(c, error)
+      }
+    },
+  )
 
   router.post('/:id/orders', options.requireAuth, async (c) => {
     const parsed = RentalRequestInputSchema.safeParse(await readJson(c))

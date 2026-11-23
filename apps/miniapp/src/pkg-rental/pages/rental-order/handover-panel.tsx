@@ -31,14 +31,18 @@ const phaseLabels: Record<RentalHandoverPhase, string> = { PICKUP: '取物', RET
 
 function ConfirmationStatus({ title, value }: { title: string; value: RentalHandover['pickup'] }) {
   return (
-    <View className="rental-order__handover-phase">
-      <Text className="rental-order__status">{title}</Text>
-      <Text className="rental-order__body">
-        出租人{value.ownerConfirmedAt ? '已确认' : '待确认'}
-      </Text>
-      <Text className="rental-order__body">
-        承租人{value.renterConfirmedAt ? '已确认' : '待确认'}
-      </Text>
+    <View
+      className={`rental-order__handover-phase${value.ownerConfirmedAt && value.renterConfirmedAt ? ' is-complete' : ''}`}
+    >
+      <Text className="rental-order__subtitle">{title}</Text>
+      <View className="rental-order__handover-parties">
+        <Text className={`rental-order__status is-${value.ownerConfirmedAt ? 'ok' : 'warn'}`}>
+          出租人{value.ownerConfirmedAt ? '已确认' : '待确认'}
+        </Text>
+        <Text className={`rental-order__status is-${value.renterConfirmedAt ? 'ok' : 'warn'}`}>
+          承租人{value.renterConfirmedAt ? '已确认' : '待确认'}
+        </Text>
+      </View>
     </View>
   )
 }

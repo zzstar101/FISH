@@ -49,6 +49,11 @@ describe('价格必须带 ¥ 符号（验收要求 ¥xx/天）', () => {
   })
 })
 
+test('租赁详情从底栏进入可租档期，不单独展示最早可取日期', () => {
+  expect(detailPage).not.toContain('nextAvailableDate')
+  expect(detailPage).toContain('查看档期并预约')
+})
+
 describe('租赁入口开关', () => {
   test('分类图标栏和吸顶文字栏都受租赁入口开关控制', () => {
     expect(homePage).toMatch(
@@ -64,15 +69,8 @@ describe('租赁入口开关', () => {
   })
 })
 
-describe('租期筛选文案与服端谓词一致', () => {
-  test('标签是「可租 N 天」而不是「N 天起」', () => {
-    // 服务端是 `minDays <= N <= maxDays`（N 落在区间内），写「起」会误导。
-    expect(squarePage).toContain('可租 7 天')
-    expect(squarePage).not.toContain('7 天起')
-  })
-
-  test('切 chip 时把新值显式传给查询（不能只 setState 后读闭包）', () => {
-    // 审查实测的 bug：`setDays(v)` + `setTimeout(load)` 会读到旧的 days。
-    expect(squarePage).toMatch(/load\(\{\s*days: option\.value/)
-  })
+test('租赁广场把分类筛选应用到展示结果', () => {
+  expect(squarePage).toContain('classifyRentalProduct(item.title) === productType')
+  expect(squarePage).toContain('visibleItems.map')
+  expect(squarePage).not.toContain('可租 7 天')
 })

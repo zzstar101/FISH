@@ -225,15 +225,16 @@ describe('回顶钮 bottom：mylist 按本页 FAB 定位', () => {
 })
 
 describe('租赁广场：回顶钮避让发布钮（#706）', () => {
-  test('避让的是本页 `.rs__fab`：fab 距底 + fab 高 + 40rpx 缝', async () => {
+  test('发布和回顶都避开底部安全区，并留 40rpx 缝', async () => {
     const style = await Bun.file(
       new URL('../src/pkg-rental/pages/rental-square/index.scss', import.meta.url),
     ).text()
     const fab = ruleBody(style, '.rs__fab')
-    // 与 mylist 同一条公式：fab 距底 + fab 高 + 40rpx 缝。
-    // 漏掉这一步的后果是 88×88 的回顶钮正好压在 104×104 的「+」上、把点击吞掉。
-    const expected = px(fab, 'bottom') + (await pxOrToken(fab, 'height')) + 40
-    expect(await backTopBottom('pkg-rental/pages/rental-square/index.tsx')).toBe(expected)
+    const offset = /bottom:\s*calc\(([\d.]+)px \+ env\(safe-area-inset-bottom\)\)/.exec(fab)
+    expect(offset).not.toBeNull()
+    const expected = Number(offset?.[1]) + (await pxOrToken(fab, 'height')) + 40
+    const tag = await backTopTag('pkg-rental/pages/rental-square/index.tsx')
+    expect(tag).toContain(`bottom="calc(${expected}rpx + env(safe-area-inset-bottom))"`)
   })
 })
 

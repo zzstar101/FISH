@@ -42,8 +42,33 @@ const termsVersion = RentalOrderTermsSchema.shape.termsVersion
 export const RentalAvailabilitySchema = z.object({
   today: rentalDateSchema,
   terms: RentalOrderTermsSchema,
+  /** 对外统一为不可租日期，包含订单占用和出租方暂停。 */
   occupiedDates: z.array(rentalDateSchema),
 })
+
+export const RentalOwnerAvailabilitySchema = z.object({
+  today: rentalDateSchema,
+  bookedDates: z.array(rentalDateSchema),
+  pausedDates: z.array(rentalDateSchema),
+})
+
+export const RentalAvailabilityChangeSchema = z.strictObject({
+  action: z.enum(['pause', 'restore']),
+  dates: z
+    .array(rentalDateSchema)
+    .min(1)
+    .max(RENTAL_MAX_DAYS)
+    .transform((dates) => [...new Set(dates)].sort()),
+})
+
+export const RentalAvailabilityChangeResultSchema = z.object({
+  changedDates: z.array(rentalDateSchema),
+  skippedBookedDates: z.array(rentalDateSchema),
+})
+
+export type RentalOwnerAvailability = z.infer<typeof RentalOwnerAvailabilitySchema>
+export type RentalAvailabilityChange = z.infer<typeof RentalAvailabilityChangeSchema>
+export type RentalAvailabilityChangeResult = z.infer<typeof RentalAvailabilityChangeResultSchema>
 
 export const RentalRequestInputSchema = z
   .strictObject({

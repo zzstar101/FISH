@@ -9,7 +9,7 @@ import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import { fetchRentalOrders } from '@/features/rental/orders-api'
 import { formatYuan } from '@/lib/money'
-import { rentalStatusLabel } from '../../order-view'
+import { rentalStatusLabel, rentalStatusTone } from '../../order-view'
 import '../../rental-orders.scss'
 
 const ROLES = [
@@ -82,16 +82,16 @@ function OrderList() {
         汇总（我发起 + 我被诉），跟「租入 / 租出」不是同一维度，塞进角色 Tab 会被误解成筛选。
       */}
       <Button
-        className="rental-order__button"
+        className="rental-order__help"
         onClick={() => void Taro.navigateTo({ url: '/pkg-rental/pages/rental-disputes/index' })}
       >
         我的租赁争议
       </Button>
-      <View className="rental-order__row">
+      <View className="rental-order__seg">
         {ROLES.map(({ value, label }) => (
           <Button
             key={value}
-            className={`rental-order__button${role === value ? ' is-primary' : ''}`}
+            className={`rental-order__tab${role === value ? ' is-on' : ''}`}
             aria-pressed={role === value}
             onClick={() => switchRole(value)}
           >
@@ -103,28 +103,46 @@ function OrderList() {
         <LoadError onRetry={() => void load(role)} />
       ) : null}
       {items.map((order) => (
-        <View key={order.id} className="rental-order__card">
+        <View key={order.id} className="rental-order__card rental-order__card--ticket">
           <View className="rental-order__row">
             <Text className="rental-order__title">{order.title}</Text>
-            <Text className="rental-order__status">{rentalStatusLabel(order)}</Text>
+            <Text className={`rental-order__status is-${rentalStatusTone(order)}`}>
+              {rentalStatusLabel(order)}
+            </Text>
           </View>
-          <Text className="rental-order__body">
-            {order.startDate} 至 {order.endDateExclusive}
-          </Text>
-          <Text className="rental-order__muted">租金 {formatYuan(order.rentCents)}</Text>
-          <Button
-            className="rental-order__button"
-            onClick={() => {
-              void Taro.navigateTo({ url: `/pkg-rental/pages/rental-order/index?id=${order.id}` })
-            }}
-          >
-            查看订单
-          </Button>
+          <View className="rental-order__dates">
+            <View className="rental-order__date-block">
+              <Text className="rental-order__muted">取物</Text>
+              <Text className="rental-order__date">{order.startDate}</Text>
+            </View>
+            <View className="rental-order__date-block">
+              <Text className="rental-order__muted">归还</Text>
+              <Text className="rental-order__date">{order.endDateExclusive}</Text>
+            </View>
+          </View>
+          <View className="rental-order__pair rental-order__pair--total">
+            <Text>
+              租金 <Text className="rental-order__value">{formatYuan(order.rentCents)}</Text>
+            </Text>
+            <Button
+              className="rental-order__help"
+              onClick={() => {
+                void Taro.navigateTo({ url: `/pkg-rental/pages/rental-order/index?id=${order.id}` })
+              }}
+            >
+              查看订单
+            </Button>
+          </View>
         </View>
       ))}
       {!loading && !failure && items.length === 0 ? (
-        <View className="rental-order__card">
-          <Text>暂无{role === 'renter' ? '租入' : '租出'}订单</Text>
+        <View className="rental-order__empty">
+          <Text className="rental-order__title">暂无{role === 'renter' ? '租入' : '租出'}订单</Text>
+          <Text className="rental-order__muted">
+            {role === 'renter'
+              ? '发出的预约和取还记录会显示在这里'
+              : '收到的预约和交接记录会显示在这里'}
+          </Text>
         </View>
       ) : null}
       {loading ? <Text className="rental-order__muted">正在加载订单…</Text> : null}
@@ -148,7 +166,12 @@ export default function RentalOrdersPage() {
   if (status !== 'authed' || !user) return <AuthRequired restoring={status === 'unknown'} />
   return (
     <View className="rental-order">
-      <TopBar variant="glass" spacer back center={<Text>租赁订单</Text>} />
+      <TopBar
+        variant="glass"
+        spacer
+        back
+        center={<Text className="rental-order__nav-title">租赁订单</Text>}
+      />
       <OrderList key={user.id} />
     </View>
   )

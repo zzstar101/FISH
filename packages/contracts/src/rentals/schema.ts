@@ -137,6 +137,8 @@ export const RentalCardSchema = z.object({
   category: z.literal('DIGITAL'),
   condition: ListingConditionSchema,
   status: z.enum(['ACTIVE', 'OFFLINE']),
+  /** 本人列表才返回，用于区分待审、主动下架和治理下架。 */
+  ownerStatus: z.enum(['ACTIVE', 'OFFLINE', 'REVIEW', 'BLOCKED', 'DELISTED']).optional(),
   minDays: RentalMinDaysSchema,
   maxDays: RentalMaxDaysSchema,
   coverUrl: z.url().nullable(),
@@ -148,7 +150,7 @@ export const RentalCardSchema = z.object({
     avatarUrl: z.url().nullable(),
     authStatus: z.enum(['UNVERIFIED', 'VERIFIED']),
   }),
-  /** 上海自然日起 90 天内，满足最短租期的最早取物日。无符合条件的日期时为 null。 */
+  /** 从北京时间今天起，满足最短租期的最早取物日。商品不可公开预约时为 null。 */
   nextAvailableDate: z.iso.date().nullable(),
 })
 
