@@ -50,10 +50,11 @@ describe('价格必须带 ¥ 符号（验收要求 ¥xx/天）', () => {
 })
 
 describe('租赁入口开关', () => {
-  test('首页入口受 RENTAL_ENTRY_ENABLED 控制', () => {
-    // 关掉入口是验收项之一；无条件渲染会让 TARO_APP_RENTAL=0 失效。
-    expect(homePage).toContain('RENTAL_ENTRY_ENABLED')
-    expect(homePage).toMatch(/\{RENTAL_ENTRY_ENABLED \?/)
+  test('分类图标栏和吸顶文字栏都受租赁入口开关控制', () => {
+    expect(homePage).toMatch(
+      /const HOME_NAV_ITEMS = RENTAL_ENTRY_ENABLED\s*\? \[[\s\S]*?key: 'RENTAL'[\s\S]*?\]\s*: HOME_CATEGORIES/,
+    )
+    expect(homePage.match(/\{HOME_NAV_ITEMS\.map\(/g)).toHaveLength(2)
   })
 
   test('开关来自构建常量，且缺省为开', async () => {
