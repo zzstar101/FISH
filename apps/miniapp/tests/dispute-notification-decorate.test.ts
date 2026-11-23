@@ -121,3 +121,49 @@ describe('DISPUTE 通知（#465）', () => {
     expect(item?.target).toBeNull()
   })
 })
+
+/**
+ * #711 RNT-07：租赁到期 / 逾期提醒。
+ *
+ * 提醒与订单里程碑共用 `type = 'RENTAL'`，但**没有** `rentalEvent`。若 `decorate.ts` 不先判
+ * `rentalReminder`，提醒会落进「租赁订单有更新」这个泛指文案 —— 用户看不出今天该归还。
+ */
+describe('RENTAL 到期提醒（#711）', () => {
+  test('RETURN_DUE / RETURN_OVERDUE 各有专属文案，不落进「订单有更新」', () => {
+    const [due] = decorateNotifications(
+      [dto({ type: 'RENTAL', payload: { rentalOrderId, rentalReminder: 'RETURN_DUE' } })],
+      null,
+    )
+    expect(due?.title).toBe('今天是归还日')
+    expect(due?.tone).toBe('mint')
+
+    const [overdue] = decorateNotifications(
+      [dto({ type: 'RENTAL', payload: { rentalOrderId, rentalReminder: 'RETURN_OVERDUE' } })],
+      null,
+    )
+    expect(overdue?.title).toBe('租赁已逾期，请尽快归还')
+    expect(overdue?.tone).toBe('warn')
+  })
+
+  test('提醒落到订单详情；没有 rentalOrderId 时不给死入口', () => {
+    const [target] = decorateNotifications(
+      [dto({ type: 'RENTAL', payload: { rentalOrderId, rentalReminder: 'RETURN_DUE' } })],
+      null,
+    )
+    expect(target?.target).toEqual({ kind: 'rentalOrder', orderId: rentalOrderId })
+
+    const [orphan] = decorateNotifications(
+      [dto({ type: 'RENTAL', payload: { rentalReminder: 'RETURN_DUE' } })],
+      null,
+    )
+    expect(orphan?.target).toBeNull()
+  })
+
+  test('里程碑文案不受影响（带 rentalEvent 的行仍走 RENTAL_MESSAGING_TITLES）', () => {
+    const [accepted] = decorateNotifications(
+      [dto({ type: 'RENTAL', payload: { rentalOrderId, rentalEvent: 'ACCEPTED' } })],
+      null,
+    )
+    expect(accepted?.title).toBe('租赁预约已接受')
+  })
+})

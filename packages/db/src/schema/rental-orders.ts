@@ -29,6 +29,12 @@ export const rentalOrderStatus = pgEnum('rental_order_status', [
   'COMPLETED',
 ])
 
+/**
+ * 到期提醒类型（#711 RNT-07）。与 `rental_order_event_type` 分开：提醒不是订单里程碑，
+ * 不参与聊天卡投递（见 `rental_order_reminders` 的注释）。
+ */
+export const rentalReminderKind = pgEnum('rental_reminder_kind', ['RETURN_DUE', 'RETURN_OVERDUE'])
+
 export const rentalOrderEventType = pgEnum('rental_order_event_type', [
   'REQUESTED',
   'ACCEPTED',
@@ -220,3 +226,56 @@ export const rentalHandoverEvidence = pgTable(
     ),
   ],
 )
+
+/**
+ * 租赁到期提醒台账（#711 RNT-07）。
+ *
+ * ## 为什么需要一张表，而不是「扫到就写通知」
+ *
+ * `notifications` **没有唯一约束**（见 `notifications.ts`），所以「这单今天提醒过了吗」
+ * 无法在通知表上判定。提醒是**周期扫描**派生的（worker 每轮都会把到期的单筛出来），
+ * 没有台账就会每轮重复推一条。唯一约束 `(order_id, kind, reminder_date, recipient_id)`
+ * 让「插入成功才写通知」成为原子判据：并发扫描 / 失败重试 / 多 worker 同时跑都只写一条。
+ *
+ * ## 为什么 `recipient_id` 在台账里而不是只写通知
+ *
+ * 到期提醒是**双方各一条**（出租人要收回、承租人该归还）。`(order_id, kind, date)` 只建
+ * 一条的话，第二轮扫描会认为「这单今天提醒过了」，另一方的通知就永远补不上。
+ *
+ * ## 为什么单独一张表而不是给 `rental_order_events` 加行
+ *
+ * 事件表驱动聊天系统卡与站内通知（`messaging.ts` 的投递队列），而提醒**不是订单里程碑**：
+ * 它不改状态、也不该在聊天里留一条「卡片」。混进去会让 `rental_order_events` 的
+ * 「按序投递」语义被无状态的事件污染。
+ *
+ * `reminder_date` 是**上海自然日**（与租期同口径）：逾期提醒按天一条，跨日即可再提醒一次。
+ */
+export const rentalOrderReminders = pgTable(
+  'rental_order_reminders',
+  {
+    ...primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => rentalOrders.id, { onDelete: 'cascade' }),
+    kind: rentalReminderKind('kind').notNull(),
+    /** 上海自然日（`YYYY-MM-DD`）；与 `kind` 一起决定「这一天提醒过没有」。 */
+    reminderDate: date('reminder_date', { mode: 'string' }).notNull(),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // 幂等的唯一判据：同一单 + 同一类型 + 同一天 + 同一收件人只提醒一次。
+    unique('rental_order_reminders_dedup_uq').on(
+      table.orderId,
+      table.kind,
+      table.reminderDate,
+      table.recipientId,
+    ),
+    // 扫描按订单聚合（排查「这单提醒了几次」），也覆盖级联删除。
+    index('rental_order_reminders_order_idx').on(table.orderId, table.reminderDate),
+  ],
+)
+
+export type RentalOrderReminderRow = typeof rentalOrderReminders.$inferSelect

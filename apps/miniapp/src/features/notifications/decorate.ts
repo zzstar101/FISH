@@ -17,6 +17,7 @@
  */
 import type { NotificationDto } from '@fish/contracts/notifications/schema'
 import { RENTAL_MESSAGING_TITLES } from '@fish/contracts/rentals/messaging'
+import { RENTAL_REMINDER_TITLES } from '@fish/contracts/rentals/reminders'
 import { formatAmount } from '@/lib/money'
 import type { MockListing, MockNotification } from '@/mock/types'
 
@@ -156,7 +157,21 @@ function decorateNotification(
     }
   }
   if (item.type === 'RENTAL') {
-    const { rentalOrderId, rentalEvent } = item.payload
+    const { rentalOrderId, rentalEvent, rentalReminder } = item.payload
+    // #711：到期 / 逾期提醒**没有**对应的 `rentalEvent`（提醒不改订单状态）。先判它，
+    // 否则提醒会落进「租赁订单有更新」这个泛指文案里，用户看不出该做什么。
+    if (rentalReminder) {
+      return {
+        ...item,
+        title: RENTAL_REMINDER_TITLES[rentalReminder],
+        description:
+          rentalReminder === 'RETURN_OVERDUE'
+            ? '租期已过，请尽快与对方确认归还'
+            : '今天是约定归还日，请与对方确认归还',
+        tone: rentalReminder === 'RETURN_OVERDUE' ? 'warn' : 'mint',
+        target: rentalOrderId ? { kind: 'rentalOrder', orderId: rentalOrderId } : null,
+      }
+    }
     return {
       ...item,
       title: rentalEvent ? RENTAL_MESSAGING_TITLES[rentalEvent] : '租赁订单有更新',

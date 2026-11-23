@@ -1,5 +1,6 @@
 import type { NotificationDto } from '@fish/contracts/notifications/schema'
 import { RENTAL_MESSAGING_TITLES } from '@fish/contracts/rentals/messaging'
+import { RENTAL_REMINDER_TITLES } from '@fish/contracts/rentals/reminders'
 import { ApiError } from '../../lib/api-client'
 import { disputeResolutionLabel } from '../disputes/meta'
 
@@ -29,6 +30,8 @@ export function notificationTarget(item: NotificationDto): NotificationTarget {
     case 'MODERATION':
       return { kind: 'mylist' }
     // ACCOUNT：PC 没有认证页，文案只陈述结果，不给死链接。
+    // RENTAL（含 #711 的到期 / 逾期提醒）：PC 侧租赁订单页由 RNT-08 交付，在那之前
+    // 一律 `none` —— 指向尚不存在的路由等于给用户一个必然 404 的入口。
     case 'ACCOUNT':
     case 'RENTAL':
       return { kind: 'none' }
@@ -107,6 +110,17 @@ export function notificationCopy(item: NotificationDto): {
     // DISPUTE（#496）：与 `notificationTarget` 一致——落点是那条争议的详情，
     // 已处理时文案带上与详情页同源的结论标签（`disputeResolutionLabel`）。
     case 'RENTAL':
+      // #711：到期 / 逾期提醒与订单里程碑分开 —— 提醒没有 `rentalEvent`。
+      if (item.payload.rentalReminder) {
+        return {
+          emoji: item.payload.rentalReminder === 'RETURN_OVERDUE' ? '⏰' : '📅',
+          title: RENTAL_REMINDER_TITLES[item.payload.rentalReminder],
+          description:
+            item.payload.rentalReminder === 'RETURN_OVERDUE'
+              ? '租期已过，请尽快与对方确认归还。'
+              : '今天是约定归还日，请与对方确认归还。',
+        }
+      }
       return {
         emoji: '🔔',
         title: item.payload.rentalEvent
