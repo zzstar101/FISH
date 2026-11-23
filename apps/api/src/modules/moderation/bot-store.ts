@@ -1,5 +1,6 @@
 import type { AdminModerationQueueItem } from '@fish/contracts/admin/schema'
 import type { Db } from '@fish/db/client'
+import { listingMediaObjects } from '@fish/db/schema/listing-media'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { moderationModelReviews } from '@fish/db/schema/moderation'
 import { decodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
@@ -13,8 +14,8 @@ import type { MediaStorage } from '../uploads/storage'
  * 但两者读的是同一份 `listings` / `listing_images` / `moderation_model_reviews`。
  */
 
-/** 卡片上最多放几张图：再多手机端也看不清，剩下的靠 `imageCount` 提示去后台看。 */
-const MAX_CARD_IMAGES = 3
+/** 商品图片上限 9 张（`MAX_LISTING_IMAGES`）；卡片全部返回，插件自己决定显示几行。 */
+const MAX_CARD_IMAGES = 9
 
 export interface BotModelReview {
   model: string
@@ -33,7 +34,13 @@ export interface BotModelReview {
 export interface BotListingFacts {
   priceCents: number
   category: string
-  images: { url: string; position: number }[]
+  images: {
+    url: string
+    position: number
+    label: string | null
+    subLabel: string | null
+    score: number | null
+  }[]
   imageCount: number
   modelReview: BotModelReview | null
 }
@@ -108,6 +115,34 @@ export async function loadBotListingFacts(
     imagesByListing.set(row.listingId, list)
   }
 
+  // 每张图自己的 IMS 结论：卡片要显示真实分数，不能只显示文本那条记录的分。
+  // 以 `final_key` 关联（`listing_images.object_key` 存的就是它）；旧图没有台账行时保持 null。
+  const objectKeys = imageRows.map((row) => row.objectKey)
+  const mediaByKey = new Map<
+    string,
+    { label: string | null; subLabel: string | null; score: number | null }
+  >()
+  if (objectKeys.length > 0) {
+    const mediaRows = await db
+      .select({
+        finalKey: listingMediaObjects.finalKey,
+        label: listingMediaObjects.providerLabel,
+        subLabel: listingMediaObjects.providerSubLabel,
+        score: listingMediaObjects.providerScore,
+      })
+      .from(listingMediaObjects)
+      .where(inArray(listingMediaObjects.finalKey, objectKeys))
+    for (const row of mediaRows) {
+      if (row.finalKey) {
+        mediaByKey.set(row.finalKey, {
+          label: row.label,
+          subLabel: row.subLabel,
+          score: row.score,
+        })
+      }
+    }
+  }
+
   // 按 created_at DESC 取第一条即「最近一次」；同毫秒时靠 id DESC 兜底（与 admin 详情同序）。
   const reviewByListing = new Map<string, BotModelReview>()
   for (const row of reviewRows) {
@@ -134,9 +169,16 @@ export async function loadBotListingFacts(
     facts.set(publicId, {
       priceCents: row.priceCents,
       category: row.category,
-      images: all
-        .slice(0, MAX_CARD_IMAGES)
-        .map((image) => ({ url: storage.publicUrl(image.objectKey), position: image.position })),
+      images: all.slice(0, MAX_CARD_IMAGES).map((image) => {
+        const media = mediaByKey.get(image.objectKey)
+        return {
+          url: storage.publicUrl(image.objectKey),
+          position: image.position,
+          label: media?.label ?? null,
+          subLabel: media?.subLabel ?? null,
+          score: media?.score ?? null,
+        }
+      }),
       imageCount: all.length,
       modelReview: reviewByListing.get(row.id) ?? null,
     })

@@ -115,6 +115,7 @@ const DECIDED: AdminModerationDetail = {
     decision: 'ALLOW',
     reason: '内容正常',
     actor: { id: 'usr_01AAAAAAAAAAAAAAAAAAAAAA', nickname: '管理员甲' },
+    actorLabel: null,
     decidedAt: '2026-10-06T08:00:00.000Z',
   },
 }

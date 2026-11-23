@@ -66,6 +66,8 @@ export type ListingMediaObjectInsert = {
   providerLabel: string | null
   /** 上游二级标签（腾讯 IMS `SubLabel`）。 */
   providerSubLabel: string | null
+  /** 上游置信度（腾讯 IMS `Score`，0-100）；仅用于展示与审计，不参与判定。 */
+  providerScore: number | null
 }
 
 export interface ListingMediaObjectStore extends ConfirmedImageLookup {

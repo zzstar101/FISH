@@ -200,6 +200,7 @@ export interface ModerationDetailRow {
     reason: string
     actorId: string | null
     actorNickname: string | null
+    actorLabel: string | null
     decidedAt: Date
   } | null
 }
@@ -386,6 +387,8 @@ export interface AdminStore {
   decideModeration(input: {
     recordId: string
     actorUserId: string
+    /** 代为操作的人（飞书卡片点击者昵称）；结构化审计要保留，不能只塞进自由文本。 */
+    actorLabel?: string | null
     decision: 'ALLOW' | 'BLOCK'
     reason: string
     requestId: string
@@ -1158,6 +1161,10 @@ export function createSqlAdminStore(db: Db, moderation: ModerationStore): AdminS
               reason: String(auditRow.reason ?? ''),
               actorId: (auditRow.actor_id as string | null) ?? null,
               actorNickname: (auditRow.actor_nickname as string | null) ?? null,
+              actorLabel:
+                typeof (after as { actorLabel?: unknown }).actorLabel === 'string'
+                  ? (after as { actorLabel: string }).actorLabel
+                  : null,
               decidedAt: new Date(auditRow.decided_at as string | Date),
             }
           : null
@@ -1185,7 +1192,14 @@ export function createSqlAdminStore(db: Db, moderation: ModerationStore): AdminS
       }
     },
 
-    async decideModeration(input) {
+    async decideModeration(input: {
+      recordId: string
+      actorUserId: string
+      actorLabel?: string | null
+      decision: 'ALLOW' | 'BLOCK'
+      reason: string
+      requestId: string
+    }) {
       try {
         return await db.transaction(async (tx) => {
           await tx.execute(sql`
@@ -1229,6 +1243,7 @@ export function createSqlAdminStore(db: Db, moderation: ModerationStore): AdminS
             after: jsonParam({
               decision: input.decision,
               manualRecordId: result.manualRecordId,
+              actorLabel: input.actorLabel ?? null,
             }),
             reason: input.reason,
             requestId: input.requestId,

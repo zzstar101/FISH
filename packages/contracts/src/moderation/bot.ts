@@ -19,6 +19,11 @@ export const ModerationBotImageSchema = z.object({
   url: z.string().min(1),
   /** 商品图片里的顺序，1 起。卡片按这个顺序展示。 */
   position: z.number().int().min(1),
+  /** 这张图自己的 IMS 结论；旧图（#286 之前）没有台账行时为 null。 */
+  label: z.string().nullable(),
+  subLabel: z.string().nullable(),
+  /** IMS `Score`（命中标签的置信度，0-100），不是违规概率。 */
+  score: z.number().nullable(),
 })
 export type ModerationBotImage = z.infer<typeof ModerationBotImageSchema>
 
@@ -55,6 +60,11 @@ export const ModerationBotDecisionInputSchema = z.strictObject({
   decision: z.enum(['ALLOW', 'BLOCK']),
   /** 不填就用默认话术；卡片上不需要人工写理由。 */
   reason: z.string().trim().min(1).max(500).optional(),
+  /**
+   * 点按钮的人在飞书里的显示名（≤40 字）。群里任何人都能审，结构化审计用它区分点击者；
+   * 它只进 `admin_audit_logs.after.actorLabel`，**不会**写进卖家可见的拒绝理由。
+   */
+  actorName: z.string().trim().min(1).max(40).optional(),
 })
 export type ModerationBotDecisionInput = z.infer<typeof ModerationBotDecisionInputSchema>
 

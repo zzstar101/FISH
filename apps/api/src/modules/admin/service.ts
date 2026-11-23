@@ -187,6 +187,7 @@ export interface AdminService {
   decideModeration(input: {
     recordId: string
     actorUserId: string
+    actorLabel?: string | null
     decision: 'ALLOW' | 'BLOCK'
     reason: string
     requestId: string
@@ -381,6 +382,7 @@ function moderationDetailOf(row: ModerationDetailRow) {
                 nickname: row.humanDecision.actorNickname ?? '未知管理员',
               }
             : null,
+          actorLabel: row.humanDecision.actorLabel ?? null,
           decidedAt: row.humanDecision.decidedAt.toISOString(),
         }
       : null,

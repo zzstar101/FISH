@@ -3,6 +3,7 @@ import type { AdminModerationQueueItem } from '@fish/contracts/admin/schema'
 import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { jobs } from '@fish/db/schema/jobs'
+import { listingMediaObjects } from '@fish/db/schema/listing-media'
 import { listings } from '@fish/db/schema/listings'
 import { listingModerationRecords, moderationModelReviews } from '@fish/db/schema/moderation'
 import { users } from '@fish/db/schema/users'
@@ -90,6 +91,36 @@ async function createReviewFixture() {
     },
   })
   createdListingIds.push(listingId)
+
+  // 两张图各有一条 IMS 台账：卡片要显示每张图自己的标签与真实分数。
+  await db.insert(listingMediaObjects).values([
+    {
+      userId: sellerId,
+      stagingKey: `listing-media/${sellerId}/cover.jpg`,
+      finalKey: objectKeys[0],
+      contentDigest: 'a'.repeat(64),
+      providerMd5: 'b'.repeat(32),
+      moderationDecision: 'REVIEW',
+      provider: 'TENCENT_IMS',
+      providerRequestId: 'img-1',
+      providerLabel: 'Ad',
+      providerSubLabel: 'QRCODE',
+      providerScore: 98,
+    },
+    {
+      userId: sellerId,
+      stagingKey: `listing-media/${sellerId}/back.jpg`,
+      finalKey: objectKeys[1],
+      contentDigest: 'c'.repeat(64),
+      providerMd5: 'd'.repeat(32),
+      moderationDecision: 'REVIEW',
+      provider: 'TENCENT_IMS',
+      providerRequestId: 'img-2',
+      providerLabel: null,
+      providerSubLabel: null,
+      providerScore: null,
+    },
+  ])
 
   const records = await db
     .select({ id: listingModerationRecords.id, createdAt: listingModerationRecords.createdAt })
@@ -209,8 +240,20 @@ describe('飞书审核台内部接口', () => {
       score: 93,
     })
     expect(body.items[0]?.images).toEqual([
-      { url: expect.stringContaining('listing-review-media/'), position: 1 },
-      { url: expect.stringContaining('listing-review-media/'), position: 2 },
+      {
+        url: expect.stringContaining('listing-review-media/'),
+        position: 1,
+        label: 'Ad',
+        subLabel: 'QRCODE',
+        score: 98,
+      },
+      {
+        url: expect.stringContaining('listing-review-media/'),
+        position: 2,
+        label: null,
+        subLabel: null,
+        score: null,
+      },
     ])
     expect(body.items[0]?.modelReview).toMatchObject({
       decision: 'PASS',
@@ -219,7 +262,7 @@ describe('飞书审核台内部接口', () => {
     })
   })
 
-  test('通过/拒绝：解码记录 ID、落到 Owner 的 actor、默认理由，并把冲突原样报回', async () => {
+  test('通过/拒绝：解码记录 ID、审计主体与点击者分开记、默认理由，并把冲突原样报回', async () => {
     const fixture = await createReviewFixture()
     const { service, decisions } = fakeService([])
     const router = routerWith(service, fixture.actorUserId)
@@ -246,11 +289,28 @@ describe('飞书审核台内部接口', () => {
       {
         recordId: fixture.recordId,
         actorUserId: fixture.actorUserId,
+        actorLabel: null,
         decision: 'BLOCK',
         reason: '飞书审核台人工复核',
         requestId: 'lark-card-1',
       },
     ])
+
+    // 群里任何人都能审：点击者单独进结构化审计，卖家看到的仍是默认理由。
+    const named = await router.request(path, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        'content-type': 'application/json',
+        'Idempotency-Key': 'lark-card-2',
+      },
+      body: JSON.stringify({ decision: 'ALLOW', actorName: '张三' }),
+    })
+    expect(named.status).toBe(200)
+    expect(decisions.at(-1)).toMatchObject({
+      actorLabel: '张三',
+      reason: '飞书审核台人工复核',
+    })
 
     // 记录已被别处处理（admin 域抛 AdminError 409）：机器人要能区分「已处理」与「服务器炸了」。
     const conflictService: BotModerationService = {

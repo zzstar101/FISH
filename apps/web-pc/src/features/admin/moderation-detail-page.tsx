@@ -213,9 +213,11 @@ export function ModerationDetailView({
               </p>
               <p className="text-ink-2 text-sm">{detail.humanDecision.reason}</p>
               <p className="text-ink-3 text-xs">
-                {detail.humanDecision.actor === null
-                  ? '操作者已删除'
-                  : detail.humanDecision.actor.nickname}{' '}
+                {detail.humanDecision.actorLabel !== null
+                  ? `${detail.humanDecision.actorLabel}（飞书）`
+                  : detail.humanDecision.actor === null
+                    ? '操作者已删除'
+                    : detail.humanDecision.actor.nickname}{' '}
                 · {formatAdminDateTime(detail.humanDecision.decidedAt)}
               </p>
             </div>

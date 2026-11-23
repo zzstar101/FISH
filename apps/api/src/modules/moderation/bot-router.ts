@@ -34,6 +34,7 @@ export interface BotModerationService {
   decideModeration(input: {
     recordId: string
     actorUserId: string
+    actorLabel?: string | null
     decision: 'ALLOW' | 'BLOCK'
     reason: string
     requestId: string
@@ -127,6 +128,8 @@ export function createModerationBotRouter(options: {
       await options.service.decideModeration({
         recordId,
         actorUserId: options.actorUserId,
+        // 点击者只进结构化审计（admin_audit_logs.after.actorLabel），不进卖家可见的理由。
+        actorLabel: input.data.actorName ?? null,
         decision: input.data.decision,
         reason: input.data.reason ?? DEFAULT_REASON,
         requestId,

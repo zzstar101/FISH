@@ -107,6 +107,7 @@ if (imagePath) {
     const result = await provider.moderateImage({ dataId: 'probe-image', objectKey: imagePath })
     console.log(
       `[图片] decision=${result.decision} suggestion=${result.suggestion} label=${result.label ?? '-'} ` +
+        `subLabel=${result.subLabel ?? '-'} score=${result.score ?? '-'} ` +
         `contentDigest=${result.contentDigest ?? '-'} policyVersion=${result.policyVersion} ` +
         `latency=${Math.round(performance.now() - imageStarted)}ms requestId=${result.requestId ?? '-'}`,
     )
