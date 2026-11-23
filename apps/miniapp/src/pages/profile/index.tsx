@@ -18,6 +18,7 @@ import { updateProfile } from '@/features/profile/api'
 import { realCounts } from '@/features/profile/counts'
 import { reconcileSavedSignature } from '@/features/profile/signature-cache'
 import { signatureFirstLine } from '@/features/profile/signature-text'
+import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { cancellable } from '@/lib/cancellable'
 import { readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError } from '@/lib/request'
@@ -789,6 +790,16 @@ export default function Profile() {
         <View className="profile__sec-label">我的交易</View>
         <View className="profile__panel profile__panel--trade">
           <View className="profile__grid profile__grid--5">{TRADE_CELLS.map(renderIconCell)}</View>
+          {RENTAL_ENTRY_ENABLED ? (
+            <View
+              className="profile__row-item"
+              onClick={() => go('我的出租', '/pkg-rental/pages/rental-mine/index')}
+            >
+              <Image className="profile__row-ic" src={PROFILE_PAGE_ICONS.onsale} mode="aspectFit" />
+              <Text className="profile__row-title">我的出租</Text>
+              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+            </View>
+          ) : null}
           <View
             className="profile__row-item"
             onClick={() => go('租赁订单', '/pkg-rental/pages/rental-orders/index')}

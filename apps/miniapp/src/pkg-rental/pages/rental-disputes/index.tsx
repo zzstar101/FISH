@@ -104,8 +104,12 @@ export default function RentalDisputesPage() {
 
   return (
     <View className="rdsp">
-      <View className="rdsp__bg" />
-      <TopBar variant="glass" spacer back center={<Text>我的租赁争议</Text>} />
+      <TopBar
+        variant="glass"
+        spacer
+        back
+        center={<Text className="rdsp__nav-title">我的租赁争议</Text>}
+      />
       <View className="rdsp__body">
         {failed ? <LoadError onRetry={() => void load()} /> : null}
         {!failed && !loading && items.length === 0 ? (
@@ -132,9 +136,12 @@ export default function RentalDisputesPage() {
               <Text className="rdsp__line">
                 {item.order.startDate} 起 · 租金 {formatYuan(item.order.rentCents)}
               </Text>
-              <Text className="rdsp__line">
-                对方 {item.isInitiator ? item.respondent.nickname : item.initiator.nickname}
-              </Text>
+              <View className="rdsp__footer">
+                <Text className="rdsp__line">
+                  对方 {item.isInitiator ? item.respondent.nickname : item.initiator.nickname}
+                </Text>
+                <Text className="rdsp__link">查看详情</Text>
+              </View>
             </View>
           )
         })}

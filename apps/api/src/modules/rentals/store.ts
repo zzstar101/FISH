@@ -12,10 +12,10 @@ import { jobs } from '@fish/db/schema/jobs'
 import { listingNumbers } from '@fish/db/schema/listing-numbers'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { listingModerationRecords } from '@fish/db/schema/moderation'
-import { rentalDateOccupancies } from '@fish/db/schema/rental-orders'
-import { RENTAL_MAX_DAYS, rentalTerms } from '@fish/db/schema/rentals'
+import { rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, or, type SQL, sql } from 'drizzle-orm'
+import { unavailableRentalDates } from './availability'
 
 /**
  * 租赁域持久化（#706 RNT-02）。
@@ -164,6 +164,23 @@ function rowsOf(result: unknown): Record<string, unknown>[] {
 
 // `jsonParam` 在 `@fish/db/json`；创建审核记录时必须包一层（裸数组会被 stringify 两次）。
 
+function availablePickupDays(duration: SQL) {
+  const today = sql`(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date`
+  // 每个可租区间只需检查第一天，即今天或上一个不可租日的次日。
+  return sql`
+    SELECT rental_date + 1 AS day
+    FROM (
+      SELECT rental_date, lead(rental_date) OVER (ORDER BY rental_date) AS next_date
+      FROM (
+        SELECT ${today} - 1 AS rental_date
+        UNION
+        SELECT rental_date FROM (${unavailableRentalDates(sql`${listings.id}`, today, sql`'infinity'::date`)}) AS unavailable
+      ) AS dates
+    ) AS boundaries
+    WHERE next_date IS NULL OR next_date - rental_date - 1 >= ${duration}
+  `
+}
+
 const ENTRY_COLUMNS = {
   listing: listings,
   /**
@@ -179,16 +196,8 @@ const ENTRY_COLUMNS = {
   nextAvailableDate: sql<string | null>`
     CASE WHEN ${listings.status} = 'ACTIVE' AND ${listings.moderationStatus} = 'APPROVED'
       AND ${listings.governanceDelistedAt} IS NULL THEN (
-      SELECT to_char(min(candidate.day)::timestamp, 'YYYY-MM-DD')
-      FROM (
-        SELECT (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date + generate_series(0, ${RENTAL_MAX_DAYS - 1}) AS day
-      ) AS candidate
-      WHERE NOT EXISTS (
-        SELECT 1 FROM ${rentalDateOccupancies}
-        WHERE ${rentalDateOccupancies.listingId} = ${listings.id}
-          AND ${rentalDateOccupancies.rentalDate} >= candidate.day
-          AND ${rentalDateOccupancies.rentalDate} < candidate.day + ${rentalTerms.minDays}
-      )
+      SELECT to_char(min(day)::timestamp, 'YYYY-MM-DD')
+      FROM (${availablePickupDays(sql`${rentalTerms.minDays}`)}) AS available
     ) END
   `,
   owner: {

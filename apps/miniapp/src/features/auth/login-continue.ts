@@ -11,6 +11,8 @@
  *
  * @returns 续接用的票据；不续接（不是从确认页来的 / 没带票据）返回 null，登录后照常回首页。
  */
+import { RentalAvailabilityQuerySchema } from '@fish/contracts/rentals/orders'
+import { ListingIdSchema } from '@fish/contracts/system/public-id'
 import { routeParam } from '@/lib/route-param'
 
 const LOGIN_CONFIRM_ROUTE = 'pkg-auth/pages/login-confirm/index'
@@ -22,4 +24,20 @@ export function confirmBackTicket(
   if (routeParam(back) !== LOGIN_CONFIRM_ROUTE) return null
   const decoded = routeParam(ticket)
   return decoded === '' ? null : decoded
+}
+
+export function rentalBookingAfterLogin(params: {
+  back?: string
+  rentalId?: string
+  startDate?: string
+  endDateExclusive?: string
+}): string | null {
+  if (params.back !== 'rental-booking') return null
+  const id = ListingIdSchema.safeParse(params.rentalId)
+  const dates = RentalAvailabilityQuerySchema.safeParse({
+    startDate: params.startDate,
+    endDateExclusive: params.endDateExclusive,
+  })
+  if (!id.success || !dates.success) return null
+  return `/pkg-rental/pages/rental-booking/index?id=${id.data}&startDate=${dates.data.startDate}&endDateExclusive=${dates.data.endDateExclusive}`
 }

@@ -7,6 +7,7 @@
 | [deployment.md](deployment.md)                       | 生产部署手册（Ubuntu + Bun 直跑，不用 Docker）：依赖安装、环境变量、systemd、反代与 HTTPS、发布/回滚、备份与硬约束                                      |
 | [dev-db-isolation.md](dev-db-isolation.md)           | 并行 worktree 独立开发数据库：`scripts/dev-db.ts`（`db:dev up/url/drop/list`）的库命名规则、建库/迁移/清理三步、独立容器指向与三条禁令                  |
 | [local-lint.md](local-lint.md)                       | 本地 `bun run lint` 只检查被跟踪文件：`scripts/lint.ts` 以 `git ls-files` 为唯一输入并关掉 biome 的 ignore 读取，本地垃圾进不来、已跟踪文件也不会被裁掉 |
+| [rental-availability.md](rental-availability.md)     | 小程序出租方可租日期管理、租客档期规则、交互原型与验收场景                                                                                              |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md)             | 文件所有权、分支与提交规范、PR 要求、Contract 流程、DB CHANGE REQUEST                                                                                   |
 | [../AGENTS.md](../AGENTS.md)                         | 给 AI agent 的命令、编码铁律、范围与实现纪律、对抗性审查流程                                                                                            |
 | [../README.md](../README.md)                         | 最小启动路径与常用命令                                                                                                                                  |

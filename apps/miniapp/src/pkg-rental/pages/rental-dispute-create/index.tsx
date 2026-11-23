@@ -38,7 +38,12 @@ export default function RentalDisputeCreatePage() {
   if (authStatus !== 'authed' || !user) return <AuthRequired restoring={authStatus === 'unknown'} />
   return (
     <View className="rdc">
-      <TopBar variant="glass" spacer back center={<Text>发起租赁争议</Text>} />
+      <TopBar
+        variant="glass"
+        spacer
+        back
+        center={<Text className="rdc__nav-title">发起租赁争议</Text>}
+      />
       <Form key={user.id} />
     </View>
   )
@@ -129,7 +134,8 @@ function Form() {
 
   return (
     <View className="rdc__body">
-      <View className="rdc__card">
+      <View className="rdc__card rdc__card--ticket">
+        <Text className="rdc__muted">关联订单</Text>
         <Text className="rdc__title">{order.title}</Text>
         <Text className="rdc__line">
           租期 {order.startDate} ~ {order.endDateExclusive}
@@ -150,8 +156,11 @@ function Form() {
                 setError(null)
               }}
             >
-              <Text className="rdc__option-label">{meta.label}</Text>
-              <Text className="rdc__option-hint">{meta.hint}</Text>
+              <View className="rdc__choice-dot" />
+              <View className="rdc__choice">
+                <Text className="rdc__option-label">{meta.label}</Text>
+                <Text className="rdc__option-hint">{meta.hint}</Text>
+              </View>
             </View>
           )
         })}
@@ -171,8 +180,8 @@ function Form() {
         </Text>
       </View>
 
-      <Text className="rdc__muted">
-        平台只记录争议与处理结论，不代收、不托管押金，也不执行自动赔付。请如实陈述，并可稍后在详情页补充图片与聊天证据。
+      <Text className="rdc__notice">
+        平台只记录争议与处理结论，不代收、不托管押金，也不执行自动赔付。请如实陈述。
       </Text>
       {error ? <Text className="rdc__error">{error}</Text> : null}
       <Button

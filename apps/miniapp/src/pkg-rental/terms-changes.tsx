@@ -14,7 +14,7 @@ export default function RentalTermsChanges({
   const changes = rentalTermsChanges(before, after, days)
 
   return (
-    <View>
+    <View className="rental-order__changes">
       <Text className="rental-order__title">出租条款已更新</Text>
       {changes.length === 0 ? (
         <View>
@@ -22,10 +22,10 @@ export default function RentalTermsChanges({
         </View>
       ) : (
         changes.map((change) => (
-          <View key={change.field}>
-            <Text className="rental-order__status">{change.field}</Text>
+          <View key={change.field} className="rental-order__change">
+            <Text className="rental-order__subtitle">{change.field}</Text>
             <View>
-              <Text className="rental-order__body">原条款 · {change.before}</Text>
+              <Text className="rental-order__muted">原条款 · {change.before}</Text>
             </View>
             <View>
               <Text className="rental-order__body">新条款 · {change.after}</Text>

@@ -1,0 +1,191 @@
+@use "@/styles/mixins" as *;
+@use "../../rental-theme" as rental;
+
+.rd-av {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.rd-av__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 28px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rd-av__title {
+  @include rental.heading;
+}
+
+.rd-av__close,
+.rd-av__month-nav,
+.rd-av__day {
+  @include rental.native-button;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  box-sizing: border-box;
+}
+
+.rd-av__close,
+.rd-av__month-nav {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--ice);
+  font-size: var(--fs-h3);
+}
+
+.rd-av__body {
+  height: 59vh;
+  max-height: 750px;
+}
+
+.rd-av__selection {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px 28px 0;
+}
+
+.rd-av__date {
+  @include rental.native-button;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  padding: 16px;
+  border: 2px solid var(--border);
+  border-radius: 22px;
+  background: var(--ice);
+  color: var(--muted-2);
+  font-size: var(--fs-sm);
+
+  &.is-on {
+    border-color: var(--brand-deep-2);
+    background: var(--accent-weak);
+  }
+}
+
+.rd-av__date-value {
+  color: var(--fg);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rd-av__month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 28px 8px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.rd-av__calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 28px;
+}
+
+.rd-av__weekday {
+  text-align: center;
+  color: var(--muted-2);
+  font-size: var(--fs-sm);
+  padding: 8px 0;
+}
+
+.rd-av__day {
+  width: 100%;
+  min-height: 62px;
+  border-radius: 14px;
+  background: var(--ice);
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+
+  &[disabled] {
+    background: transparent;
+    color: var(--muted-2);
+    opacity: 0.53;
+  }
+
+  &.is-between {
+    background: var(--accent-weak);
+    opacity: 1;
+  }
+
+  &.is-on {
+    background: var(--brand-deep-2);
+    color: #fff;
+    opacity: 1;
+  }
+}
+
+.rd-av__hint {
+  display: block;
+  padding: 16px 28px 12px;
+  color: var(--muted-2);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.rd-av__footer {
+  padding: 16px 28px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.rd-av__continue {
+  @include btn-brand;
+  @include rental.native-button;
+  width: 100%;
+}
+
+.rd-av__retry {
+  @include btn-ghost;
+  @include rental.native-button;
+  margin: 0 auto 14px;
+}
+
+.rd-av__day--manage {
+  min-height: 80px;
+  flex-direction: column;
+  gap: 2px;
+
+  &.is-paused:not(.is-on),
+  &.is-booked[disabled] {
+    background: var(--accent-weak);
+    color: var(--fg);
+    opacity: 1;
+  }
+}
+
+.rd-av__day-state {
+  font-size: var(--fs-xs);
+}
+
+.rd-av__manage-feedback {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--muted-2);
+  font-size: var(--fs-sm);
+}
+
+.rd-av__manage-actions {
+  display: flex;
+  gap: 12px;
+
+  .rd-av__continue {
+    flex: 1;
+    width: auto;
+  }
+}

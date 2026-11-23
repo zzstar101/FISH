@@ -21,6 +21,7 @@ export const RENTAL_ROUTES = {
 
 export const RENTAL_ORDER_ROUTES = {
   availability: (listingId: string) => `/rentals/${listingId}/availability`,
+  ownerAvailability: (listingId: string) => `/rentals/${listingId}/availability/manage`,
   request: (listingId: string) => `/rentals/${listingId}/orders`,
   base: '/rental-orders',
   detail: (id: string) => `/rental-orders/${id}`,

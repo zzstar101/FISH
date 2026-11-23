@@ -1,13 +1,20 @@
-import type { RentalCard } from '@fish/contracts/rentals/schema'
-import { Image, Input, Text, View } from '@tarojs/components'
+import type { RentalCard, RentalDetail } from '@fish/contracts/rentals/schema'
+import { Button, Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, usePageScroll, usePullDownRefresh } from '@tarojs/taro'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ICONS } from '@/assets/lib-icons'
+import rentalStore from '@/assets/page-illustrations/home-rental.png'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
-import { fetchRentalFeed } from '@/features/rental/api'
+import { fetchRentalFeed, RENTAL_LISTING_STATUS_CHANGED } from '@/features/rental/api'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { formatAmount } from '@/lib/money'
+import {
+  classifyRentalProduct,
+  RENTAL_PRODUCT_TYPES,
+  type RentalProductType,
+} from './product-types'
 import './index.scss'
 
 /**
@@ -18,63 +25,103 @@ import './index.scss'
  * 广场是**独立页面**（`pkg-rental` 分包），不复用首页的瀑布流：出租卡片的字段集不同
  * （日租价、押金、可租天数区间），复用会让每张卡都带「这是出售还是出租」的分支。
  *
- * ## 筛选
- *
- * 只有两个：关键词与「能租满 N 天」。品类不在筛选里 —— M0 冻结为仅数码，给一个
- * 恒为数码的筛选项只会误导。
- *
  * ## 分页
  *
- * 服务端游标分页，客户端封顶 5 页（`fetchRentalFeed` 内部）。`truncated` 为真时
- * 底部提示「仅显示最近 N 件」，而不是假装已经到底 —— 与「我的发布」同一口径。
+ * 服务端游标分页。每批最多取 5 页，分类应用于已加载的商品。
  */
 export default function RentalSquarePage() {
   const [items, setItems] = useState<RentalCard[]>([])
-  const [truncated, setTruncated] = useState(false)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [keyword, setKeyword] = useState('')
-  const [days, setDays] = useState<number | undefined>(undefined)
+  const [productType, setProductType] = useState<RentalProductType | 'all'>('all')
+  const [searching, setSearching] = useState(false)
   const [showBackTop, setShowBackTop] = useState(false)
 
   /** 请求代次：切筛选 / 卸载后，旧响应不得覆盖新结果（与首页同一手法）。 */
   const requestSeq = useRef(0)
+  const requestedQuery = useRef('')
+  const loadedQuery = useRef<string | null>(null)
+  const refreshing = useRef(false)
+  const returningFromDetail = useRef(false)
 
   const load = useCallback(
-    async (options: { silent?: boolean; keyword?: string; days?: number | undefined } = {}) => {
-      /*
-       * 筛选值**显式传入**而不是只从闭包读：切 chip 时 `setDays` 还没生效，
-       * 读闭包会拿上一轮的值发请求（实测：第一次点「可租 7 天」不带 days，第二次才带上，
-       * 高亮的 chip 与结果永远差一步）。`'days' in options` 用于区分「没传」与「传了 undefined」。
-       */
-      const activeKeyword = options.keyword ?? keyword
-      const activeDays = 'days' in options ? options.days : days
+    async (options: { silent?: boolean; keyword?: string } = {}) => {
+      const activeKeyword = (options.keyword ?? keyword).trim()
+      requestedQuery.current = activeKeyword
       const seq = ++requestSeq.current
-      if (!options.silent) {
-        setLoading(true)
-        setFailed(false)
-      }
+      const keepResults = options.silent && loadedQuery.current === activeKeyword
+      refreshing.current = true
+      setLoadingMore(false)
+      setLoading(!keepResults)
+      setFailed(false)
+      setSearching(Boolean(activeKeyword))
       try {
-        const page = await fetchRentalFeed({
-          ...(activeKeyword.trim() ? { keyword: activeKeyword.trim() } : {}),
-          ...(activeDays !== undefined ? { days: activeDays } : {}),
-        })
+        const page = await fetchRentalFeed(activeKeyword ? { keyword: activeKeyword } : {})
         if (seq !== requestSeq.current) return
         setItems(page.items)
-        setTruncated(page.truncated)
+        setNextCursor(page.nextCursor)
+        loadedQuery.current = activeKeyword
         setFailed(false)
       } catch {
         if (seq !== requestSeq.current) return
-        setFailed(true)
+        if (keepResults) {
+          void Taro.showToast({ title: '刷新失败，请重试', icon: 'none' })
+        } else {
+          setFailed(true)
+        }
       } finally {
-        if (seq === requestSeq.current) setLoading(false)
+        if (seq === requestSeq.current) {
+          refreshing.current = false
+          setLoading(false)
+        }
       }
     },
-    [keyword, days],
+    [keyword],
   )
 
-  // 首次进入与每次回到本页都刷新（发布后 `redirectTo` 回来要能看到自己刚发的）。
+  async function loadMore() {
+    if (!nextCursor || loadedQuery.current === null || refreshing.current || loadingMore) return
+    const seq = ++requestSeq.current
+    setLoadingMore(true)
+    try {
+      const page = await fetchRentalFeed({
+        keyword: loadedQuery.current || undefined,
+        cursor: nextCursor,
+      })
+      if (seq !== requestSeq.current) return
+      setItems((previous) => [...previous, ...page.items])
+      setNextCursor(page.nextCursor)
+    } catch {
+      if (seq === requestSeq.current) {
+        void Taro.showToast({ title: '加载失败，请重试', icon: 'none' })
+      }
+    } finally {
+      if (seq === requestSeq.current) setLoadingMore(false)
+    }
+  }
+
+  useEffect(() => {
+    const refreshListing = (id: string, status: RentalDetail['status']) => {
+      if (status === 'OFFLINE') {
+        setItems((previous) => previous.filter((item) => item.id !== id))
+      }
+      void load({ silent: true, keyword: requestedQuery.current })
+    }
+    Taro.eventCenter.on(RENTAL_LISTING_STATUS_CHANGED, refreshListing)
+    return () => {
+      Taro.eventCenter.off(RENTAL_LISTING_STATUS_CHANGED, refreshListing)
+    }
+  }, [load])
+
+  // 详情返回保留列表。上下架成功时由状态事件刷新。
   useDidShow(() => {
+    if (returningFromDetail.current) {
+      returningFromDetail.current = false
+      return
+    }
     void load({ silent: items.length > 0 })
   })
 
@@ -88,20 +135,50 @@ export default function RentalSquarePage() {
   })
 
   const openDetail = useCallback(async (id: string) => {
-    await Taro.navigateTo({ url: `/pkg-rental/pages/rental-detail/index?id=${id}` })
+    if (returningFromDetail.current) return
+    returningFromDetail.current = true
+    try {
+      await Taro.navigateTo({ url: `/pkg-rental/pages/rental-detail/index?id=${id}` })
+    } catch {
+      returningFromDetail.current = false
+      void Taro.showToast({ title: '详情打开失败，请重试', icon: 'none' })
+    }
   }, [])
 
   const goPublish = useCallback(async () => {
     await Taro.navigateTo({ url: '/pkg-rental/pages/rental-publish/index' })
   }, [])
 
+  const filtered = searching || productType !== 'all'
+  const visibleItems =
+    productType === 'all'
+      ? items
+      : items.filter((item) => classifyRentalProduct(item.title) === productType)
+
   return (
     <View className="rs">
       <TopBar variant="glass" spacer back center={<Text className="rs__title">租赁广场</Text>} />
 
+      <View className="rs__hero">
+        <View className="rs__hero-copy">
+          <Text className="rs__hero-title">校园数码租赁</Text>
+          <Text className="rs__hero-note">按天租用，校内取还</Text>
+          <Button
+            className="rs__orders"
+            onClick={() => void Taro.navigateTo({ url: '/pkg-rental/pages/rental-orders/index' })}
+          >
+            我的租赁
+            <Image className="rs__orders-arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
+          </Button>
+        </View>
+        <View className="rs__hero-art">
+          <Image className="rs__hero-icon" src={rentalStore} mode="aspectFit" />
+        </View>
+      </View>
+
       <View className="rs__filters">
         <View className="rs__search">
-          <Text className="rs__search-icon">🔍</Text>
+          <Image className="rs__search-icon" src={ICONS.searchMuted} mode="aspectFit" />
           <Input
             className="rs__search-input"
             value={keyword}
@@ -111,53 +188,98 @@ export default function RentalSquarePage() {
             onInput={(event) => setKeyword(String(event.detail.value))}
             onConfirm={() => void load()}
           />
+          <Button className="rs__search-submit" onClick={() => void load()}>
+            搜索
+          </Button>
         </View>
-        <View className="rs__days">
-          {DAY_OPTIONS.map((option) => (
-            <View
-              key={option.label}
-              className={`rs__day${days === option.value ? ' is-on' : ''}`}
-              onClick={() => {
-                setDays(option.value)
-                // 把新值**直接**传进去（不能靠 setTimeout 等 state 落地，那会读到旧闭包）。
-                void load({ days: option.value })
-              }}
-            >
-              {option.label}
-            </View>
-          ))}
-        </View>
+        <ScrollView
+          className="rs__types"
+          aria-label="商品分类"
+          scrollX
+          enableFlex
+          scrollIntoView={productType === 'all' ? 'rs-type-all' : undefined}
+        >
+          <View className="rs__types-inner">
+            {RENTAL_PRODUCT_TYPES.map((option) => (
+              <Button
+                key={option.value}
+                id={`rs-type-${option.value}`}
+                className={`rs__type${productType === option.value ? ' is-on' : ''}`}
+                aria-pressed={productType === option.value}
+                onClick={() => setProductType(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </View>
+        </ScrollView>
       </View>
 
-      {failed && items.length === 0 ? (
+      <View className="rs__section">
+        <Text className="rs__section-title">{filtered ? '筛选结果' : '可租好物'}</Text>
+        {!loading && !failed && visibleItems.length > 0 ? (
+          <Text className="rs__count">
+            {nextCursor ? '已加载 ' : ''}
+            {visibleItems.length} 件
+          </Text>
+        ) : null}
+      </View>
+
+      {failed ? (
         <LoadError onRetry={() => void load()} />
-      ) : loading && items.length === 0 ? (
+      ) : loading ? (
         <View className="rs__skeleton">
           {/* 骨架是静态装饰，用固定 key 而不是数组下标（下标 key 在数量变化时会复用错节点）。 */}
           {SKELETON_KEYS.map((key) => (
             <View key={key} className="rs__skeleton-card" />
           ))}
         </View>
-      ) : items.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <View className="rs__empty">
-          <Text className="rs__empty-title">还没有人出租</Text>
-          <Text className="rs__empty-hint">成为第一个出租数码产品的人</Text>
-          {/* 开关关闭时不露出发布入口（入口可见性统一由 `rental/flag.ts` 决定）。 */}
-          {RENTAL_ENTRY_ENABLED ? (
-            <View className="rs__empty-btn" onClick={goPublish}>
-              去发布
-            </View>
+          <Image className="rs__empty-icon" src={rentalStore} mode="aspectFit" />
+          <Text className="rs__empty-title">
+            {nextCursor
+              ? '当前未找到匹配商品'
+              : filtered
+                ? '没有找到符合条件的物品'
+                : '还没有人出租'}
+          </Text>
+          <Text className="rs__empty-hint">
+            {nextCursor
+              ? '可以继续查看更早发布的商品'
+              : filtered
+                ? '试试其他关键词或分类'
+                : '相机、手机、平板，都可以按天出租'}
+          </Text>
+          {filtered ? (
+            <Button
+              className="rs__empty-btn"
+              onClick={() => {
+                setKeyword('')
+                setProductType('all')
+                if (searching) void load({ keyword: '' })
+              }}
+            >
+              清除筛选
+            </Button>
+          ) : RENTAL_ENTRY_ENABLED ? (
+            <Button className="rs__empty-btn" onClick={goPublish}>
+              发布出租
+            </Button>
           ) : null}
         </View>
       ) : (
         <View className="rs__list">
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <View key={item.id} className="rs__card" onClick={() => void openDetail(item.id)}>
               <View className="rs__cover">
                 {item.coverUrl ? (
                   <Image className="rs__cover-img" src={item.coverUrl} mode="aspectFill" lazyLoad />
                 ) : (
-                  <View className="rs__cover-empty">暂无图片</View>
+                  <View className="rs__cover-empty">
+                    <Image className="rs__placeholder" src={rentalStore} mode="aspectFit" />
+                    <Text>暂无图片</Text>
+                  </View>
                 )}
               </View>
               <View className="rs__info">
@@ -183,28 +305,35 @@ export default function RentalSquarePage() {
               </View>
             </View>
           ))}
-          {truncated ? (
-            <Text className="rs__more">仅显示最近 {items.length} 件，可用搜索缩小范围</Text>
-          ) : (
-            <Text className="rs__end">已经到底了</Text>
-          )}
+          {!nextCursor ? <Text className="rs__end">已经到底了</Text> : null}
         </View>
       )}
+
+      {!loading && !failed && nextCursor ? (
+        <Button
+          className="rs__load-more"
+          loading={loadingMore}
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+        >
+          加载更多商品
+        </Button>
+      ) : null}
 
       {showBackTop ? (
         <BackTop
           show={showBackTop}
-          // 抬到发布钮（44 距底 + L 档高 + 40 缝）之上，否则 88×88 的回顶钮会正好压在
-          // 「+」上、把它的点击吞掉（`back-top-bottom-values.test.ts` 守这类重叠）。
-          bottom="180rpx"
+          // 发布钮比安全区高 20rpx，加 L 档高和 40rpx 间距。
+          bottom="calc(156rpx + env(safe-area-inset-bottom))"
           onTop={() => void Taro.pageScrollTo({ scrollTop: 0 })}
         />
       ) : null}
 
       {RENTAL_ENTRY_ENABLED ? (
-        <View className="rs__fab" onClick={goPublish}>
-          +
-        </View>
+        <Button className="rs__fab" onClick={goPublish}>
+          <Image className="rs__fab-icon" src={ICONS.plusWhite} mode="aspectFit" />
+          发布出租
+        </Button>
       ) : null}
     </View>
   )
@@ -212,17 +341,3 @@ export default function RentalSquarePage() {
 
 /** 骨架占位的固定 key（见渲染处的说明）。 */
 const SKELETON_KEYS = ['s1', 's2', 's3', 's4'] as const
-
-/**
- * 租期快捷筛选。`undefined` = 不限。
- *
- * 文案是「可租 N 天」而不是「N 天起」：服务端谓词是 `minDays <= N <= maxDays`
- * （「N 天落在可租区间内」），不是「至少 N 天」。写「起」会让 `minDays=40` 的商品
- * 在「30 天起」下被排除，看起来像 bug。
- */
-const DAY_OPTIONS: { label: string; value: number | undefined }[] = [
-  { label: '不限', value: undefined },
-  { label: '可租 1 天', value: 1 },
-  { label: '可租 7 天', value: 7 },
-  { label: '可租 30 天', value: 30 },
-]

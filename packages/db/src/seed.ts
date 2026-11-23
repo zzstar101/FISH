@@ -43,7 +43,7 @@ import {
   rentalOrderReminders,
   rentalOrders,
 } from './schema/rental-orders'
-import { rentalTerms } from './schema/rentals'
+import { rentalPausedDates, rentalTerms } from './schema/rentals'
 import { reports } from './schema/reports'
 import { reviewModerationRecords } from './schema/review-moderation'
 import { sessions } from './schema/sessions'
@@ -178,7 +178,7 @@ export async function seed(tx: SeedTx): Promise<void> {
   // `legacy_media_audit_items`（#694 M8，引用 users）由 inventory 扫描生成，seed 不预置；
   // 它引用 users 且带唯一 object_key，必须一起清空。
   await tx.execute(
-    sql`TRUNCATE TABLE ${users}, ${wechatIdentities}, ${loginTickets}, ${sessions}, ${campusEmailVerifications}, ${listings}, ${listingImages}, ${rentalTerms}, ${rentalOrders}, ${rentalDateOccupancies}, ${rentalOrderEvents}, ${rentalHandoverConfirmations}, ${rentalHandoverEvidence}, ${rentalOrderReminders}, ${rentalDisputes}, ${rentalDisputeAttachments}, ${rentalDisputeEvidenceMessages}, ${listingMediaObjects}, ${legacyMediaAuditItems}, ${listingImageDeletions}, ${listingModerationRecords}, ${moderationModelReviews}, ${comments}, ${wishes}, ${embeddings}, ${listingVisualEmbeddings}, ${favorites}, ${follows}, ${userBlocks}, ${listingViewHistory}, ${matches}, ${conversations}, ${messages}, ${chatModerationRecords}, ${wishModerationRecords}, ${profileModerationRecords}, ${reviewModerationRecords}, ${rateLimitEvents}, ${messageMedia}, ${adminAuditLogs}, ${transactionMeetupTokens}, ${transactionReviews}, ${transactionReviewImages}, ${transactions}, ${disputes}, ${disputeAttachments}, ${disputeEvidenceMessages}, ${notifications}, ${jobs}, ${aiPolishRequests}, ${reports}, ${feedback}, ${userRestrictions}, ${recommendationEvents}, ${recommendationRequests}, ${recommendationRequestItems}, ${userInterestProfiles}, ${visualQueryImages}, ${visualSearchAttempts}, ${subscribeMessageGrants}, ${subscribeMessageDeliveries}`,
+    sql`TRUNCATE TABLE ${users}, ${wechatIdentities}, ${loginTickets}, ${sessions}, ${campusEmailVerifications}, ${listings}, ${listingImages}, ${rentalTerms}, ${rentalPausedDates}, ${rentalOrders}, ${rentalDateOccupancies}, ${rentalOrderEvents}, ${rentalHandoverConfirmations}, ${rentalHandoverEvidence}, ${rentalOrderReminders}, ${rentalDisputes}, ${rentalDisputeAttachments}, ${rentalDisputeEvidenceMessages}, ${listingMediaObjects}, ${legacyMediaAuditItems}, ${listingImageDeletions}, ${listingModerationRecords}, ${moderationModelReviews}, ${comments}, ${wishes}, ${embeddings}, ${listingVisualEmbeddings}, ${favorites}, ${follows}, ${userBlocks}, ${listingViewHistory}, ${matches}, ${conversations}, ${messages}, ${chatModerationRecords}, ${wishModerationRecords}, ${profileModerationRecords}, ${reviewModerationRecords}, ${rateLimitEvents}, ${messageMedia}, ${adminAuditLogs}, ${transactionMeetupTokens}, ${transactionReviews}, ${transactionReviewImages}, ${transactions}, ${disputes}, ${disputeAttachments}, ${disputeEvidenceMessages}, ${notifications}, ${jobs}, ${aiPolishRequests}, ${reports}, ${feedback}, ${userRestrictions}, ${recommendationEvents}, ${recommendationRequests}, ${recommendationRequestItems}, ${userInterestProfiles}, ${visualQueryImages}, ${visualSearchAttempts}, ${subscribeMessageGrants}, ${subscribeMessageDeliveries}`,
   )
 
   const now = new Date()

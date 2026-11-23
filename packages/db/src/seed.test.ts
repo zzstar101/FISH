@@ -25,6 +25,7 @@ import {
   rentalOrderEvents,
   rentalOrders,
 } from './schema/rental-orders'
+import { rentalPausedDates } from './schema/rentals'
 import { reviewModerationRecords } from './schema/review-moderation'
 import { subscribeMessageDeliveries, subscribeMessageGrants } from './schema/subscribe-messages'
 import { transactions } from './schema/transactions'
@@ -88,6 +89,7 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       listingImages,
       rentalOrders,
       rentalDateOccupancies,
+      rentalPausedDates,
       rentalOrderEvents,
       rentalHandoverConfirmations,
       rentalHandoverEvidence,
@@ -123,6 +125,7 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       listingImages: 4,
       rentalOrders: 0,
       rentalDateOccupancies: 0,
+      rentalPausedDates: 0,
       rentalOrderEvents: 0,
       rentalHandoverConfirmations: 0,
       rentalHandoverEvidence: 0,

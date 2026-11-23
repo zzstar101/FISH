@@ -2,11 +2,14 @@ import {
   addRentalDays,
   RENTAL_REQUEST_TTL_HOURS,
   type RentalAvailability,
+  type RentalAvailabilityChange,
+  type RentalAvailabilityChangeResult,
   type RentalAvailabilityQuery,
   type RentalOrder,
   type RentalOrderList,
   type RentalOrderListQuery,
   type RentalOrderTerms,
+  type RentalOwnerAvailability,
   type RentalRequestInput,
   rentalDays,
 } from '@fish/contracts/rentals/orders'
@@ -20,13 +23,14 @@ import {
   rentalOrderEvents,
   rentalOrders,
 } from '@fish/db/schema/rental-orders'
-import { rentalTerms } from '@fish/db/schema/rentals'
+import { rentalPausedDates, rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
 import { decodePublicId, encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
-import { and, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { createSqlBlockStore } from '../blocks/store'
 import { tryLockUserWrites } from '../governance/lock'
 import { ACTIVE_RESTRICTION_WHERE } from '../governance/store'
+import { unavailableRentalDates } from './availability'
 
 type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 type RentalListing = typeof listings.$inferSelect
@@ -59,6 +63,8 @@ const termsChanged = () =>
   new RentalOrderError(409, 'RENTAL_TERMS_CHANGED', '出租条款已更新，请查看最新条款后重试')
 const dateOccupied = () =>
   new RentalOrderError(409, 'RENTAL_DATES_OCCUPIED', '所选日期已有其他订单占用')
+const datePaused = () =>
+  new RentalOrderError(409, 'RENTAL_DATES_OCCUPIED', '该预约包含暂停出租日期，请恢复档期后再接单')
 const requestExpired = () => new RentalOrderError(409, 'RENTAL_REQUEST_EXPIRED', '预约申请已过期')
 const invalidStatus = () =>
   new RentalOrderError(409, 'RENTAL_ORDER_STATUS_CONFLICT', '当前订单状态无法执行此操作')
@@ -278,12 +284,41 @@ function priceFor(
   return days * terms.dailyPriceCents
 }
 
-function occupiedRange(listingId: string, range: RentalAvailabilityQuery) {
-  return and(
-    eq(rentalDateOccupancies.listingId, listingId),
-    gte(rentalDateOccupancies.rentalDate, range.startDate),
-    lt(rentalDateOccupancies.rentalDate, range.endDateExclusive),
+function unavailableRange(listingId: string, range: RentalAvailabilityQuery) {
+  return unavailableRentalDates(
+    sql`${listingId}::uuid`,
+    sql`${range.startDate}::date`,
+    sql`${range.endDateExclusive}::date`,
   )
+}
+
+async function assertRentalDatesAvailable(
+  tx: Transaction,
+  listingId: string,
+  range: RentalAvailabilityQuery,
+  viewer: 'renter' | 'owner',
+) {
+  const [unavailable] = await tx.execute<{ booked: boolean }>(
+    sql`SELECT booked FROM (${unavailableRange(listingId, range)}) AS unavailable
+      ORDER BY booked DESC LIMIT 1`,
+  )
+  if (!unavailable) return
+  if (viewer === 'renter') {
+    throw new RentalOrderError(409, 'RENTAL_DATES_OCCUPIED', '所选日期已不可租，请重新选日期')
+  }
+  throw unavailable.booked ? dateOccupied() : datePaused()
+}
+
+function assertManageableRental(listing: RentalListing, actorId: string) {
+  if (listing.sellerId !== actorId) throw rentalNotFound()
+  if (
+    listing.category !== 'DIGITAL' ||
+    (listing.status !== 'ACTIVE' && listing.status !== 'OFFLINE') ||
+    listing.moderationStatus !== 'APPROVED' ||
+    listing.governanceDelistedAt !== null
+  ) {
+    throw new RentalOrderError(409, 'RENTAL_NOT_BOOKABLE', '当前无法管理可租日期')
+  }
 }
 
 export async function addEvent(
@@ -374,15 +409,17 @@ export function createRentalOrderStore(db: Db) {
       range: RentalAvailabilityQuery,
     ): Promise<RentalAvailability> {
       // One statement keeps the terms and occupancy within the same database snapshot.
-      const rows = await db
+      const [first] = await db
         .select({
           terms: currentTermsColumns,
-          occupiedDate: rentalDateOccupancies.rentalDate,
+          occupiedDates: sql<string[]>`ARRAY(
+            SELECT rental_date::text FROM (${unavailableRange(listingId, range)}) AS unavailable
+            ORDER BY rental_date
+          )`,
           today: sql<string>`to_char(statement_timestamp() AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')`,
         })
         .from(listings)
         .innerJoin(rentalTerms, eq(rentalTerms.listingId, listings.id))
-        .leftJoin(rentalDateOccupancies, occupiedRange(listingId, range))
         .where(
           and(
             eq(listings.id, listingId),
@@ -393,14 +430,79 @@ export function createRentalOrderStore(db: Db) {
             isNull(listings.governanceDelistedAt),
           ),
         )
-        .orderBy(rentalDateOccupancies.rentalDate)
-      const first = rows[0]
       if (!first) throw rentalNotFound()
-      return {
-        today: first.today,
-        terms: first.terms,
-        occupiedDates: rows.flatMap((row) => (row.occupiedDate ? [row.occupiedDate] : [])),
-      }
+      return first
+    },
+
+    async ownerAvailability(
+      actorId: string,
+      listingId: string,
+      range: RentalAvailabilityQuery,
+    ): Promise<RentalOwnerAvailability> {
+      return db.transaction(async (tx) => {
+        const [listing] = await tx
+          .select()
+          .from(listings)
+          .where(and(eq(listings.id, listingId), eq(listings.listingType, 'RENTAL')))
+          .for('share')
+        if (!listing) throw rentalNotFound()
+        assertManageableRental(listing, actorId)
+        const { today } = await readRentalClock(tx)
+        const rows = await tx.execute<{ rental_date: string; booked: boolean }>(
+          sql`SELECT rental_date::text, booked FROM (${unavailableRange(listingId, range)}) AS unavailable
+            ORDER BY rental_date`,
+        )
+        return {
+          today,
+          bookedDates: rows.filter((row) => row.booked).map((row) => row.rental_date),
+          pausedDates: rows.filter((row) => !row.booked).map((row) => row.rental_date),
+        }
+      })
+    },
+
+    async changeAvailability(
+      actorId: string,
+      listingId: string,
+      input: RentalAvailabilityChange,
+    ): Promise<RentalAvailabilityChangeResult> {
+      return db.transaction(async (tx) => {
+        const listing = await lockRentalListing(tx, listingId)
+        assertManageableRental(listing, actorId)
+        const { today } = await readRentalClock(tx)
+        if (input.dates.some((date) => date < today)) {
+          throw new RentalOrderError(422, 'RENTAL_DATE_PASSED', '过期日期无法修改，请重新选择')
+        }
+        const booked = await tx
+          .select({ date: rentalDateOccupancies.rentalDate })
+          .from(rentalDateOccupancies)
+          .where(
+            and(
+              eq(rentalDateOccupancies.listingId, listingId),
+              inArray(rentalDateOccupancies.rentalDate, input.dates),
+            ),
+          )
+        const bookedDates = new Set(booked.map(({ date }) => date))
+        const skippedBookedDates = input.dates.filter((date) => bookedDates.has(date))
+        const dates = input.dates.filter((date) => !bookedDates.has(date))
+        if (!dates.length) return { changedDates: [], skippedBookedDates }
+        const changed =
+          input.action === 'pause'
+            ? await tx
+                .insert(rentalPausedDates)
+                .values(dates.map((rentalDate) => ({ listingId, rentalDate })))
+                .onConflictDoNothing()
+                .returning({ date: rentalPausedDates.rentalDate })
+            : await tx
+                .delete(rentalPausedDates)
+                .where(
+                  and(
+                    eq(rentalPausedDates.listingId, listingId),
+                    inArray(rentalPausedDates.rentalDate, dates),
+                  ),
+                )
+                .returning({ date: rentalPausedDates.rentalDate })
+        return { changedDates: changed.map(({ date }) => date).sort(), skippedBookedDates }
+      })
     },
 
     async request(
@@ -460,12 +562,7 @@ export function createRentalOrderStore(db: Db) {
           if (terms.termsVersion !== input.termsVersion) throw termsChanged()
           const { today, now } = await readRentalClock(tx)
           const rentCents = priceFor(input, terms, today)
-          const [occupied] = await tx
-            .select({ orderId: rentalDateOccupancies.orderId })
-            .from(rentalDateOccupancies)
-            .where(occupiedRange(listingId, input))
-            .limit(1)
-          if (occupied) throw dateOccupied()
+          await assertRentalDatesAvailable(tx, listingId, input, 'renter')
 
           const [order] = await tx
             .insert(rentalOrders)
@@ -664,6 +761,7 @@ export function createRentalOrderStore(db: Db) {
             throw termsChanged()
           }
           priceFor(order, terms, today)
+          await assertRentalDatesAvailable(tx, listing.id, order, 'owner')
           const dates = Array.from(
             { length: rentalDays(order.startDate, order.endDateExclusive) },
             (_, index) => ({

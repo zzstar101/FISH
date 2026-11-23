@@ -1,252 +1,276 @@
 @use "@/styles/mixins" as *;
-
-/**
- * 出租详情（#706）。尺寸 = 设计稿 pt × 2。
- *
- * 结构：玻璃顶栏 → 大图 → 卡片组（价格与基本信息 / **押金说明** / 描述 / 规则 / 出租人）
- * → 底部固定动作条（本人=下架/上架，他人=联系出租人）。
- *
- * 押金说明是独立卡片、常驻可见：它是免责声明核心，不能折进「更多」。
- * 根节点不写 `overflow`（页面级滚动依赖它）。
- */
+@use "../../rental-theme" as rental;
 
 .rd {
-  position: relative;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  @include rental.page;
+  padding-bottom: calc(168px + env(safe-area-inset-bottom));
 }
 
 .rd__title {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: #1b2b4b;
+  @include rental.nav-title;
 }
 
-/* ---------------------------------------------------------------- 图片 */
+.rd__body {
+  @include rental.stack;
+}
+
+.rd__gallery,
+.rd__skeleton {
+  height: 460px;
+  border-radius: 38px;
+  overflow: hidden;
+  background: var(--surface);
+}
 
 .rd__gallery {
-  width: 100%;
-  height: 560px;
-  background: #f0f4fd;
+  position: relative;
 }
 
+.rd__skeleton {
+  @include skeleton(460px);
+  width: auto;
+  margin: 20px 28px 0;
+}
+
+.rd__swiper,
 .rd__cover {
+  display: block;
   width: 100%;
   height: 100%;
 }
 
-.rd__cover--empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--fs-body);
-  color: #9fb0cd;
+.rd__photo-count {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  padding: 6px 14px;
+  border-radius: 30px;
+  color: #fff;
+  background: rgba(18, 26, 38, 0.72);
+  font-size: var(--fs-sm);
+  pointer-events: none;
 }
 
-/* ---------------------------------------------------------------- 卡片 */
+.rd__thumbnails {
+  margin-top: 12px;
+}
 
-.rd__body {
+.rd__thumbnail-list {
+  display: flex;
+  gap: 10px;
+}
+
+.rd__thumbnail {
+  @include rental.native-button;
+  flex: none;
+  width: 84px;
+  height: 84px;
+  box-sizing: border-box;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: var(--surface);
+
+  &.is-on {
+    border-color: var(--brand-deep-2);
+  }
+
+  image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+  }
+}
+
+.rd__cover--empty,
+.rd__empty {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 20px 24px 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-2);
+  font-size: var(--fs-body);
+}
+
+.rd__empty {
+  padding: 100px 28px;
+}
+
+.rd__placeholder {
+  width: 180px;
+  height: 180px;
 }
 
 .rd__card {
-  background: #ffffff;
-  border-radius: 24px;
-  padding: 24px;
-  box-shadow: 0 4px 20px rgba(27, 43, 75, 0.06);
-  display: flex;
-  flex-direction: column;
+  @include rental.panel;
+}
+
+.rd__summary {
   gap: 12px;
 }
 
 .rd__name {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: #1b2b4b;
-  line-height: 1.4;
+  font-size: var(--fs-h3);
+  line-height: 1.25;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .rd__price-row {
   display: flex;
   align-items: baseline;
   gap: 6px;
+  color: var(--brand-deep-2);
 }
 
 .rd__price {
-  font-size: var(--fs-h3);
+  @include rental.figures;
+  font-size: var(--fs-h2);
   font-weight: 700;
-  color: #ff6b35;
 }
 
-.rd__unit {
+.rd__unit,
+.rd__owner-label {
+  color: var(--muted-2);
   font-size: var(--fs-sm);
-  color: #ff6b35;
 }
 
 .rd__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 10px;
 }
 
 .rd__meta-item {
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--ice);
+  color: var(--muted-2);
   font-size: var(--fs-sm);
-  color: #8b9ab8;
 }
 
-.rd__offline-note {
-  font-size: var(--fs-xs);
-  color: #b26a00;
-  background: #fff7e8;
-  border-radius: 10px;
-  padding: 10px 16px;
+.rd__info {
+  gap: 22px;
+}
+
+.rd__info-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  & + & {
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+  }
 }
 
 .rd__section-title {
-  font-size: var(--fs-body);
-  font-weight: 600;
-  color: #5a6b8c;
+  @include rental.heading;
 }
 
 .rd__desc {
+  color: var(--muted-2);
   font-size: var(--fs-body);
-  color: #1b2b4b;
-  line-height: 1.7;
-  /* 保留用户输入的换行（规则与描述都可能是多行约定）。 */
+  line-height: 1.65;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-/**
- * 押金说明卡片。与普通卡片不同的浅暖底色：这句免责声明必须在视觉上被单独看见，
- * 不能与「物品描述」长成一个样子。
- */
-.rd__card--notice {
-  background: #fff7e8;
+.rd__offline-note,
+.rd__notice {
+  @include rental.notice;
 }
 
 .rd__notice {
-  font-size: var(--fs-sm);
-  color: #8a5a00;
-  line-height: 1.7;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-/* ---------------------------------------------------------------- 出租人 */
+.rd__notice-title {
+  font-weight: 600;
+}
 
 .rd__owner {
   flex-direction: row;
   align-items: center;
+  gap: 16px;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.rd__avatar {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: var(--ice);
 }
 
 .rd__owner-info {
+  flex: 1;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .rd__owner-name {
-  font-size: var(--fs-lead);
-  color: #1b2b4b;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .rd__owner-badge {
-  font-size: var(--fs-2xs);
-  color: #4285ff;
-  background: #eef4ff;
-  border-radius: 6px;
-  padding: 2px 10px;
+  @include rental.status;
+  flex: none;
 }
-
-.rd__footnote {
-  font-size: var(--fs-xs);
-  color: #8b9ab8;
-  text-align: center;
-  padding: 8px 0 0;
-}
-
-/* ---------------------------------------------------------------- 空态 / 骨架 */
-
-.rd__empty {
-  padding: 160px 40px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-}
-
-.rd__empty-title {
-  font-size: var(--fs-title);
-  color: #1b2b4b;
-  font-weight: 600;
-}
-
-.rd__empty-hint {
-  font-size: var(--fs-sm);
-  color: #8b9ab8;
-}
-
-.rd__skeleton {
-  height: 560px;
-  background: linear-gradient(90deg, #f0f4fd 25%, #f7faff 37%, #f0f4fd 63%);
-  background-size: 400% 100%;
-  animation: rd-shimmer 1.4s ease infinite;
-}
-
-@keyframes rd-shimmer {
-  0% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0 50%;
-  }
-}
-
-/* ---------------------------------------------------------------- 底部动作条 */
 
 .rd__bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 16px 24px calc(16px + env(safe-area-inset-bottom));
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px);
+  @include rental.dock;
 }
 
 .rd__action {
-  width: 100%;
-  margin: 0;
-  height: 88px;
-  border-radius: 44px;
-  background: #4285ff;
-  color: #ffffff;
-  font-size: var(--fs-title);
-  font-weight: 600;
+  @include btn-brand;
+  @include rental.native-button;
+  flex: 1;
+  min-width: 0;
+}
+
+.rd__action--ghost,
+.rd__action--disabled {
+  @include btn-ghost;
+}
+
+.rd__action--disabled {
+  background: var(--ice);
+  color: var(--muted-2);
+  font-size: var(--fs-body);
+  white-space: normal;
+  text-align: center;
+}
+
+.rd__availability-row {
+  @include rental.native-button;
   display: flex;
   align-items: center;
-  justify-content: center;
-
-  &::after {
-    border: none;
-  }
+  gap: 12px;
+  width: 100%;
+  min-height: 88px;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  font-size: var(--fs-body);
 }
 
-.rd__action--ghost {
-  background: #ffffff;
-  color: #4285ff;
-  border: 2px solid #4285ff;
-}
-
-.rd__action.is-off {
-  opacity: 0.5;
-}
-
-/* 审核中的操作禁用。 */
-.rd__action--disabled {
-  background: #eef1f7;
-  color: #9fb0cd;
+.rd__availability-summary {
+  flex: 1;
+  text-align: right;
+  color: var(--muted-2);
+  font-size: var(--fs-sm);
 }

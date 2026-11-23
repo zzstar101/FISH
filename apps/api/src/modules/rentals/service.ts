@@ -62,7 +62,7 @@ export interface RentalService {
   updateRental(ownerId: string, id: string, input: RentalUpdateInput): Promise<RentalDetail>
   getDetail(viewerId: string | null, id: string): Promise<RentalDetail>
   listFeed(query: RentalFeedQuery): Promise<RentalFeedResponse>
-  listMine(ownerId: string): Promise<RentalFeedResponse>
+  listMine(ownerId: string, cursor?: string): Promise<RentalFeedResponse>
   setStatus(ownerId: string, id: string, to: 'ACTIVE' | 'OFFLINE'): Promise<RentalDetail>
 }
 
@@ -446,18 +446,26 @@ export function createRentalService(deps: {
       return buildFeedResponse(rows, query.limit, query.sort, (entry) => toCard(entry))
     },
 
-    async listMine(ownerId) {
+    async listMine(ownerId, rawCursor) {
+      const cursor = decodeRentalCursor(rawCursor, 'newest')
       const rows = await store.listRentals({
         limit: 50,
         sort: 'newest',
-        cursor: null,
+        cursor,
         ownerId,
         includeUnapproved: true,
       })
-      // 本端点**不接受游标**（`RENTAL_ROUTES.mine` 没有 cursor 参数），所以不能 advertise 一个
-      // 客户端用不上的 nextCursor —— 那会让「第 51 条起永久不可达」看起来像可翻页。
-      const response = buildFeedResponse(rows, 50, 'newest', (entry) => toCard(entry))
-      return { ...response, nextCursor: null }
+      return buildFeedResponse(rows, 50, 'newest', (entry): RentalCard | null => {
+        const card = toCard(entry)
+        if (!card) return null
+        const { moderationStatus, governanceDelistedAt } = entry.listing
+        const ownerStatus = governanceDelistedAt
+          ? 'DELISTED'
+          : moderationStatus === 'REVIEW' || moderationStatus === 'BLOCKED'
+            ? moderationStatus
+            : card.status
+        return { ...card, ownerStatus }
+      })
     },
 
     async setStatus(ownerId, id, to) {

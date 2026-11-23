@@ -1,124 +1,101 @@
 @use "@/styles/mixins" as *;
-
-/** 租赁争议详情（#710）。尺寸 = 设计稿 pt × 2；颜色/字号取令牌。 */
+@use "../../rental-theme" as rental;
 
 .rdp {
-  position: relative;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  padding-bottom: calc(56px + env(safe-area-inset-bottom));
-  box-sizing: border-box;
+  @include rental.page;
+}
+
+.rdp__nav-title {
+  @include rental.nav-title;
 }
 
 .rdp__body {
-  padding: 24px 40px 0;
-  box-sizing: border-box;
+  @include rental.stack;
 }
 
 .rdp__card {
-  @include card;
+  @include rental.panel;
+}
 
-  padding: 28px;
-  margin-bottom: 20px;
+.rdp__card--ticket {
+  @include rental.ticket;
+}
+
+.rdp__card--pending {
+  background: var(--warn-weak);
+  border-color: var(--warn-line);
+}
+
+.rdp__card--resolved {
+  background: var(--ok-weak);
+  border-color: var(--ok-line);
 }
 
 .rdp__top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .rdp__chip {
-  display: flex;
-  align-items: center;
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
-  border: 2px solid transparent;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-
-  &.is-warn {
-    background: var(--warn-weak);
-    border-color: var(--warn-line);
-    color: var(--warn-ink);
-  }
-
-  &.is-ok {
-    background: var(--ok-weak);
-    border-color: var(--ok-line);
-    color: var(--ok-ink);
-  }
-
-  &.is-off {
-    background: var(--ice);
-    border-color: var(--border);
-    color: var(--muted);
-  }
+  @include rental.status;
 }
 
-.rdp__type {
-  font-size: var(--fs-xs);
+.rdp__type,
+.rdp__role,
+.rdp__line,
+.rdp__muted,
+.rdp__expired,
+.rdp__evidence-who {
+  font-size: var(--fs-sm);
+  line-height: 1.6;
   color: var(--muted-2);
+  overflow-wrap: anywhere;
 }
 
 .rdp__role {
   margin-left: auto;
-  font-size: var(--fs-xs);
-  color: var(--muted);
+}
+
+.rdp__title,
+.rdp__section {
+  @include rental.heading;
 }
 
 .rdp__title {
-  display: block;
-  margin-top: 16px;
-  font-size: var(--fs-lead);
-  font-weight: 600;
-  color: var(--fg);
+  font-size: var(--fs-h3);
 }
 
-.rdp__line {
-  display: block;
-  margin-top: 8px;
-  font-size: var(--fs-sm);
-  color: var(--muted-2);
+.rdp__statement {
+  @include rental.seam;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.rdp__detail {
-  display: block;
-  margin-top: 16px;
+.rdp__detail,
+.rdp__evidence-text {
   font-size: var(--fs-body);
-  color: var(--fg);
   line-height: 1.6;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.rdp__muted {
-  display: block;
-  margin-top: 12px;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  line-height: 1.6;
-}
-
-.rdp__section {
-  display: block;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--fg);
+.rdp__notice {
+  @include rental.notice;
 }
 
 .rdp__images {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .rdp__image {
-  width: 196px;
-  height: 196px;
-  border-radius: var(--r-card);
+  width: 100%;
+  height: 172px;
+  border-radius: 18px;
   background: var(--ice);
   overflow: hidden;
 
@@ -127,50 +104,31 @@
     align-items: center;
     justify-content: center;
     border: 2px dashed var(--border);
+    box-sizing: border-box;
   }
 }
 
 .rdp__expired {
   font-size: var(--fs-xs);
-  color: var(--muted);
   text-align: center;
-  padding: 0 12px;
+  padding: 0 10px;
 }
 
 .rdp__evidence {
-  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 16px 20px;
-  border-radius: var(--r-card);
+  border-radius: 18px;
   background: var(--ice);
 }
 
-.rdp__evidence-who {
-  display: block;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-
-.rdp__evidence-text {
-  display: block;
-  margin-top: 8px;
-  font-size: var(--fs-body);
-  color: var(--fg);
-  white-space: pre-wrap;
-}
-
-.rdp__button {
-  @include btn-layout;
-
-  margin-top: 20px;
-
-  &.is-ghost {
-    @include btn-ghost;
-  }
+.rdp__button.is-ghost {
+  @include btn-ghost;
+  @include rental.native-button;
 }
 
 .rdp__error {
-  display: block;
-  margin-top: 12px;
+  color: var(--danger-ink);
   font-size: var(--fs-sm);
-  color: var(--danger);
 }

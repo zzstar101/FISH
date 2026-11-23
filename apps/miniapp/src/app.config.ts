@@ -90,6 +90,7 @@ export default defineAppConfig({
       pages: [
         'pages/rental-square/index',
         'pages/rental-detail/index',
+        'pages/rental-mine/index',
         'pages/rental-publish/index',
         'pages/rental-booking/index',
         'pages/rental-orders/index',

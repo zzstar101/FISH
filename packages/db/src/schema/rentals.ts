@@ -1,5 +1,15 @@
 import { sql } from 'drizzle-orm'
-import { check, index, integer, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core'
+import {
+  check,
+  primaryKey as compositeKey,
+  date,
+  index,
+  integer,
+  pgTable,
+  text,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { primaryKey, timestamps } from './common'
 import { listings } from './listings'
 
@@ -93,3 +103,19 @@ export const rentalTerms = pgTable(
 
 export type RentalTermsRow = typeof rentalTerms.$inferSelect
 export type RentalTermsInsert = typeof rentalTerms.$inferInsert
+
+export const rentalPausedDates = pgTable(
+  'rental_paused_dates',
+  {
+    listingId: uuid('listing_id')
+      .notNull()
+      .references(() => listings.id, { onDelete: 'cascade' }),
+    rentalDate: date('rental_date', { mode: 'string' }).notNull(),
+  },
+  (table) => [
+    compositeKey({
+      name: 'rental_paused_dates_pk',
+      columns: [table.listingId, table.rentalDate],
+    }),
+  ],
+)

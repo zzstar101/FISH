@@ -18,13 +18,15 @@ import {
 } from '@fish/contracts/notifications/schema'
 import {
   addRentalDays,
+  RentalAvailabilityChangeResultSchema,
   RentalAvailabilitySchema,
   RentalOrderListSchema,
   RentalOrderSchema,
+  RentalOwnerAvailabilitySchema,
   shanghaiRentalDate,
 } from '@fish/contracts/rentals/orders'
 import { RENTAL_ROUTES, RENTAL_ORDER_ROUTES as routes } from '@fish/contracts/rentals/routes'
-import { RentalDetailSchema } from '@fish/contracts/rentals/schema'
+import { RentalDetailSchema, RentalFeedResponseSchema } from '@fish/contracts/rentals/schema'
 import { ApiErrorSchema } from '@fish/contracts/system/error'
 import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
@@ -156,6 +158,19 @@ async function occupancies(listingId: string) {
     .from(rentalDateOccupancies)
     .where(eq(rentalDateOccupancies.listingId, listingId))
     .orderBy(rentalDateOccupancies.rentalDate)
+}
+
+async function changeDates(
+  listingId: string,
+  actor: TestUserSession,
+  action: 'pause' | 'restore',
+  days: number[],
+) {
+  return app.request(routes.ownerAvailability(listingId), {
+    method: 'PATCH',
+    headers: { cookie: actor.cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ action, dates: days.map(date) }),
+  })
 }
 
 function notificationRequest(path: string, actor: TestUserSession, optIn = true, method = 'GET') {
@@ -891,4 +906,156 @@ test('同一订单的更早事件未投递成功前，不会先投递后来的�
     .from(rentalOrderEvents)
     .where(eq(rentalOrderEvents.orderId, id))
   expect(ours.every((row) => row.available === null)).toBe(true)
+})
+
+test('暂停档期影响预约和取物日，归还当天不占用，恢复后可接单', async () => {
+  const listing = await addListing()
+  await db.update(rentalTerms).set({ minDays: 2 }).where(eq(rentalTerms.listingId, listing.id))
+  const pending = await request(listing.publicId, renter, 1, 3)
+  const range = `?startDate=${date(0)}&endDateExclusive=${date(7)}`
+  const manage = routes.ownerAvailability(listing.publicId) + range
+  await expectError(await get(manage), 401, 'UNAUTHENTICATED')
+  await expectError(await get(manage, renter), 404, 'RENTAL_NOT_FOUND')
+  await expectError(
+    await changeDates(listing.publicId, renter, 'pause', [2]),
+    404,
+    'RENTAL_NOT_FOUND',
+  )
+  await expectError(
+    await changeDates(listing.publicId, owner, 'pause', [-1]),
+    422,
+    'RENTAL_DATE_PASSED',
+  )
+  const pause = await changeDates(listing.publicId, owner, 'pause', [2, 2, 0])
+  expect(pause.status).toBe(200)
+  expect(RentalAvailabilityChangeResultSchema.parse(await pause.json())).toEqual({
+    changedDates: [date(0), date(2)],
+    skippedBookedDates: [],
+  })
+  expect(
+    RentalOwnerAvailabilitySchema.parse(await (await get(manage, owner)).json()),
+  ).toMatchObject({
+    pausedDates: [date(0), date(2)],
+    bookedDates: [],
+  })
+  const publicRange = await get(routes.availability(listing.publicId) + range)
+  expect(RentalAvailabilitySchema.parse(await publicRange.json()).occupiedDates).toEqual([
+    date(0),
+    date(2),
+  ])
+  const detail = await get(RENTAL_ROUTES.detail(listing.publicId))
+  expect(RentalDetailSchema.parse(await detail.json()).nextAvailableDate).toBe(date(3))
+  await expectError(await accept(pending.id), 409, 'RENTAL_DATES_OCCUPIED')
+  await expectError(
+    await post(routes.request(listing.publicId), renter, application(1, 3)),
+    409,
+    'RENTAL_DATES_OCCUPIED',
+  )
+  await changeDates(listing.publicId, owner, 'restore', [0])
+  const boundary = await request(listing.publicId, otherRenter, 0, 2)
+  expect((await accept(boundary.id)).status).toBe(200)
+  expect((await occupancies(listing.id)).map(({ rentalDate }) => rentalDate)).toEqual([
+    date(0),
+    date(1),
+  ])
+  const conflicting = await accept(pending.id)
+  expect(conflicting.status).toBe(409)
+  expect(await conflicting.json()).toMatchObject({
+    error: { code: 'RENTAL_DATES_OCCUPIED', message: '所选日期已有其他订单占用' },
+  })
+  await changeDates(listing.publicId, owner, 'restore', [2])
+  expect((await accept((await request(listing.publicId, renter, 2, 4)).id)).status).toBe(200)
+})
+
+test('暂停和接单并发时，已占用与暂停日期互斥，批量返回实际变更和跳过天数', async () => {
+  const listing = await addListing()
+  const pending = await request(listing.publicId, renter, 3, 5)
+  const [acceptance, pause] = await Promise.all([
+    accept(pending.id),
+    changeDates(listing.publicId, owner, 'pause', [2, 3, 4, 5]),
+  ])
+  expect(pause.status).toBe(200)
+  const result = RentalAvailabilityChangeResultSchema.parse(await pause.json())
+  if (acceptance.status === 200) {
+    expect(result).toEqual({
+      changedDates: [date(2), date(5)],
+      skippedBookedDates: [date(3), date(4)],
+    })
+    expect((await occupancies(listing.id)).map(({ rentalDate }) => rentalDate)).toEqual([
+      date(3),
+      date(4),
+    ])
+  } else {
+    await expectError(acceptance, 409, 'RENTAL_DATES_OCCUPIED')
+    expect(result).toEqual({
+      changedDates: [date(2), date(3), date(4), date(5)],
+      skippedBookedDates: [],
+    })
+    expect(await occupancies(listing.id)).toEqual([])
+  }
+  const filled = await addListing()
+  expect((await accept((await request(filled.publicId, renter, 3, 5)).id)).status).toBe(200)
+  const afterAccept = await changeDates(filled.publicId, owner, 'pause', [2, 3, 4, 5])
+  expect(RentalAvailabilityChangeResultSchema.parse(await afterAccept.json())).toEqual({
+    changedDates: [date(2), date(5)],
+    skippedBookedDates: [date(3), date(4)],
+  })
+  const replay = await changeDates(filled.publicId, owner, 'pause', [2, 3, 4, 5])
+  expect(RentalAvailabilityChangeResultSchema.parse(await replay.json())).toEqual({
+    changedDates: [],
+    skippedBookedDates: [date(3), date(4)],
+  })
+})
+
+test('详情返回 90 天后的首个可取日，广场按商品租期上下限筛选', async () => {
+  const listing = await addListing()
+  const title = '远期档期测试相机'
+  await db.update(listings).set({ title }).where(eq(listings.id, listing.id))
+  await db.update(rentalTerms).set({ minDays: 2 }).where(eq(rentalTerms.listingId, listing.id))
+  expect(
+    (
+      await changeDates(
+        listing.publicId,
+        owner,
+        'pause',
+        Array.from({ length: 90 }, (_, n) => n),
+      )
+    ).status,
+  ).toBe(200)
+  expect((await changeDates(listing.publicId, owner, 'pause', [92])).status).toBe(200)
+  const detail = await get(RENTAL_ROUTES.detail(listing.publicId))
+  expect(RentalDetailSchema.parse(await detail.json()).nextAvailableDate).toBe(date(90))
+  const filtered = await get(`${RENTAL_ROUTES.base}?q=${encodeURIComponent(title)}&days=3`)
+  expect(RentalFeedResponseSchema.parse(await filtered.json()).items.map(({ id }) => id)).toEqual([
+    listing.publicId,
+  ])
+  const tooShort = await get(`${RENTAL_ROUTES.base}?q=${encodeURIComponent(title)}&days=1`)
+  expect(RentalFeedResponseSchema.parse(await tooShort.json()).items).toEqual([])
+})
+
+test('我的出租从游标找回超过一页的已下架商品', async () => {
+  const first = await addListing()
+  await db
+    .update(listings)
+    .set({ status: 'OFFLINE', createdAt: new Date(0) })
+    .where(eq(listings.id, first.id))
+  for (let n = 0; n < 50; n++) await addListing()
+  const page = RentalFeedResponseSchema.parse(await (await get(RENTAL_ROUTES.mine, owner)).json())
+  expect(page.items).toHaveLength(50)
+  expect(page.items.map(({ id }) => id)).not.toContain(first.publicId)
+  let cursor = page.nextCursor
+  expect(cursor).not.toBeNull()
+  while (cursor) {
+    const more = RentalFeedResponseSchema.parse(
+      await (await get(`${RENTAL_ROUTES.mine}?cursor=${encodeURIComponent(cursor)}`, owner)).json(),
+    )
+    const found = more.items.find(({ id }) => id === first.publicId)
+    if (found) {
+      expect(found.ownerStatus).toBe('OFFLINE')
+      return
+    }
+    expect(more.nextCursor).not.toBe(cursor)
+    cursor = more.nextCursor
+  }
+  throw new Error('无法翻页找到已下架商品')
 })

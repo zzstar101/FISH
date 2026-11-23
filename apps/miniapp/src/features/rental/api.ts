@@ -15,20 +15,24 @@ import {
   type RentalCreateInput,
   type RentalDetail,
   RentalDetailSchema,
+  type RentalFeedResponse,
   RentalFeedResponseSchema,
   type RentalSort,
   type RentalUpdateInput,
 } from '@fish/contracts/rentals/schema'
 import { apiRequest, isApiError } from '@/lib/request'
 
+export const RENTAL_LISTING_STATUS_CHANGED = 'rental:listing-status-changed'
+
 /** 广场单页上限。契约 `RentalFeedQuerySchema.limit` 上限是 50，超了会被 422 拒。 */
 const PAGE_SIZE = 50
 
-/** 广场最多翻的页数（5 × 50 = 250 件）；防 cursor 异常时无限循环。 */
+/** 广场单批最多请求 5 页。 */
 const FEED_MAX_PAGES = 5
 
 export type RentalFeedArgs = {
   keyword?: string
+  cursor?: string
   sort?: RentalSort
   /** 只列出「能租满 N 天」的商品。 */
   days?: number
@@ -36,19 +40,19 @@ export type RentalFeedArgs = {
 
 export type RentalFeedPage = {
   items: RentalCard[]
-  /** 翻到页数上限时后面还有（与商品域 `truncated` 同一语义）。 */
-  truncated: boolean
+  nextCursor: string | null
 }
 
 /**
- * 广场（公开）。按最新排序翻页拉齐，封顶 5 页。
+ * 广场（公开）。默认按最新排序，每批最多翻 5 页。
  *
  * **游标没前进就不收这一页**（与 `features/listing/api.ts` 的 `fetchMyListings` 同一判据）：
  * 服务端若重复给同一个 cursor，收下等于把同一页叠 5 次。
  */
 export async function fetchRentalFeed(args: RentalFeedArgs = {}): Promise<RentalFeedPage> {
   const items: RentalCard[] = []
-  let cursor: string | undefined
+  let cursor = args.cursor
+  const seen = new Set(cursor === undefined ? [] : [cursor])
   for (let page = 0; page < FEED_MAX_PAGES; page += 1) {
     const payload = await apiRequest(RENTAL_ROUTES.base, {
       query: {
@@ -61,12 +65,13 @@ export async function fetchRentalFeed(args: RentalFeedArgs = {}): Promise<Rental
     })
     const parsed = RentalFeedResponseSchema.parse(payload)
     const next = parsed.nextCursor
-    if (next !== null && next === cursor) return { items, truncated: true }
+    if (next !== null && seen.has(next)) return { items, nextCursor: null }
     items.push(...parsed.items)
-    if (next === null) return { items, truncated: false }
+    if (next === null) return { items, nextCursor: null }
+    seen.add(next)
     cursor = next
   }
-  return { items, truncated: true }
+  return { items, nextCursor: cursor ?? null }
 }
 
 /**
@@ -85,10 +90,10 @@ export async function fetchRentalDetail(id: string): Promise<RentalDetail | null
   }
 }
 
-/** 「我发布的出租」（本人作用域，含待审 / 已下架）。服务端封顶 50 条、不给游标。 */
-export async function fetchMyRentals(): Promise<RentalCard[]> {
-  const payload = await apiRequest(RENTAL_ROUTES.mine)
-  return RentalFeedResponseSchema.parse(payload).items
+/** 「我发布的出租」（本人作用域，含待审 / 已下架）。 */
+export async function fetchMyRentals(cursor?: string): Promise<RentalFeedResponse> {
+  const payload = await apiRequest(RENTAL_ROUTES.mine, { query: { cursor } })
+  return RentalFeedResponseSchema.parse(payload)
 }
 
 /**

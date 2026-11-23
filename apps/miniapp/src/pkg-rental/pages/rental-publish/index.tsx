@@ -7,9 +7,10 @@ import {
   RENTAL_RULE_PRESETS,
   type RentalCreateInput,
 } from '@fish/contracts/rentals/schema'
-import { Image, Input, Text, Textarea, View } from '@tarojs/components'
+import { Button, Image, Input, Text, Textarea, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ICONS } from '@/assets/lib-icons'
 import TopBar from '@/components/top-bar'
 import { useAuthGuard } from '@/features/auth/guard'
 import { createRental } from '@/features/rental/api'
@@ -194,7 +195,11 @@ export default function RentalPublishPage() {
        * 所以跳转单独包一层，失败就退回上一页（页面栈里本来就有）。
        */
       try {
-        await Taro.redirectTo({ url: '/pkg-rental/pages/rental-square/index' })
+        await Taro.redirectTo({
+          url: pending
+            ? '/pkg-rental/pages/rental-mine/index'
+            : `/pkg-rental/pages/rental-detail/index?id=${detail.id}`,
+        })
       } catch {
         await Taro.navigateBack({ delta: 1 }).catch(() => undefined)
       }
@@ -241,13 +246,21 @@ export default function RentalPublishPage() {
       <TopBar variant="glass" spacer back center={<Text className="rp__title">出租发布</Text>} />
 
       <View className="rp__body">
+        <View className="rp__intro">
+          <Text className="rp__heading">发布你的数码好物</Text>
+          <Text className="rp__hint">适用于手机、电脑、相机、耳机等数码产品</Text>
+        </View>
         {/* —— 图片 —— */}
         <View className="rp__card">
-          <Text className="rp__label">物品照片</Text>
+          <View className="rp__section">
+            <Text className="rp__section-title">物品照片</Text>
+            <Text className="rp__hint">{images.length}/9</Text>
+          </View>
           <View className="rp__grid">
-            {images.map((item) => (
+            {images.map((item, index) => (
               <View key={item.objectKey} className="rp__thumb">
                 <Image className="rp__thumb-img" src={item.preview} mode="aspectFill" />
+                {index === 0 ? <Text className="rp__cover-label">封面</Text> : null}
                 <View className="rp__thumb-del" onClick={() => removeImage(item.objectKey)}>
                   ×
                 </View>
@@ -261,7 +274,8 @@ export default function RentalPublishPage() {
             ) : null}
             {objectKeys.length + uploading < 9 ? (
               <View className="rp__thumb rp__thumb--add" onClick={pickAndUpload}>
-                +
+                <Image className="rp__add-icon" src={ICONS.plusBrand} mode="aspectFit" />
+                <Text>添加照片</Text>
               </View>
             ) : null}
           </View>
@@ -270,6 +284,9 @@ export default function RentalPublishPage() {
 
         {/* —— 基本信息 —— */}
         <View className="rp__card">
+          <View className="rp__section">
+            <Text className="rp__section-title">物品信息</Text>
+          </View>
           <Text className="rp__label">标题</Text>
           <Input
             className="rp__input"
@@ -295,42 +312,51 @@ export default function RentalPublishPage() {
           <Text className="rp__label">成色</Text>
           <View className="rp__chips">
             {CONDITION_OPTIONS.map((option) => (
-              <View
+              <Button
                 key={option.value}
                 className={`rp__chip${condition === option.value ? ' is-on' : ''}`}
+                aria-pressed={condition === option.value}
                 onClick={() => setCondition(option.value)}
               >
                 {option.label}
-              </View>
+              </Button>
             ))}
           </View>
         </View>
 
         {/* —— 价格与租期 —— */}
         <View className="rp__card">
-          <Text className="rp__label">日租价（元/天）</Text>
-          <Input
-            className="rp__input"
-            type="digit"
-            value={dailyPrice}
-            placeholder="0.00"
-            onInput={(event) => setDailyPrice(String(event.detail.value))}
-          />
-          {fieldErrors.dailyPrice ? (
-            <Text className="rp__err">{fieldErrors.dailyPrice}</Text>
-          ) : null}
-
-          <Text className="rp__label">{RENTAL_DEPOSIT_LABEL}</Text>
-          <Input
-            className="rp__input"
-            type="digit"
-            value={deposit}
-            placeholder="0"
-            onInput={(event) => setDeposit(String(event.detail.value))}
-          />
+          <View className="rp__section">
+            <Text className="rp__section-title">费用与租期</Text>
+          </View>
+          <View className="rp__row rp__row--fees">
+            <View className="rp__row-item">
+              <Text className="rp__label">日租价（元/天）</Text>
+              <Input
+                className="rp__input rp__input--number"
+                type="digit"
+                value={dailyPrice}
+                placeholder="0.00"
+                onInput={(event) => setDailyPrice(String(event.detail.value))}
+              />
+              {fieldErrors.dailyPrice ? (
+                <Text className="rp__err">{fieldErrors.dailyPrice}</Text>
+              ) : null}
+            </View>
+            <View className="rp__row-item">
+              <Text className="rp__label">{RENTAL_DEPOSIT_LABEL}</Text>
+              <Input
+                className="rp__input rp__input--number"
+                type="digit"
+                value={deposit}
+                placeholder="0"
+                onInput={(event) => setDeposit(String(event.detail.value))}
+              />
+              {fieldErrors.deposit ? <Text className="rp__err">{fieldErrors.deposit}</Text> : null}
+            </View>
+          </View>
           {/* 押金说明常驻在输入框下方 —— 它是「平台不碰钱」的唯一告知点。 */}
           <Text className="rp__notice">{RENTAL_DEPOSIT_NOTICE.short}</Text>
-          {fieldErrors.deposit ? <Text className="rp__err">{fieldErrors.deposit}</Text> : null}
 
           <View className="rp__row">
             <View className="rp__row-item">
@@ -363,7 +389,10 @@ export default function RentalPublishPage() {
 
         {/* —— 出租规则 —— */}
         <View className="rp__card">
-          <Text className="rp__label">出租规则（可选）</Text>
+          <View className="rp__section">
+            <Text className="rp__section-title">出租规则</Text>
+            <Text className="rp__hint">选填</Text>
+          </View>
           <Textarea
             className="rp__textarea"
             value={rules}
@@ -374,7 +403,7 @@ export default function RentalPublishPage() {
           {/* 预置条目：点一下追加到规则文本，减少「漏写关键条款」的情况。 */}
           <View className="rp__chips">
             {RENTAL_RULE_PRESETS.map((preset) => (
-              <View
+              <Button
                 key={preset}
                 className="rp__chip rp__chip--preset"
                 onClick={() =>
@@ -386,23 +415,17 @@ export default function RentalPublishPage() {
                 }
               >
                 {preset.length > 12 ? `${preset.slice(0, 12)}…` : preset}
-              </View>
+              </Button>
             ))}
           </View>
           {fieldErrors.rules ? <Text className="rp__err">{fieldErrors.rules}</Text> : null}
         </View>
-
-        {/* 品类由 M0 冻结为数码，这里如实告知而不是给一个只有一项的选择器。 */}
-        <Text className="rp__footnote">V1 仅支持数码产品出租（手机、电脑、相机、耳机等）</Text>
       </View>
 
       <View className="rp__bar">
-        <View
-          className={`rp__submit${canSubmit ? '' : ' is-off'}`}
-          onClick={canSubmit ? submit : undefined}
-        >
+        <Button className="rp__submit" disabled={!canSubmit} loading={submitting} onClick={submit}>
           {submitting ? '提交中…' : '发布出租'}
-        </View>
+        </Button>
       </View>
     </View>
   )

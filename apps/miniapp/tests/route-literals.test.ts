@@ -459,8 +459,8 @@ function pageDirsOnDisk(): { route: string; file: string }[] {
 }
 
 describe('路由字面量守卫（分包后）', () => {
-  test('解析器没取空：app.config 声明了 53 个页面（5 主包 + 48 分包）', () => {
-    expect(declared.length).toBe(53)
+  test('解析器没取空：app.config 声明了 54 个页面（5 主包 + 49 分包）', () => {
+    expect(declared.length).toBe(54)
   })
 
   test('扫描器没取空：代码里确实抓到路由字面量', () => {

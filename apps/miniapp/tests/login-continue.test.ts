@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { confirmBackTicket } from '../src/features/auth/login-continue'
+import { confirmBackTicket, rentalBookingAfterLogin } from '../src/features/auth/login-continue'
 
 /**
  * 扫码登录「登录后回确认页」的续接判定（#197 审查修复轮 1）。
@@ -45,4 +45,20 @@ describe('confirmBackTicket（真机编码形状优先）', () => {
   test('解码失败的手改链接按原样参与比较 → 不命中（交给下游形状校验的取舍不适用于比较）', () => {
     expect(confirmBackTicket('pkg-auth%2Fpages%2Flogin-confirm%2Findex%zz', TICKET)).toBeNull()
   })
+})
+
+test('租赁登录续接保留已选日期，并拒绝非法日期和商品 ID', () => {
+  const params = {
+    back: 'rental-booking',
+    rentalId: 'lst_01jc000000e008000000000001',
+    startDate: '2026-11-24',
+    endDateExclusive: '2026-11-27',
+  }
+  expect(rentalBookingAfterLogin(params)).toBe(
+    '/pkg-rental/pages/rental-booking/index?id=lst_01jc000000e008000000000001&startDate=2026-11-24&endDateExclusive=2026-11-27',
+  )
+  expect(rentalBookingAfterLogin({ ...params, endDateExclusive: '2026-11-23' })).toBeNull()
+  expect(
+    rentalBookingAfterLogin({ ...params, rentalId: 'invalid&startDate=2026-11-28' }),
+  ).toBeNull()
 })

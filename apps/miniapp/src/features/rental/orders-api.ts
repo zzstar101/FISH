@@ -1,8 +1,11 @@
 import {
+  type RentalAvailabilityChange,
+  RentalAvailabilityChangeResultSchema,
   RentalAvailabilitySchema,
   RentalOrderListSchema,
   type RentalOrderRole,
   RentalOrderSchema,
+  RentalOwnerAvailabilitySchema,
   type RentalRequestInput,
 } from '@fish/contracts/rentals/orders'
 import { RENTAL_ORDER_ROUTES } from '@fish/contracts/rentals/routes'
@@ -17,6 +20,24 @@ export async function fetchRentalAvailability(
     await apiRequest(RENTAL_ORDER_ROUTES.availability(id), {
       query: { startDate, endDateExclusive },
     }),
+  )
+}
+
+export async function fetchOwnerRentalAvailability(
+  id: string,
+  startDate: string,
+  endDateExclusive: string,
+) {
+  return RentalOwnerAvailabilitySchema.parse(
+    await apiRequest(RENTAL_ORDER_ROUTES.ownerAvailability(id), {
+      query: { startDate, endDateExclusive },
+    }),
+  )
+}
+
+export async function changeRentalAvailability(id: string, input: RentalAvailabilityChange) {
+  return RentalAvailabilityChangeResultSchema.parse(
+    await apiRequest(RENTAL_ORDER_ROUTES.ownerAvailability(id), { method: 'PATCH', body: input }),
   )
 }
 

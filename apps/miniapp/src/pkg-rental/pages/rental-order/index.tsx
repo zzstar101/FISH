@@ -22,6 +22,7 @@ import {
   RENTAL_ACTION_LABELS,
   rentalOrderActions,
   rentalStatusLabel,
+  rentalStatusTone,
   rentalTermsComparison,
 } from '../../order-view'
 import RentalTermsChanges from '../../terms-changes'
@@ -125,25 +126,24 @@ function OrderDetail({ id }: { id: string }) {
 
   return (
     <View className="rental-order__content">
-      <View className="rental-order__card">
+      <View className="rental-order__card rental-order__card--ticket">
         <View className="rental-order__row">
-          <Text className="rental-order__title">{order.title}</Text>
-          <Text className="rental-order__status">{rentalStatusLabel(order)}</Text>
+          <Text className="rental-order__headline">{order.title}</Text>
+          <Text className={`rental-order__status is-${rentalStatusTone(order)}`}>
+            {rentalStatusLabel(order)}
+          </Text>
         </View>
-        <Text className="rental-order__body">取物日期 {order.startDate}</Text>
-        <Text className="rental-order__body">归还日期 {order.endDateExclusive}</Text>
+        <View className="rental-order__dates rental-order__dates--seam">
+          <View className="rental-order__date-block">
+            <Text className="rental-order__muted">取物日期</Text>
+            <Text className="rental-order__date">{order.startDate}</Text>
+          </View>
+          <View className="rental-order__date-block">
+            <Text className="rental-order__muted">归还日期</Text>
+            <Text className="rental-order__date">{order.endDateExclusive}</Text>
+          </View>
+        </View>
         <Text className="rental-order__muted">订单号 {order.id}</Text>
-      </View>
-
-      <View className="rental-order__card">
-        <Text className="rental-order__title">订单约定</Text>
-        <Text className="rental-order__body">
-          租金 {formatYuan(order.rentCents)}（{days} 天）
-        </Text>
-        <Text className="rental-order__body">约定押金 {formatYuan(order.terms.depositCents)}</Text>
-        <Text className="rental-order__body">出租规则 · {order.terms.rules ?? '无额外规则'}</Text>
-        <Text className="rental-order__muted">租金与押金由双方自行线下结算。</Text>
-        <Text className="rental-order__muted">{RENTAL_DEPOSIT_NOTICE.full}</Text>
       </View>
 
       {['ACCEPTED', 'IN_USE', 'COMPLETED', 'CANCELLED'].includes(order.status) ? (
@@ -154,6 +154,26 @@ function OrderDetail({ id }: { id: string }) {
           onBusyChange={setHandoverBusy}
         />
       ) : null}
+
+      <View className="rental-order__card">
+        <Text className="rental-order__title">订单约定</Text>
+        <View className="rental-order__pair">
+          <Text>租金（{days} 天）</Text>
+          <Text className="rental-order__amount">{formatYuan(order.rentCents)}</Text>
+        </View>
+        <View className="rental-order__pair">
+          <Text>线下押金</Text>
+          <Text className="rental-order__value">{formatYuan(order.terms.depositCents)}</Text>
+        </View>
+        <View className="rental-order__terms">
+          <Text className="rental-order__subtitle">出租规则</Text>
+          <Text className="rental-order__body">{order.terms.rules ?? '无额外规则'}</Text>
+        </View>
+        <View className="rental-order__notice">
+          <Text className="rental-order__subtitle">线下结算</Text>
+          <Text>租金与押金由双方自行线下结算。{RENTAL_DEPOSIT_NOTICE.full}</Text>
+        </View>
+      </View>
 
       {comparison ? (
         <View className="rental-order__card">
@@ -201,7 +221,7 @@ function OrderDetail({ id }: { id: string }) {
       {failed ? <LoadError onRetry={() => void load()} /> : null}
       {message ? <Text className="rental-order__error">{message}</Text> : null}
       {actions.length ? (
-        <View className="rental-order__row">
+        <View className="rental-order__row rental-order__row--wrap">
           {actions.map((action) => {
             const primary = action === 'accept' || action === 'reconfirm'
             const invalidReconfirm =
@@ -235,7 +255,12 @@ export default function RentalOrderPage() {
   if (status !== 'authed' || !user) return <AuthRequired restoring={status === 'unknown'} />
   return (
     <View className="rental-order">
-      <TopBar variant="glass" spacer back center={<Text>租赁订单详情</Text>} />
+      <TopBar
+        variant="glass"
+        spacer
+        back
+        center={<Text className="rental-order__nav-title">租赁订单详情</Text>}
+      />
       <OrderDetail key={`${user.id}/${id}`} id={id} />
     </View>
   )

@@ -31,6 +31,21 @@ export function rentalStatusLabel(order: RentalOrder) {
   return STATUS_LABELS[order.status]
 }
 
+export function rentalStatusTone(order: RentalOrder) {
+  if (order.requestExpired) return 'off'
+  switch (order.status) {
+    case 'REQUESTED':
+      return 'warn'
+    case 'COMPLETED':
+      return 'ok'
+    case 'ACCEPTED':
+    case 'IN_USE':
+      return 'active'
+    default:
+      return 'off'
+  }
+}
+
 export function rentalOrderActions(order: RentalOrder): RentalOrderAction[] {
   if (order.requestExpired) return []
   if (order.status === 'REQUESTED') {

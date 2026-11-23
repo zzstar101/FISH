@@ -33,7 +33,12 @@ export default function RentalDisputePage() {
   if (status !== 'authed' || !user) return <AuthRequired restoring={status === 'unknown'} />
   return (
     <View className="rdp">
-      <TopBar variant="glass" spacer back center={<Text>租赁争议详情</Text>} />
+      <TopBar
+        variant="glass"
+        spacer
+        back
+        center={<Text className="rdp__nav-title">租赁争议详情</Text>}
+      />
       <Detail key={`${user.id}/${id}`} id={id} />
     </View>
   )
@@ -127,7 +132,7 @@ function Detail({ id }: { id: string }) {
 
   return (
     <View className="rdp__body">
-      <View className="rdp__card">
+      <View className="rdp__card rdp__card--ticket">
         <View className="rdp__top">
           <Text className={`rdp__chip is-${statusMeta.tone}`}>{statusMeta.label}</Text>
           <Text className="rdp__type">{typeMeta.label}</Text>
@@ -144,12 +149,15 @@ function Detail({ id }: { id: string }) {
         <Text className="rdp__line">
           发起人 {dispute.initiator.nickname} · 被诉方 {dispute.respondent.nickname}
         </Text>
-        {dispute.detailText ? (
-          <Text className="rdp__detail">{dispute.detailText}</Text>
-        ) : (
-          <Text className="rdp__muted">未填写补充说明</Text>
-        )}
-        <Text className="rdp__muted">押金与赔付由双方线下协商，平台仅记录争议与处理结论。</Text>
+        <View className="rdp__statement">
+          <Text className="rdp__section">争议说明</Text>
+          {dispute.detailText ? (
+            <Text className="rdp__detail">{dispute.detailText}</Text>
+          ) : (
+            <Text className="rdp__muted">未填写补充说明</Text>
+          )}
+        </View>
+        <Text className="rdp__notice">押金与赔付由双方线下协商，平台仅记录争议与处理结论。</Text>
       </View>
 
       <View className="rdp__card">
@@ -194,7 +202,7 @@ function Detail({ id }: { id: string }) {
       </View>
 
       {dispute.status === 'PENDING' ? (
-        <View className="rdp__card">
+        <View className="rdp__card rdp__card--pending">
           <Text className="rdp__section">处理中</Text>
           <Text className="rdp__muted">管理员正在核实双方材料，结论出来后双方都会收到通知。</Text>
           {dispute.isInitiator ? (
@@ -211,7 +219,7 @@ function Detail({ id }: { id: string }) {
       ) : null}
 
       {dispute.status === 'RESOLVED' ? (
-        <View className="rdp__card">
+        <View className="rdp__card rdp__card--resolved">
           <Text className="rdp__section">
             处理结论 ·{' '}
             {dispute.resolution ? RENTAL_DISPUTE_RESOLUTION_LABEL[dispute.resolution] : ''}
