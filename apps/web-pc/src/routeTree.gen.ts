@@ -25,6 +25,7 @@ import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PublishRouteImport } from './routes/publish'
+import { Route as RentalRouteImport } from './routes/rental'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as VerifyRouteImport } from './routes/verify'
@@ -50,6 +51,9 @@ import { Route as MessagesIndexRouteImport } from './routes/messages.index'
 import { Route as MessagesConversationIdRouteImport } from './routes/messages.$conversationId'
 import { Route as OrdersIndexRouteImport } from './routes/orders.index'
 import { Route as OrdersTransactionIdRouteImport } from './routes/orders.$transactionId'
+import { Route as RentalIndexRouteImport } from './routes/rental.index'
+import { Route as RentalListingIdRouteImport } from './routes/rental.$listingId'
+import { Route as RentalOrdersRouteImport } from './routes/rental.orders'
 import { Route as UsersUserIdRouteImport } from './routes/users.$userId'
 import { Route as WishIndexRouteImport } from './routes/wish.index'
 import { Route as WishWishIdRouteImport } from './routes/wish.$wishId'
@@ -67,6 +71,10 @@ import { Route as AdminReportsReportIdRouteImport } from './routes/admin.reports
 import { Route as AdminTransactionsIndexRouteImport } from './routes/admin.transactions.index'
 import { Route as AdminUsersIndexRouteImport } from './routes/admin.users.index'
 import { Route as AdminUsersUserIdRouteImport } from './routes/admin.users.$userId'
+import { Route as RentalListingIdIndexRouteImport } from './routes/rental.$listingId.index'
+import { Route as RentalListingIdBookRouteImport } from './routes/rental.$listingId.book'
+import { Route as RentalOrdersIndexRouteImport } from './routes/rental.orders.index'
+import { Route as RentalOrdersOrderIdRouteImport } from './routes/rental.orders.$orderId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -146,6 +154,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const PublishRoute = PublishRouteImport.update({
   id: '/publish',
   path: '/publish',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RentalRoute = RentalRouteImport.update({
+  id: '/rental',
+  path: '/rental',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReportsRoute = ReportsRouteImport.update({
@@ -273,6 +286,21 @@ const OrdersTransactionIdRoute = OrdersTransactionIdRouteImport.update({
   path: '/$transactionId',
   getParentRoute: () => OrdersRoute,
 } as any)
+const RentalIndexRoute = RentalIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RentalRoute,
+} as any)
+const RentalListingIdRoute = RentalListingIdRouteImport.update({
+  id: '/$listingId',
+  path: '/$listingId',
+  getParentRoute: () => RentalRoute,
+} as any)
+const RentalOrdersRoute = RentalOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => RentalRoute,
+} as any)
 const UsersUserIdRoute = UsersUserIdRouteImport.update({
   id: '/users/$userId',
   path: '/users/$userId',
@@ -358,6 +386,26 @@ const AdminUsersUserIdRoute = AdminUsersUserIdRouteImport.update({
   path: '/$userId',
   getParentRoute: () => AdminUsersRoute,
 } as any)
+const RentalListingIdIndexRoute = RentalListingIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RentalListingIdRoute,
+} as any)
+const RentalListingIdBookRoute = RentalListingIdBookRouteImport.update({
+  id: '/book',
+  path: '/book',
+  getParentRoute: () => RentalListingIdRoute,
+} as any)
+const RentalOrdersIndexRoute = RentalOrdersIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RentalOrdersRoute,
+} as any)
+const RentalOrdersOrderIdRoute = RentalOrdersOrderIdRouteImport.update({
+  id: '/$orderId',
+  path: '/$orderId',
+  getParentRoute: () => RentalOrdersRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -376,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/orders': typeof OrdersRouteWithChildren
   '/profile': typeof ProfileRoute
   '/publish': typeof PublishRoute
+  '/rental': typeof RentalRouteWithChildren
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
   '/verify': typeof VerifyRoute
@@ -397,12 +446,15 @@ export interface FileRoutesByFullPath {
   '/listing/$listingId': typeof ListingListingIdRoute
   '/messages/$conversationId': typeof MessagesConversationIdRoute
   '/orders/$transactionId': typeof OrdersTransactionIdRoute
+  '/rental/$listingId': typeof RentalListingIdRouteWithChildren
+  '/rental/orders': typeof RentalOrdersRouteWithChildren
   '/users/$userId': typeof UsersUserIdRoute
   '/wish/$wishId': typeof WishWishIdRoute
   '/admin/': typeof AdminIndexRoute
   '/disputes/': typeof DisputesIndexRoute
   '/messages/': typeof MessagesIndexRoute
   '/orders/': typeof OrdersIndexRoute
+  '/rental/': typeof RentalIndexRoute
   '/wish/': typeof WishIndexRoute
   '/admin/disputes/$disputeId': typeof AdminDisputesDisputeIdRoute
   '/admin/feedback/$feedbackId': typeof AdminFeedbackFeedbackIdRoute
@@ -410,6 +462,8 @@ export interface FileRoutesByFullPath {
   '/admin/moderation/$recordId': typeof AdminModerationRecordIdRoute
   '/admin/reports/$reportId': typeof AdminReportsReportIdRoute
   '/admin/users/$userId': typeof AdminUsersUserIdRoute
+  '/rental/$listingId/book': typeof RentalListingIdBookRoute
+  '/rental/orders/$orderId': typeof RentalOrdersOrderIdRoute
   '/admin/audit/': typeof AdminAuditIndexRoute
   '/admin/disputes/': typeof AdminDisputesIndexRoute
   '/admin/feedback/': typeof AdminFeedbackIndexRoute
@@ -418,6 +472,8 @@ export interface FileRoutesByFullPath {
   '/admin/reports/': typeof AdminReportsIndexRoute
   '/admin/transactions/': typeof AdminTransactionsIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
+  '/rental/$listingId/': typeof RentalListingIdIndexRoute
+  '/rental/orders/': typeof RentalOrdersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -450,6 +506,7 @@ export interface FileRoutesByTo {
   '/disputes': typeof DisputesIndexRoute
   '/messages': typeof MessagesIndexRoute
   '/orders': typeof OrdersIndexRoute
+  '/rental': typeof RentalIndexRoute
   '/wish': typeof WishIndexRoute
   '/admin/disputes/$disputeId': typeof AdminDisputesDisputeIdRoute
   '/admin/feedback/$feedbackId': typeof AdminFeedbackFeedbackIdRoute
@@ -457,6 +514,8 @@ export interface FileRoutesByTo {
   '/admin/moderation/$recordId': typeof AdminModerationRecordIdRoute
   '/admin/reports/$reportId': typeof AdminReportsReportIdRoute
   '/admin/users/$userId': typeof AdminUsersUserIdRoute
+  '/rental/$listingId/book': typeof RentalListingIdBookRoute
+  '/rental/orders/$orderId': typeof RentalOrdersOrderIdRoute
   '/admin/audit': typeof AdminAuditIndexRoute
   '/admin/disputes': typeof AdminDisputesIndexRoute
   '/admin/feedback': typeof AdminFeedbackIndexRoute
@@ -465,6 +524,8 @@ export interface FileRoutesByTo {
   '/admin/reports': typeof AdminReportsIndexRoute
   '/admin/transactions': typeof AdminTransactionsIndexRoute
   '/admin/users': typeof AdminUsersIndexRoute
+  '/rental/$listingId': typeof RentalListingIdIndexRoute
+  '/rental/orders': typeof RentalOrdersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -484,6 +545,7 @@ export interface FileRoutesById {
   '/orders': typeof OrdersRouteWithChildren
   '/profile': typeof ProfileRoute
   '/publish': typeof PublishRoute
+  '/rental': typeof RentalRouteWithChildren
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
   '/verify': typeof VerifyRoute
@@ -505,12 +567,15 @@ export interface FileRoutesById {
   '/listing/$listingId': typeof ListingListingIdRoute
   '/messages/$conversationId': typeof MessagesConversationIdRoute
   '/orders/$transactionId': typeof OrdersTransactionIdRoute
+  '/rental/$listingId': typeof RentalListingIdRouteWithChildren
+  '/rental/orders': typeof RentalOrdersRouteWithChildren
   '/users/$userId': typeof UsersUserIdRoute
   '/wish/$wishId': typeof WishWishIdRoute
   '/admin/': typeof AdminIndexRoute
   '/disputes/': typeof DisputesIndexRoute
   '/messages/': typeof MessagesIndexRoute
   '/orders/': typeof OrdersIndexRoute
+  '/rental/': typeof RentalIndexRoute
   '/wish/': typeof WishIndexRoute
   '/admin/disputes/$disputeId': typeof AdminDisputesDisputeIdRoute
   '/admin/feedback/$feedbackId': typeof AdminFeedbackFeedbackIdRoute
@@ -518,6 +583,8 @@ export interface FileRoutesById {
   '/admin/moderation/$recordId': typeof AdminModerationRecordIdRoute
   '/admin/reports/$reportId': typeof AdminReportsReportIdRoute
   '/admin/users/$userId': typeof AdminUsersUserIdRoute
+  '/rental/$listingId/book': typeof RentalListingIdBookRoute
+  '/rental/orders/$orderId': typeof RentalOrdersOrderIdRoute
   '/admin/audit/': typeof AdminAuditIndexRoute
   '/admin/disputes/': typeof AdminDisputesIndexRoute
   '/admin/feedback/': typeof AdminFeedbackIndexRoute
@@ -526,6 +593,8 @@ export interface FileRoutesById {
   '/admin/reports/': typeof AdminReportsIndexRoute
   '/admin/transactions/': typeof AdminTransactionsIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
+  '/rental/$listingId/': typeof RentalListingIdIndexRoute
+  '/rental/orders/': typeof RentalOrdersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -546,6 +615,7 @@ export interface FileRouteTypes {
     | '/orders'
     | '/profile'
     | '/publish'
+    | '/rental'
     | '/reports'
     | '/search'
     | '/verify'
@@ -567,12 +637,15 @@ export interface FileRouteTypes {
     | '/listing/$listingId'
     | '/messages/$conversationId'
     | '/orders/$transactionId'
+    | '/rental/$listingId'
+    | '/rental/orders'
     | '/users/$userId'
     | '/wish/$wishId'
     | '/admin/'
     | '/disputes/'
     | '/messages/'
     | '/orders/'
+    | '/rental/'
     | '/wish/'
     | '/admin/disputes/$disputeId'
     | '/admin/feedback/$feedbackId'
@@ -580,6 +653,8 @@ export interface FileRouteTypes {
     | '/admin/moderation/$recordId'
     | '/admin/reports/$reportId'
     | '/admin/users/$userId'
+    | '/rental/$listingId/book'
+    | '/rental/orders/$orderId'
     | '/admin/audit/'
     | '/admin/disputes/'
     | '/admin/feedback/'
@@ -588,6 +663,8 @@ export interface FileRouteTypes {
     | '/admin/reports/'
     | '/admin/transactions/'
     | '/admin/users/'
+    | '/rental/$listingId/'
+    | '/rental/orders/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -620,6 +697,7 @@ export interface FileRouteTypes {
     | '/disputes'
     | '/messages'
     | '/orders'
+    | '/rental'
     | '/wish'
     | '/admin/disputes/$disputeId'
     | '/admin/feedback/$feedbackId'
@@ -627,6 +705,8 @@ export interface FileRouteTypes {
     | '/admin/moderation/$recordId'
     | '/admin/reports/$reportId'
     | '/admin/users/$userId'
+    | '/rental/$listingId/book'
+    | '/rental/orders/$orderId'
     | '/admin/audit'
     | '/admin/disputes'
     | '/admin/feedback'
@@ -635,6 +715,8 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/transactions'
     | '/admin/users'
+    | '/rental/$listingId'
+    | '/rental/orders'
   id:
     | '__root__'
     | '/'
@@ -653,6 +735,7 @@ export interface FileRouteTypes {
     | '/orders'
     | '/profile'
     | '/publish'
+    | '/rental'
     | '/reports'
     | '/search'
     | '/verify'
@@ -674,12 +757,15 @@ export interface FileRouteTypes {
     | '/listing/$listingId'
     | '/messages/$conversationId'
     | '/orders/$transactionId'
+    | '/rental/$listingId'
+    | '/rental/orders'
     | '/users/$userId'
     | '/wish/$wishId'
     | '/admin/'
     | '/disputes/'
     | '/messages/'
     | '/orders/'
+    | '/rental/'
     | '/wish/'
     | '/admin/disputes/$disputeId'
     | '/admin/feedback/$feedbackId'
@@ -687,6 +773,8 @@ export interface FileRouteTypes {
     | '/admin/moderation/$recordId'
     | '/admin/reports/$reportId'
     | '/admin/users/$userId'
+    | '/rental/$listingId/book'
+    | '/rental/orders/$orderId'
     | '/admin/audit/'
     | '/admin/disputes/'
     | '/admin/feedback/'
@@ -695,6 +783,8 @@ export interface FileRouteTypes {
     | '/admin/reports/'
     | '/admin/transactions/'
     | '/admin/users/'
+    | '/rental/$listingId/'
+    | '/rental/orders/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -714,6 +804,7 @@ export interface RootRouteChildren {
   OrdersRoute: typeof OrdersRouteWithChildren
   ProfileRoute: typeof ProfileRoute
   PublishRoute: typeof PublishRoute
+  RentalRoute: typeof RentalRouteWithChildren
   ReportsRoute: typeof ReportsRoute
   SearchRoute: typeof SearchRoute
   VerifyRoute: typeof VerifyRoute
@@ -834,6 +925,13 @@ declare module '@tanstack/react-router' {
       path: '/publish'
       fullPath: '/publish'
       preLoaderRoute: typeof PublishRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rental': {
+      id: '/rental'
+      path: '/rental'
+      fullPath: '/rental'
+      preLoaderRoute: typeof RentalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reports': {
@@ -1011,6 +1109,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdersTransactionIdRouteImport
       parentRoute: typeof OrdersRoute
     }
+    '/rental/': {
+      id: '/rental/'
+      path: '/'
+      fullPath: '/rental/'
+      preLoaderRoute: typeof RentalIndexRouteImport
+      parentRoute: typeof RentalRoute
+    }
+    '/rental/$listingId': {
+      id: '/rental/$listingId'
+      path: '/$listingId'
+      fullPath: '/rental/$listingId'
+      preLoaderRoute: typeof RentalListingIdRouteImport
+      parentRoute: typeof RentalRoute
+    }
+    '/rental/orders': {
+      id: '/rental/orders'
+      path: '/orders'
+      fullPath: '/rental/orders'
+      preLoaderRoute: typeof RentalOrdersRouteImport
+      parentRoute: typeof RentalRoute
+    }
     '/users/$userId': {
       id: '/users/$userId'
       path: '/users/$userId'
@@ -1129,6 +1248,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/users/$userId'
       preLoaderRoute: typeof AdminUsersUserIdRouteImport
       parentRoute: typeof AdminUsersRoute
+    }
+    '/rental/$listingId/': {
+      id: '/rental/$listingId/'
+      path: '/'
+      fullPath: '/rental/$listingId/'
+      preLoaderRoute: typeof RentalListingIdIndexRouteImport
+      parentRoute: typeof RentalListingIdRoute
+    }
+    '/rental/$listingId/book': {
+      id: '/rental/$listingId/book'
+      path: '/book'
+      fullPath: '/rental/$listingId/book'
+      preLoaderRoute: typeof RentalListingIdBookRouteImport
+      parentRoute: typeof RentalListingIdRoute
+    }
+    '/rental/orders/': {
+      id: '/rental/orders/'
+      path: '/'
+      fullPath: '/rental/orders/'
+      preLoaderRoute: typeof RentalOrdersIndexRouteImport
+      parentRoute: typeof RentalOrdersRoute
+    }
+    '/rental/orders/$orderId': {
+      id: '/rental/orders/$orderId'
+      path: '/$orderId'
+      fullPath: '/rental/orders/$orderId'
+      preLoaderRoute: typeof RentalOrdersOrderIdRouteImport
+      parentRoute: typeof RentalOrdersRoute
     }
   }
 }
@@ -1317,6 +1464,49 @@ const OrdersRouteChildren: OrdersRouteChildren = {
 const OrdersRouteWithChildren =
   OrdersRoute._addFileChildren(OrdersRouteChildren)
 
+interface RentalListingIdRouteChildren {
+  RentalListingIdBookRoute: typeof RentalListingIdBookRoute
+  RentalListingIdIndexRoute: typeof RentalListingIdIndexRoute
+}
+
+const RentalListingIdRouteChildren: RentalListingIdRouteChildren = {
+  RentalListingIdBookRoute: RentalListingIdBookRoute,
+  RentalListingIdIndexRoute: RentalListingIdIndexRoute,
+}
+
+const RentalListingIdRouteWithChildren = RentalListingIdRoute._addFileChildren(
+  RentalListingIdRouteChildren,
+)
+
+interface RentalOrdersRouteChildren {
+  RentalOrdersOrderIdRoute: typeof RentalOrdersOrderIdRoute
+  RentalOrdersIndexRoute: typeof RentalOrdersIndexRoute
+}
+
+const RentalOrdersRouteChildren: RentalOrdersRouteChildren = {
+  RentalOrdersOrderIdRoute: RentalOrdersOrderIdRoute,
+  RentalOrdersIndexRoute: RentalOrdersIndexRoute,
+}
+
+const RentalOrdersRouteWithChildren = RentalOrdersRoute._addFileChildren(
+  RentalOrdersRouteChildren,
+)
+
+interface RentalRouteChildren {
+  RentalListingIdRoute: typeof RentalListingIdRouteWithChildren
+  RentalOrdersRoute: typeof RentalOrdersRouteWithChildren
+  RentalIndexRoute: typeof RentalIndexRoute
+}
+
+const RentalRouteChildren: RentalRouteChildren = {
+  RentalListingIdRoute: RentalListingIdRouteWithChildren,
+  RentalOrdersRoute: RentalOrdersRouteWithChildren,
+  RentalIndexRoute: RentalIndexRoute,
+}
+
+const RentalRouteWithChildren =
+  RentalRoute._addFileChildren(RentalRouteChildren)
+
 interface WishRouteChildren {
   WishWishIdRoute: typeof WishWishIdRoute
   WishIndexRoute: typeof WishIndexRoute
@@ -1346,6 +1536,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrdersRoute: OrdersRouteWithChildren,
   ProfileRoute: ProfileRoute,
   PublishRoute: PublishRoute,
+  RentalRoute: RentalRouteWithChildren,
   ReportsRoute: ReportsRoute,
   SearchRoute: SearchRoute,
   VerifyRoute: VerifyRoute,

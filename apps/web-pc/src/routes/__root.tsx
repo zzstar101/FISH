@@ -44,6 +44,24 @@ function RootChrome() {
   const pathname = rawPathname.replace(/\/+$/, '') || '/'
   const isAuthPage = pathname === '/login'
   const isPublicListing = Boolean(matchRoute({ to: '/listing/$listingId' }))
+  /**
+   * 租赁广场与出租详情是**公开只读页**（#712）：服务端 `/rentals` 与
+   * `/rentals/:id` 都不挂 `requireAuth`，未登录访客也该能浏览（与出售首页同一口径）。
+   * 预约页（`/book`）与订单区（`/rental/orders*`）仍走登录守卫 —— 它们会发写请求 / 读本人数据。
+   *
+   * ⚠️ **不能用 `matchRoute({ to: '/rental/$listingId' })` 判定**：`matchRoute` 对单条路由做的是
+   * 参数段通配匹配，`/rental/orders` 会命中 `$listingId = 'orders'`（审查 P1-2 实测），
+   * 于是订单列表页被当成公开详情放过了 `RequireAuth`。这里按**路径段数**判：
+   * 只有恰好 `/rental` 或 `/rental/<一段>` 才是公开的；`/rental/orders` 也因此被排除，
+   * 再显式排除 `/rental/orders*` 前缀（两种情况都写出来，避免读者以为只靠段数）。
+   */
+  const rentalSegments = pathname.startsWith('/rental') ? pathname.split('/').filter(Boolean) : []
+  const isRentalOrdersArea = pathname === '/rental/orders' || pathname.startsWith('/rental/orders/')
+  const isPublicRental =
+    !isRentalOrdersArea &&
+    (rentalSegments.length === 1 ||
+      // `/rental/<id>` 是详情；`/rental/<id>/book` 是预约（要求登录），段数 3 已排除。
+      (rentalSegments.length === 2 && rentalSegments[0] === 'rental'))
   const isPublicProfile = Boolean(matchRoute({ to: '/users/$userId' }))
   /**
    * 管理后台走独立壳（#467）：与用户侧交易页面区分，同样受登录守卫；管理员身份由
@@ -59,7 +77,7 @@ function RootChrome() {
     )
   }
   if (isAuthPage) return <Outlet />
-  if (isPublicListing || isPublicProfile) return <PcShell />
+  if (isPublicListing || isPublicProfile || isPublicRental) return <PcShell />
   if (isAdminArea) {
     return (
       <RequireAuth>
