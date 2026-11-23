@@ -54,3 +54,41 @@ describe('notifications API', () => {
     ])
   })
 })
+
+/**
+ * #711 审查 F6 回归：租赁类通知必须带 `X-Fish-Rental-Notifications` 才可见。
+ *
+ * 服务端 `projectable` 默认过滤 `type = 'RENTAL'`；PC 此前不带该头，导致租赁订单里程碑
+ * 与到期提醒在 PC 上永远看不到（而 `notification-view.ts` 已为其写了文案分支 = 死代码）。
+ */
+describe('租赁通知请求头', () => {
+  test('列表 / 未读数 / 标记已读都带 X-Fish-Rental-Notifications', async () => {
+    const calls: { url: string; headers?: HeadersInit }[] = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), headers: init?.headers })
+      const body =
+        String(input).includes('unread-count') || String(input).includes('/unread')
+          ? { unreadCount: 0 }
+          : { items: [], nextCursor: undefined }
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch
+    try {
+      const { fetchNotifications, fetchUnreadNotificationCount, markNotificationRead } =
+        await import('./api')
+      await fetchNotifications()
+      await fetchUnreadNotificationCount()
+      await markNotificationRead('ntf_00000000000000000000000000').catch(() => undefined)
+    } finally {
+      globalThis.fetch = original
+    }
+    expect(calls.length).toBeGreaterThanOrEqual(2)
+    for (const call of calls) {
+      const headers = new Headers(call.headers)
+      expect(headers.get('X-Fish-Rental-Notifications')).toBe('1')
+    }
+  })
+})

@@ -4,6 +4,7 @@ import { newId } from '@fish/db/ids'
 import { listings } from '@fish/db/schema/listings'
 import { notifications } from '@fish/db/schema/notifications'
 import {
+  rentalHandoverConfirmations,
   rentalOrderEvents,
   rentalOrderReminders,
   rentalOrders,
@@ -75,6 +76,10 @@ async function seedOrder(input: {
   days?: number
   expiresInMs?: number
   pickedUp?: boolean
+  /** `'owner'` = 只有出租人确认取物（东西还没交到承租人手上）。默认双方都确认。 */
+  pickup?: 'both' | 'owner'
+  /** 已发起归还（`return_started_at` 非空但未 `returned_at`）：提醒不该再催。 */
+  returnStarted?: boolean
   returned?: boolean
 }): Promise<{ orderId: string; ownerId: string; renterId: string }> {
   const ownerId = await seedUser('到期提醒出租人')
@@ -125,14 +130,36 @@ async function seedOrder(input: {
     maxDays: 90,
     createdAt,
     expiresAt,
-    // 提醒只看「已取物、未归还」，两个事实由 helper 一起给，避免调用方漏一个。
+    /*
+     * 提醒判据是**双方**的 PICKUP 交接确认（见 `dueOrders` 的注释）：`firstPickupConfirmedAt`
+     * 只记任一方首次确认，单方确认也会非空，所以夹具必须把确认行一起造出来，否则「已取物」的用例
+     * 在实现修正后会全部落空。`pickedUp` 仍保留给 `firstPickupConfirmedAt` 列（订单详情的展示用）。
+     */
     firstPickupConfirmedAt: input.pickedUp ? new Date(now.getTime() - DAY_MS) : null,
     // `rental_orders_handover_chronology` 要求 returnStartedAt >= firstPickupConfirmedAt
     // 且 returnedAt 必须在 returnStartedAt 之后 —— 已归还的单要把中间那个时刻一起给。
-    returnStartedAt: input.returned ? new Date(now.getTime() - HOUR_MS) : null,
+    returnStartedAt: input.returned
+      ? new Date(now.getTime() - HOUR_MS)
+      : input.returnStarted
+        ? new Date(now.getTime() - HOUR_MS)
+        : null,
     returnedAt: input.returned ? now : null,
     acceptedAt: input.status === 'REQUESTED' ? null : now,
   })
+
+  // 取物确认行：`pickup: 'both'` 双方都确认（真正在承租人手上）、`'owner'` 只出租人确认。
+  if (input.pickedUp) {
+    const phases: { actorId: string; phase: 'PICKUP' }[] = [{ actorId: ownerId, phase: 'PICKUP' }]
+    if (input.pickup !== 'owner') phases.push({ actorId: renterId, phase: 'PICKUP' })
+    await db.insert(rentalHandoverConfirmations).values(
+      phases.map((entry) => ({
+        orderId,
+        phase: entry.phase,
+        actorId: entry.actorId,
+        createdAt: new Date(now.getTime() - DAY_MS),
+      })),
+    )
+  }
   return { orderId, ownerId, renterId }
 }
 
@@ -258,7 +285,7 @@ describe('到期 / 逾期提醒（#711）', () => {
     expect(result.reminded).toBeGreaterThanOrEqual(2)
   })
 
-  test('重跑同一自然日不重复提醒（台账已存在 → skipped，通知不增）', async () => {
+  test('重跑同一自然日不重复提醒（候选集已排除今天提醒过的单 → 一条都不再处理）', async () => {
     const { orderId, ownerId, renterId } = await seedOrder({
       status: 'IN_USE',
       startOffsetDays: 0,
@@ -272,7 +299,13 @@ describe('到期 / 逾期提醒（#711）', () => {
     expect(await remindersOf(orderId)).toHaveLength(2)
     expect(await notificationCountOf(ownerId)).toBe(1)
     expect(await notificationCountOf(renterId)).toBe(1)
-    expect(second.skipped).toBeGreaterThanOrEqual(2)
+    /*
+     * 更强的保证：修掉「已提醒单永久占住队头」之后，第二轮**连候选都进不去**
+     * （`NOT EXISTS` 反连接），所以 `reminded + skipped` 都是 0 —— 不是靠撞台账去重。
+     */
+    expect(second.reminded).toBe(0)
+    expect(second.skipped).toBe(0)
+    expect(second.failed).toBe(0)
   })
 
   test('已过最后租用日发 RETURN_OVERDUE（与 RETURN_DUE 分属不同 kind）', async () => {
@@ -367,6 +400,93 @@ describe('到期 / 逾期提醒（#711）', () => {
     expect(await notificationCountOf(renterId)).toBe(1)
   })
 
+  test('队头饥饿回归：已提醒的旧单不会挡住新到期单（审查 F1）', async () => {
+    // 造 3 张更早到期的逾期单（limit 压到 2，模拟批次被占满）。
+    const stale = []
+    for (let i = 0; i < 3; i += 1) {
+      stale.push(
+        await seedOrder({
+          status: 'IN_USE',
+          startOffsetDays: -30 - i,
+          days: 2,
+          pickedUp: true,
+        }),
+      )
+    }
+    await sendDueRentalReminders({ db, limit: 2 })
+    await sendDueRentalReminders({ db, limit: 2 })
+
+    // 现在来一张今天到期的新单：它必须在这一轮拿到提醒，而不是被旧单永久挤掉。
+    const fresh = await seedOrder({
+      status: 'IN_USE',
+      startOffsetDays: 0,
+      days: 1,
+      pickedUp: true,
+    })
+    const result = await sendDueRentalReminders({ db, limit: 2 })
+
+    expect(await remindersOf(fresh.orderId)).toHaveLength(2)
+    expect(result.reminded).toBeGreaterThanOrEqual(2)
+    // 旧单各自只有一天一条（kind 相同、日期不同），不会重复堆叠。
+    for (const order of stale) {
+      expect(await remindersOf(order.orderId)).toHaveLength(2)
+    }
+  })
+
+  test('单方取物确认不催还（东西还没交到承租人手上，审查 F3）', async () => {
+    const { orderId } = await seedOrder({
+      status: 'ACCEPTED',
+      startOffsetDays: -3,
+      days: 1,
+      pickedUp: true,
+      pickup: 'owner',
+    })
+
+    const result = await sendDueRentalReminders({ db, limit: 1_000 })
+
+    expect(await remindersOf(orderId)).toHaveLength(0)
+    expect(result.reminded).toBe(0)
+  })
+
+  test('已发起归还（return_started_at 非空）不再催（审查 F4）', async () => {
+    const { orderId } = await seedOrder({
+      status: 'IN_USE',
+      startOffsetDays: -3,
+      days: 1,
+      pickedUp: true,
+      returnStarted: true,
+    })
+
+    const result = await sendDueRentalReminders({ db, limit: 1_000 })
+
+    expect(await remindersOf(orderId)).toHaveLength(0)
+    expect(result.reminded).toBe(0)
+  })
+
+  test('双方都已注销的单不进候选，不会堵住队列（审查 F2）', async () => {
+    const dead = await seedOrder({
+      status: 'IN_USE',
+      startOffsetDays: -30,
+      days: 2,
+      pickedUp: true,
+    })
+    // 双方注销：既不能发提醒，也不该占住队头。
+    const sqlUpdate = sql`UPDATE users SET account_status = 'DELETED' WHERE id IN (${sql`${dead.ownerId}::uuid`}, ${sql`${dead.renterId}::uuid`})`
+    await db.execute(sqlUpdate)
+
+    const fresh = await seedOrder({
+      status: 'IN_USE',
+      startOffsetDays: 0,
+      days: 1,
+      pickedUp: true,
+    })
+    const result = await sendDueRentalReminders({ db, limit: 1 })
+
+    expect(await remindersOf(dead.orderId)).toHaveLength(0)
+    expect(await remindersOf(fresh.orderId)).toHaveLength(2)
+    expect(result.reminded).toBeGreaterThanOrEqual(2)
+  })
+
   test('提醒通知的 payload 是裸 UUID + rentalReminder，且不带 rentalEvent', async () => {
     const { orderId, ownerId } = await seedOrder({
       status: 'IN_USE',
@@ -452,6 +572,11 @@ describe('提醒台账的结构约束（#711）', () => {
       recipientId: ownerId,
     })
 
+    // 先清交接确认行（`rental_handover_confirmations` 对订单是 NO ACTION）：
+    // 本用例只验台账的级联方向，删订单前要把其它引用它的行一并清掉。
+    await db
+      .delete(rentalHandoverConfirmations)
+      .where(eq(rentalHandoverConfirmations.orderId, orderId))
     await db.execute(sql`DELETE FROM rental_orders WHERE id = ${orderId}`)
 
     expect(await db.$count(rentalOrderReminders, eq(rentalOrderReminders.orderId, orderId))).toBe(0)

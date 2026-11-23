@@ -10,6 +10,7 @@ import {
   rentalOrders,
 } from '@fish/db/schema/rental-orders'
 import { and, eq, sql } from 'drizzle-orm'
+import { errorMessage, logErrorEvent } from '../log'
 
 /**
  * 租赁申请的过期终结（#711 RNT-07）。
@@ -120,12 +121,11 @@ export async function expireStaleRentalRequests(input: {
  * - `RETURN_OVERDUE`：`end_date_exclusive - 1 < today` 且未归还，**每个上海自然日一条**。
  * - 收件人是**订单双方**（出租人要收、承租人该还），跳过已注销账号（`account_status = 'DELETED'`）。
  *
- * ## 谁能收到：只看「还在履约中」
+ * ## 谁能收到：只看「东西确实在承租人手上」
  *
- * 判据是「首次取物确认存在、尚未完成归还」（`first_pickup_confirmed_at IS NOT NULL AND
- * returned_at IS NULL`）—— 这与 `rentalOrders` 上的 `item_in_custody` 部分唯一索引同口径。
- * `ACCEPTED` 但双方都还没取物的单不该催归还（东西还在出租人手上），`COMPLETED` / `CANCELLED`
- * 更不该。
+ * 判据是**双方**的 `PICKUP` 交接确认都存在（见 `dueOrders` 的注释与 SQL）。不能只用
+ * `first_pickup_confirmed_at`：它只记任一方首次确认，会把「出租人单方点了确认、还没交付」的
+ * 单也算进来并催双方归还（审查 F3）。`COMPLETED` / `CANCELLED` 由 `returned_at IS NULL` 排除。
  *
  * ## 幂等
  *
@@ -135,6 +135,11 @@ export async function expireStaleRentalRequests(input: {
  *
  * 台账与通知在**同一事务**：通知写失败则台账回滚，下一轮重试仍是「没提醒过」。反过来留台账
  * 不留通知，用户就永久收不到那一天的提醒。
+ *
+ * ## 队列收敛
+ *
+ * 候选集用 `NOT EXISTS` 排除「该单今天已有台账行」的订单，并排除「双方都已注销」的订单 ——
+ * 两者缺一都会让同一批单永久占据 `LIMIT` 名额，新到期单永远轮不到（审查 F1/F2）。
  */
 
 export type RentalReminderResult = {
@@ -142,6 +147,8 @@ export type RentalReminderResult = {
   reminded: number
   /** 因台账已存在（并发 / 重试）而跳过的条数。 */
   skipped: number
+  /** 事务失败的单方数（该单该方下一轮重试）。 */
+  failed: number
 }
 
 type DueOrderRow = {
@@ -156,6 +163,39 @@ type DueOrderRow = {
  * 取「需要提醒的订单」。**一条 SQL 出全量**：逾期天数、最后租用日、双方 id 都在同一快照里，
  * 避免「先查出候选、再逐行读 today」时两次查询跨日。
  */
+/**
+ * 取「今天还需要提醒、且今天尚未提醒过的订单」。
+ *
+ * ## 为什么必须做「已提醒」反连接（审查 F1/F2）
+ *
+ * 台账去重只保证「同一单同一天只提醒一次」，**不会把已提醒的单移出候选集**。若候选集只按
+ * `end_date_exclusive` 升序取前 N 条，长期未归还的单会永远占着队头：每一轮都取回同一批、
+ * 每一条都撞台账 → `skipped`，排在后面的新到期单永远轮不到（实测 100 张逾期单 + 1 张当日
+ * 到期单，连续两轮新单一条台账都没写）。
+ *
+ * 所以候选集用 `NOT EXISTS` 排除「该单今天已经有台账行」的订单 —— 按 `(order_id, reminder_date)`
+ * 而不是 `(order_id, kind, reminder_date, recipient_id)` 判：一单今天的提醒要么整体做完、
+ * 要么整体没做，不该出现「一方已提醒、另一方漏」的中间态把整单留在队头。
+ *
+ * ## 谁能收到：只看「还在履约中」
+ *
+ * **必须双方都完成取物确认**。`first_pickup_confirmed_at` 只记录**任一方**首次确认的时刻
+ * （见 `handover.ts` 的 `mayStartReturn` 注释），因此单靠它会把「出租人单方点了确认、
+ * 东西还没交到承租人手上」的单也算进来，并向双方推送「请尽快归还」（审查 F3 实测可复现）。
+ * 判据改为「双方 `rental_handover_confirmations` 的 `PICKUP` 行都存在」，与 `mayStartReturn` 同源。
+ *
+ * ## 已进入归还流程的不再催
+ *
+ * `return_started_at` 非空 = 已在归还确认中，继续每天推「已逾期」是骚扰（审查 F4）。
+ *
+ * ## 队列必须收敛（审查 F2）
+ *
+ * 收件人全被过滤（双方都已注销）时，内层循环一次都不执行 → **台账不落行** → 该单每轮重新入队，
+ * 永不清空。所以这种情况也要写一行哨兵台账（`recipient_id` 为空不允许，DB 是 NOT NULL），
+ * 这里改为「以发起人以外的一方…」不可行，故采用：**只对仍有有效收件人的单入候选**
+ * （SQL 里 `EXISTS user WHERE account_status <> 'DELETED'`）。这样无收件人的单不进候选集，
+ * 既不会堵住队列，也不会凭空写一行业务上无意义的台账。
+ */
 async function dueOrders(db: Db, limit: number): Promise<{ today: string; orders: DueOrderRow[] }> {
   const result = await db.execute(sql`
     WITH clock AS (
@@ -167,10 +207,30 @@ async function dueOrders(db: Db, limit: number): Promise<{ today: string; orders
            o.renter_id::text AS renter_id,
            to_char((o.end_date_exclusive - 1)::date, 'YYYY-MM-DD') AS last_day
     FROM rental_orders o, clock
-    WHERE o.first_pickup_confirmed_at IS NOT NULL
-      AND o.returned_at IS NULL
-      -- 提醒只在「最后租用日当天或之后」发生；未到期的单一行都不取。
+    WHERE o.returned_at IS NULL
+      -- 已进入归还流程的不再催（还在确认中，不是逾期不还）。
+      AND o.return_started_at IS NULL
+      -- 双方都完成取物确认才算「东西在承租人手上」（单方确认不算，见函数注释）。
+      AND EXISTS (
+        SELECT 1 FROM rental_handover_confirmations c1
+        WHERE c1.order_id = o.id AND c1.phase = 'PICKUP' AND c1.actor_id = o.owner_id
+      )
+      AND EXISTS (
+        SELECT 1 FROM rental_handover_confirmations c2
+        WHERE c2.order_id = o.id AND c2.phase = 'PICKUP' AND c2.actor_id = o.renter_id
+      )
+      -- 提醒只在「最后租用日当天或之后」发生。
       AND (o.end_date_exclusive - 1) <= clock.today::date
+      -- 至少一方仍可接收（双方都注销的单不进候选，否则它永远排在最前面且拿不到收件人）。
+      AND EXISTS (
+        SELECT 1 FROM users u
+        WHERE u.id IN (o.owner_id, o.renter_id) AND u.account_status <> 'DELETED'
+      )
+      -- 今天已经提醒过整单 → 出候选（否则队头永远是同一批已提醒的单）。
+      AND NOT EXISTS (
+        SELECT 1 FROM rental_order_reminders r
+        WHERE r.order_id = o.id AND r.reminder_date = clock.today::date
+      )
     ORDER BY o.end_date_exclusive, o.id
     LIMIT ${limit}
   `)
@@ -198,7 +258,7 @@ export async function sendDueRentalReminders(input: {
 }): Promise<RentalReminderResult> {
   const { db } = input
   const { today, orders } = await dueOrders(db, input.limit ?? RENTAL_EXPIRY_BATCH_SIZE)
-  const result: RentalReminderResult = { reminded: 0, skipped: 0 }
+  const result: RentalReminderResult = { reminded: 0, skipped: 0, failed: 0 }
   // 上海自然日没读出来 = 时钟查询失败：不猜日期，直接返回空（下一轮再试）。
   if (!today) return result
 
@@ -208,35 +268,49 @@ export async function sendDueRentalReminders(input: {
     // 账户已注销的一方不再收到任何提醒（对外也不再展示它的行为）。
     const recipients = await activeRecipients(db, [order.ownerId, order.renterId])
     for (const recipientId of recipients) {
-      const written = await db.transaction(async (tx) => {
-        const inserted = await tx
-          .insert(rentalOrderReminders)
-          .values({
+      /*
+       * 逐方隔离：一方的事务失败不能中断同一单的另一方（否则另一方本轮收不到提醒，
+       * 而台账已经为前一方落行，整单今天不会再进候选）。失败计 `failed`，下一轮重试。
+       */
+      try {
+        const written = await db.transaction(async (tx) => {
+          const inserted = await tx
+            .insert(rentalOrderReminders)
+            .values({
+              id: newId(),
+              orderId: order.id,
+              kind,
+              reminderDate: today,
+              recipientId,
+              createdAt: sql`clock_timestamp()`,
+            })
+            .onConflictDoNothing()
+            .returning({ id: rentalOrderReminders.id })
+          if (inserted.length === 0) return false
+          await tx.insert(notifications).values({
             id: newId(),
-            orderId: order.id,
-            kind,
-            reminderDate: today,
-            recipientId,
-            createdAt: sql`clock_timestamp()`,
+            userId: recipientId,
+            // 复用既有的 RENTAL 类型：端上按 `payload.rentalReminder` 渲染文案，
+            // 与订单里程碑（`rentalEvent`）区分开。
+            type: 'RENTAL' satisfies NotificationType,
+            payload: jsonParam({
+              rentalOrderId: order.id,
+              rentalReminder: kind,
+            }),
           })
-          .onConflictDoNothing()
-          .returning({ id: rentalOrderReminders.id })
-        if (inserted.length === 0) return false
-        await tx.insert(notifications).values({
-          id: newId(),
-          userId: recipientId,
-          // 复用既有的 RENTAL 类型：端上按 `payload.rentalReminder` 渲染文案，
-          // 与订单里程碑（`rentalEvent`）区分开。
-          type: 'RENTAL' satisfies NotificationType,
-          payload: jsonParam({
-            rentalOrderId: order.id,
-            rentalReminder: kind,
-          }),
+          return true
         })
-        return true
-      })
-      if (written) result.reminded += 1
-      else result.skipped += 1
+        if (written) result.reminded += 1
+        else result.skipped += 1
+      } catch (error) {
+        result.failed += 1
+        // 用 `errorMessage` 而不是 `error.message`：drizzle 的 message 带 SQL 与绑定参数。
+        logErrorEvent({
+          event: 'rental.reminder',
+          orderId: order.id,
+          reason: errorMessage(error),
+        })
+      }
     }
   }
   return result

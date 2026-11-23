@@ -37,7 +37,7 @@ import {
   VisualSourceImageError,
 } from './jobs/visual-embedding/handlers'
 import { createVisualMaintenance } from './jobs/visual-embedding/maintenance'
-import { elapsedMs, logErrorEvent, logEvent } from './log'
+import { elapsedMs, errorMessage, logErrorEvent, logEvent } from './log'
 import { createWorkerMediaStorage } from './media-storage'
 
 const POLL_INTERVAL_MS = 1000
@@ -321,8 +321,9 @@ async function runRentalExpiryAndReminders(): Promise<void> {
       })
     }
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    logErrorEvent({ event: 'rental.expiry', failed: true, reason: detail })
+    // `errorMessage` 而不是 `error.message`：drizzle 的 message 里带 `Failed query: … params: …`
+    // （参数含真实订单 UUID 与昵称），仓库的脱敏约定见 `log.ts`。
+    logErrorEvent({ event: 'rental.expiry', failed: true, reason: errorMessage(error) })
   }
 
   try {
@@ -336,8 +337,7 @@ async function runRentalExpiryAndReminders(): Promise<void> {
     }
   } catch (error) {
     // 提醒失败不回滚订单任何状态，下一轮自然重试（台账唯一约束保证不重复推送）。
-    const detail = error instanceof Error ? error.message : String(error)
-    logErrorEvent({ event: 'rental.reminder', failed: true, reason: detail })
+    logErrorEvent({ event: 'rental.reminder', failed: true, reason: errorMessage(error) })
   }
 }
 
