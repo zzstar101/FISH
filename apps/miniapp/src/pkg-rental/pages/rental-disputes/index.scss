@@ -1,0 +1,114 @@
+@use "@/styles/mixins" as *;
+
+/**
+ * 我的租赁争议（#710）。尺寸 = 设计稿 pt × 2。
+ *
+ * 根节点不写 overflow（会破坏 pageScrollTo 与下拉刷新）；页头渐变是 absolute 定位元素，
+ * 列表体必须抬层，否则内容被渐变盖住（my-disputes 走查踩过的同一个坑）。
+ *
+ * 颜色/字号一律取 `_token-vars.scss` 的令牌，不写字面量（#628 的「字号双轨」问题）。
+ */
+
+.rdsp {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.rdsp__bg {
+  @include page-hero(496px, 64px);
+}
+
+.rdsp__body {
+  position: relative;
+  z-index: 1;
+  padding: 24px 40px 0;
+  box-sizing: border-box;
+}
+
+.rdsp__card {
+  @include card;
+  @include pressable;
+
+  padding: 28px;
+  margin-bottom: 20px;
+}
+
+.rdsp__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rdsp__chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--btn-h-label);
+  padding: 0 var(--btn-px-label);
+  border-radius: var(--r-pill);
+  border: 2px solid transparent;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  flex: 0 0 auto;
+
+  &.is-warn {
+    background: var(--warn-weak);
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+
+  &.is-ok {
+    background: var(--ok-weak);
+    border-color: var(--ok-line);
+    color: var(--ok-ink);
+  }
+
+  &.is-off {
+    background: var(--ice);
+    border-color: var(--border);
+    color: var(--muted);
+  }
+}
+
+.rdsp__type {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted-2);
+  @include ellipsis;
+}
+
+.rdsp__role {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.rdsp__title {
+  display: block;
+  margin-top: 16px;
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  color: var(--fg);
+  @include clamp(2);
+}
+
+.rdsp__line {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+}
+
+.rdsp__more {
+  display: block;
+  padding: 24px 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

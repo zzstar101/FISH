@@ -8,6 +8,7 @@ import {
   ListingIdSchema,
   MatchIdSchema,
   NotificationIdSchema,
+  RentalDisputeIdSchema,
   RentalOrderIdSchema,
   TransactionIdSchema,
   WishIdSchema,
@@ -120,6 +121,11 @@ export const notificationPayloadSchema = z.object({
   transactionId: TransactionIdSchema.transform((id): string => id).optional(),
   conversationId: ConversationIdSchema.transform((id): string => id).optional(),
   disputeId: DisputeIdSchema.transform((id): string => id).optional(),
+  /**
+   * 租赁争议（#710）：`rdp_` 前缀，与交易争议的 `disputeId`（`dsp_`）分开。
+   * 两者复用同一个 `DISPUTE` 通知类型（`disputeEvent` 同值域），但跳转目标不同。
+   */
+  rentalDisputeId: RentalDisputeIdSchema.transform((id): string => id).optional(),
   event: notificationTxEventSchema.optional(),
   disputeEvent: notificationDisputeEventSchema.optional(),
   rentalOrderId: RentalOrderIdSchema.optional(),

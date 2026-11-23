@@ -23,6 +23,10 @@ import {
 } from '@fish/contracts/governance/schema'
 import { ModerationDecisionInputSchema } from '@fish/contracts/moderation/schema'
 import {
+  AdminRentalDisputeQueueQuerySchema,
+  AdminRentalDisputeResolveInputSchema,
+} from '@fish/contracts/rentals/disputes'
+import {
   AdminReportHandleInputSchema,
   AdminReportQueueQuerySchema,
 } from '@fish/contracts/reports/schema'
@@ -37,6 +41,8 @@ import type { FeedbackService } from '../feedback/service'
 import { FeedbackServiceError } from '../feedback/service'
 import type { GovernanceService } from '../governance/service'
 import { GovernanceServiceError } from '../governance/service'
+import type { RentalDisputeService } from '../rentals/disputes-service'
+import { RentalDisputeServiceError } from '../rentals/disputes-service'
 import type { ReportService } from '../reports/service'
 import { ReportServiceError } from '../reports/service'
 import type { MediaStorage } from '../uploads/storage'
@@ -58,6 +64,13 @@ export type AdminRouterOptions = {
    * 也绝不调 governance：争议结论不改变成交事实、不执行处罚。
    */
   disputesService: DisputeService
+  /**
+   * 租赁争议服务（#710）：管理端的租赁争议队列 / 详情 / 处理只经过它，与用户端
+   * `/rental-disputes` 共用同一个实例（可见性口径只有一套）。
+   *
+   * 与 `disputesService` 同一边界：只写争议行 + 审计行，绝不改 `rental_orders`，也不调治理。
+   */
+  rentalDisputesService: RentalDisputeService
   /**
    * 意见反馈服务（#463）：管理端的反馈队列 / 详情 / 处理只经过它，与用户端
    * `POST /feedback` 共用同一个实例。处理反馈只写反馈行 + 审计行，不触发任何治理动作。
@@ -135,6 +148,14 @@ function requireDisputeId(c: Context): string {
   return decodePublicId(PUBLIC_ID_PREFIX.dispute, raw)
 }
 
+function requireRentalDisputeId(c: Context): string {
+  const raw = c.req.param('disputeId')
+  if (!isPublicId(PUBLIC_ID_PREFIX.rentalDispute, raw)) {
+    throw new RentalDisputeServiceError('RENTAL_DISPUTE_NOT_FOUND', 404, '租赁争议不存在')
+  }
+  return decodePublicId(PUBLIC_ID_PREFIX.rentalDispute, raw)
+}
+
 function requireFeedbackId(c: Context): string {
   const raw = c.req.param('feedbackId')
   if (!isPublicId(PUBLIC_ID_PREFIX.feedback, raw)) {
@@ -186,6 +207,9 @@ function toReportErrorResponse(c: Context, error: unknown): Response {
  */
 function toDisputeErrorResponse(c: Context, error: unknown): Response {
   if (error instanceof DisputeServiceError) {
+    return c.json(errorBody(error.code, error.message), error.status)
+  }
+  if (error instanceof RentalDisputeServiceError) {
     return c.json(errorBody(error.code, error.message), error.status)
   }
   if (error instanceof AdminError) {
@@ -240,7 +264,14 @@ function validatedTargetId(
  * 额外执行 requireAdmin”），新加端点不会忘挂。
  */
 export function createAdminRouter(options: AdminRouterOptions) {
-  const { service, reportsService, disputesService, feedbackService, governance } = options
+  const {
+    service,
+    reportsService,
+    disputesService,
+    rentalDisputesService,
+    feedbackService,
+    governance,
+  } = options
   const router = new Hono<{ Variables: AuthVariables }>()
 
   router.use('*', options.requireAuth)
@@ -533,6 +564,52 @@ export function createAdminRouter(options: AdminRouterOptions) {
   router.get('/disputes/:disputeId', async (c) => {
     try {
       return c.json(await disputesService.getAdminDispute(requireDisputeId(c)), 200)
+    } catch (error) {
+      return toDisputeErrorResponse(c, error)
+    }
+  })
+
+  // --- 租赁争议（#710 RNT-06）：队列 / 详情 / 处理 ----------------------------
+  // 与交易争议同一套取舍：处理只写争议行 + 审计行，不动订单、不触发治理。
+  // 详情额外做一次「证据查看」首次审计（`RENTAL_EVIDENCE_VIEWED`，见 service）。
+
+  router.get('/rental-disputes', async (c) => {
+    const parsed = AdminRentalDisputeQueueQuerySchema.safeParse(c.req.query())
+    if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
+
+    try {
+      return c.json(await rentalDisputesService.listAdminDisputes(parsed.data), 200)
+    } catch (error) {
+      return toDisputeErrorResponse(c, error)
+    }
+  })
+
+  // 动作段注册在详情之前，不依赖 Hono 的静态段优先语义。
+  router.post('/rental-disputes/:disputeId/resolve', async (c) => {
+    const input = AdminRentalDisputeResolveInputSchema.safeParse(
+      await c.req.json().catch(() => null),
+    )
+    if (!input.success) return zodValidationFailure(c, input.error.issues)
+
+    try {
+      await rentalDisputesService.resolveDispute({
+        disputeId: requireRentalDisputeId(c),
+        actorUserId: c.get('userId'),
+        resolution: input.data.resolution,
+        reason: input.data.reason,
+      })
+      return c.body(null, 204)
+    } catch (error) {
+      return toDisputeErrorResponse(c, error)
+    }
+  })
+
+  router.get('/rental-disputes/:disputeId', async (c) => {
+    try {
+      return c.json(
+        await rentalDisputesService.getAdminDispute(c.get('userId'), requireRentalDisputeId(c)),
+        200,
+      )
     } catch (error) {
       return toDisputeErrorResponse(c, error)
     }

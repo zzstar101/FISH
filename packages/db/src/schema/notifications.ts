@@ -26,6 +26,8 @@ export type NotificationPayload = {
    */
   rentalReminder?: 'RETURN_DUE' | 'RETURN_OVERDUE'
   disputeId?: string
+  /** 租赁争议（#710）：`rdp_` 前缀，与交易争议的 `disputeId` 分开，跳转目标不同。 */
+  rentalDisputeId?: string
   disputeEvent?: 'FILED' | 'WITHDRAWN' | 'RESOLVED'
   resolution?: 'UPHELD' | 'DISMISSED' | 'INCONCLUSIVE'
   /** MODERATION / ACCOUNT：结论 */

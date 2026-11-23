@@ -170,6 +170,31 @@ function OrderDetail({ id }: { id: string }) {
           ) : null}
         </View>
       ) : null}
+      {/*
+        #710 RNT-06：订单内申诉入口。
+        只在「已开始履约」的单上出现 —— 与 service 的资格判据（`firstPickupConfirmedAt`）同口径，
+        否则用户会点进一个必然 409 的入口。已完成的单仍然可以发起（票面验收第 1 条）。
+      */}
+      {['IN_USE', 'COMPLETED'].includes(order.status) ? (
+        <View className="rental-order__card">
+          <Text className="rental-order__title">租赁争议</Text>
+          <Text className="rental-order__muted">
+            物品损坏、未归还或押金结算有分歧，可以向平台发起争议。平台只记录争议与结论，不代收押金。
+          </Text>
+          <Button
+            className="rental-order__button"
+            disabled={loading || failed}
+            onClick={() =>
+              void Taro.navigateTo({
+                url: `/pkg-rental/pages/rental-dispute-create/index?orderId=${order.id}`,
+              })
+            }
+          >
+            发起争议
+          </Button>
+        </View>
+      ) : null}
+
       {failed ? <LoadError onRetry={() => void load()} /> : null}
       {message ? <Text className="rental-order__error">{message}</Text> : null}
       {actions.length ? (

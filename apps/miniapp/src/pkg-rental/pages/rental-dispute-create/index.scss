@@ -1,0 +1,115 @@
+@use "@/styles/mixins" as *;
+
+/** 发起租赁争议（#710）。尺寸 = 设计稿 pt × 2；颜色/字号取令牌。 */
+
+.rdc {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.rdc__body {
+  padding: 24px 40px 0;
+  box-sizing: border-box;
+}
+
+.rdc__card {
+  @include card;
+
+  padding: 28px;
+  margin-bottom: 20px;
+}
+
+.rdc__title {
+  display: block;
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.rdc__line {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+}
+
+.rdc__section {
+  display: block;
+  margin-bottom: 16px;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.rdc__option {
+  @include pressable;
+
+  padding: 20px 24px;
+  margin-bottom: 12px;
+  border-radius: var(--r-card);
+  border: 2px solid var(--border);
+  background: var(--surface);
+
+  &.is-on {
+    border-color: var(--brand);
+    background: var(--ice);
+  }
+}
+
+.rdc__option-label {
+  display: block;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.rdc__option-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.rdc__textarea {
+  @include input-box;
+
+  width: 100%;
+  min-height: 220px;
+  box-sizing: border-box;
+  font-size: var(--fs-body);
+  color: var(--fg);
+}
+
+.rdc__count {
+  display: block;
+  margin-top: 8px;
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.rdc__muted {
+  display: block;
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.rdc__error {
+  display: block;
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+.rdc__button {
+  @include btn-layout;
+  @include btn-brand;
+
+  margin-top: 24px;
+}

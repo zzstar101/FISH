@@ -21,6 +21,8 @@ export const ReviewIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.review)
 export const NotificationIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.notification)
 export const ReportIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.report)
 export const DisputeIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.dispute)
+/** 租赁争议（#710）：与交易争议分属两个域，前缀独立（`rdp_`）。 */
+export const RentalDisputeIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.rentalDispute)
 export const FeedbackIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.feedback)
 export const UserRestrictionIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.userRestriction)
 export const MediaIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.media)
@@ -48,6 +50,8 @@ export type ReviewId = z.infer<typeof ReviewIdSchema>
 export type NotificationId = z.infer<typeof NotificationIdSchema>
 export type ReportId = z.infer<typeof ReportIdSchema>
 export type DisputeId = z.infer<typeof DisputeIdSchema>
+/** 租赁争议（#710）。 */
+export type RentalDisputeId = z.infer<typeof RentalDisputeIdSchema>
 export type FeedbackId = z.infer<typeof FeedbackIdSchema>
 export type UserRestrictionId = z.infer<typeof UserRestrictionIdSchema>
 export type MediaId = z.infer<typeof MediaIdSchema>

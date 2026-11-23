@@ -77,6 +77,8 @@ function projectPayload(raw: unknown): NotificationPayload | null {
   // #711：到期提醒与订单里程碑是两个字段，各自独立投影；脏值只丢这一个字段。
   const rentalReminder = rentalReminderKindSchema.safeParse(value.rentalReminder)
   const disputeId = publicPayloadField(PUBLIC_ID_PREFIX.dispute, value.disputeId)
+  // #710：租赁争议是独立前缀（`rdp_`），与交易争议的 `dsp_` 分开投影。
+  const rentalDisputeId = publicPayloadField(PUBLIC_ID_PREFIX.rentalDispute, value.rentalDisputeId)
   // 非枚举值的 event/outcome/subject 只丢字段不丢行：脏值若原样透传，zod safeParse
   // 会把整行判成不可投影，通知凭空消失 —— 与「单个脏引用只影响对应字段」同一口径。
   const event = notificationTxEventSchema.safeParse(value.event)
@@ -91,6 +93,7 @@ function projectPayload(raw: unknown): NotificationPayload | null {
     ...(transactionId ? { transactionId } : {}),
     ...(conversationId ? { conversationId } : {}),
     ...(disputeId ? { disputeId } : {}),
+    ...(rentalDisputeId ? { rentalDisputeId } : {}),
     ...(rentalOrderId ? { rentalOrderId } : {}),
     ...(rentalEvent.success ? { rentalEvent: rentalEvent.data } : {}),
     ...(rentalReminder.success ? { rentalReminder: rentalReminder.data } : {}),

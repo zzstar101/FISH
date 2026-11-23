@@ -17,6 +17,11 @@ export const PUBLIC_ID_PREFIX = {
   report: 'rpt',
   /** 交易争议（#465）。与举报共享「处理结果」，但状态机、附件与证据关联是争议域独有的。 */
   dispute: 'dsp',
+  /**
+   * 租赁争议（#710 RNT-06）。与交易争议**分开**：两者关联的业务对象不同（`rental_orders`
+   * vs `transactions`），各域端点只认自己的前缀，跨域 id 在协议层就不可表达。
+   */
+  rentalDispute: 'rdp',
   /** 意见反馈（#463）。 */
   feedback: 'fbk',
   userRestriction: 'rst',

@@ -15,6 +15,7 @@ import {
   ListingIdSchema,
   ModerationRecordIdSchema,
   ProfileModerationRecordIdSchema,
+  RentalDisputeIdSchema,
   ReportIdSchema,
   ReviewModerationRecordIdSchema,
   TransactionIdSchema,
@@ -151,6 +152,8 @@ export const AdminAuditTargetTypeSchema = z.enum([
   'WISH_MODERATION_RECORD',
   'PROFILE_MODERATION_RECORD',
   'REVIEW_MODERATION_RECORD',
+  /** #710 RNT-06：租赁争议（`rdp_`）。与交易争议的 `DISPUTE`（`dsp_`）分开。 */
+  'RENTAL_DISPUTE',
 ])
 export type AdminAuditTargetType = z.infer<typeof AdminAuditTargetTypeSchema>
 
@@ -166,6 +169,7 @@ export const AdminAuditTargetIdSchema = z.union([
   WishModerationRecordIdSchema,
   ProfileModerationRecordIdSchema,
   ReviewModerationRecordIdSchema,
+  RentalDisputeIdSchema,
 ])
 
 const auditTargetIdByType = {
@@ -180,6 +184,7 @@ const auditTargetIdByType = {
   WISH_MODERATION_RECORD: WishModerationRecordIdSchema,
   PROFILE_MODERATION_RECORD: ProfileModerationRecordIdSchema,
   REVIEW_MODERATION_RECORD: ReviewModerationRecordIdSchema,
+  RENTAL_DISPUTE: RentalDisputeIdSchema,
 } satisfies Record<AdminAuditTargetType, (typeof AdminAuditTargetIdSchema.options)[number]>
 
 function auditTargetMatches(value: {
@@ -383,6 +388,12 @@ export const AdminAuditActionSchema = z.enum([
   'PROFILE_MODERATION_DECISION',
   /** #694 M5c：人工处理交易评价图片待审（放行 / 拒绝）。 */
   'REVIEW_MODERATION_DECISION',
+  /** #710 RNT-06：管理员对租赁争议出结论（含处置依据）。 */
+  'RENTAL_DISPUTE_DECISION',
+  /** #710 RNT-06：管理员查看租赁争议证据（同一管理员 + 同一争议只记首次）。 */
+  'RENTAL_EVIDENCE_VIEWED',
+  /** #710 RNT-06：管理员强制处置租赁订单（下架 / 终止）。 */
+  'RENTAL_ORDER_OVERRIDE',
 ])
 export type AdminAuditAction = z.infer<typeof AdminAuditActionSchema>
 
