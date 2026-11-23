@@ -4,13 +4,21 @@ import { RENTAL_DEPOSIT_NOTICE } from '@fish/contracts/rentals/schema'
 import { Button } from '@fish/ui/button'
 import { Card } from '@fish/ui/card'
 import { EmptyState, ErrorState, LoadingState } from '@fish/ui/states'
-import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { formatPrice } from '../../lib/format'
 import { actOnRentalOrder } from './api'
 import { RentalStatusBadge } from './components'
+import { RentalHandoverPanel } from './handover-panel'
 import { rentalKeys, useRentalOrder, useRentalOrders } from './queries'
-import { RENTAL_ORDER_ACTION_LABELS, rentalErrorCopy, rentalOrderActions, rentalTermsChanges } from './view'
+import {
+  formatDailyPrice,
+  formatDeposit,
+  RENTAL_ORDER_ACTION_LABELS,
+  rentalErrorCopy,
+  rentalOrderActions,
+  rentalTermsChanges,
+} from './view'
 
 /**
  * 租赁订单（#712 RNT-08）：`/rental/orders`（租入 / 租出）+ `/rental/orders/$orderId`。
@@ -41,9 +49,7 @@ export function RentalOrdersPage({ role }: { role: RentalOrderRole }) {
         {ROLE_TABS.map((tab) => (
           <Button
             key={tab.value}
-            onClick={() =>
-              void navigate({ search: { role: tab.value }, to: '/rental/orders' })
-            }
+            onClick={() => void navigate({ search: { role: tab.value }, to: '/rental/orders' })}
             variant={role === tab.value ? 'default' : 'secondary'}
           >
             {tab.label}
@@ -68,17 +74,13 @@ export function RentalOrdersPage({ role }: { role: RentalOrderRole }) {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <h2 className="font-medium text-sm">{order.title}</h2>
-              <RentalStatusBadge status={order.status} />
+              <RentalStatusBadge order={order} />
             </div>
             <p className="text-ink-3 text-xs">
               {order.startDate} 至 {order.endDateExclusive} · 租金 {formatPrice(order.rentCents)}
             </p>
           </div>
-          <Link
-            params={{ orderId: order.id }}
-            search={{ role }}
-            to="/rental/orders/$orderId"
-          >
+          <Link params={{ orderId: order.id }} search={{ role }} to="/rental/orders/$orderId">
             <Button variant="secondary">查看订单</Button>
           </Link>
         </Card>
@@ -133,10 +135,11 @@ function OrderDetail({ order }: { order: RentalOrder }) {
       <Card className="space-y-2 p-5">
         <div className="flex items-center gap-2">
           <h1 className="font-semibold text-xl">{order.title}</h1>
-          <RentalStatusBadge status={order.status} />
+          <RentalStatusBadge order={order} />
         </div>
         <p className="text-ink-3 text-sm">
-          {order.startDate} 至 {order.endDateExclusive}（{days} 天） · {order.role === 'owner' ? '我是出租方' : '我是承租方'}
+          {order.startDate} 至 {order.endDateExclusive}（{days} 天） ·{' '}
+          {order.role === 'owner' ? '我是出租方' : '我是承租方'}
         </p>
         <p className="text-ink-2 text-sm">订单号 {order.id}</p>
       </Card>
@@ -144,12 +147,10 @@ function OrderDetail({ order }: { order: RentalOrder }) {
       <Card className="space-y-2 p-5">
         <h2 className="font-medium text-sm">订单约定</h2>
         <p className="text-ink-2 text-sm">
-          日租 {formatPrice(order.terms.dailyPriceCents)} × {days} 天 = 租金{' '}
+          日租 {formatDailyPrice(order.terms.dailyPriceCents)} × {days} 天 = 租金{' '}
           {formatPrice(order.rentCents)}
         </p>
-        <p className="text-ink-2 text-sm">
-          约定押金 {order.terms.depositCents === 0 ? '免押金' : formatPrice(order.terms.depositCents)}
-        </p>
+        <p className="text-ink-2 text-sm">约定押金 {formatDeposit(order.terms.depositCents)}</p>
         <p className="text-ink-2 text-sm">出租规则 · {order.terms.rules ?? '无额外规则'}</p>
         <p className="text-ink-3 text-xs leading-relaxed">{RENTAL_DEPOSIT_NOTICE.full}</p>
       </Card>
@@ -159,14 +160,20 @@ function OrderDetail({ order }: { order: RentalOrder }) {
           <h2 className="font-medium text-sm">条款有更新</h2>
           {changes.dailyPriceCents ? (
             <p className="text-ink-2 text-sm">
-              日租价 {formatPrice(changes.dailyPriceCents.before)} →{' '}
-              {formatPrice(changes.dailyPriceCents.after)}
+              日租价 {formatDailyPrice(changes.dailyPriceCents.before)} →{' '}
+              {formatDailyPrice(changes.dailyPriceCents.after)}
             </p>
           ) : null}
           {changes.depositCents ? (
             <p className="text-ink-2 text-sm">
-              押金 {formatPrice(changes.depositCents.before)} →{' '}
-              {formatPrice(changes.depositCents.after)}
+              押金 {formatDeposit(changes.depositCents.before)} →{' '}
+              {formatDeposit(changes.depositCents.after)}
+            </p>
+          ) : null}
+          {changes.rules ? (
+            <p className="text-ink-2 text-sm">
+              出租规则 {changes.rules.before ?? '无额外规则'} →{' '}
+              {changes.rules.after ?? '无额外规则'}
             </p>
           ) : null}
           {changes.range ? (
@@ -211,11 +218,12 @@ function OrderDetail({ order }: { order: RentalOrder }) {
         「本单争议」列表，硬接要么 404 要么多查一次全量列表。
       */}
 
-      {order.role === 'renter' ? (
-        <p className="text-ink-3 text-xs">归还与取物确认目前在小程序端完成。</p>
-      ) : null}
+      <RentalHandoverPanel order={order} />
 
-      <Button onClick={() => void navigate({ to: '/rental/orders', search: { role: order.role } })} variant="ghost">
+      <Button
+        onClick={() => void navigate({ to: '/rental/orders', search: { role: order.role } })}
+        variant="ghost"
+      >
         返回订单列表
       </Button>
     </div>

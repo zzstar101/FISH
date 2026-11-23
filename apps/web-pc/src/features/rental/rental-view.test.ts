@@ -1,24 +1,26 @@
 import { describe, expect, test } from 'bun:test'
 import type { RentalOrder } from '@fish/contracts/rentals/orders'
 import type { RentalDetail } from '@fish/contracts/rentals/schema'
+import { rentalFeedPath } from './api'
+import { rentalBookingButtonState } from './components'
 import {
   formatDailyPrice,
+  formatDeposit,
   rentalBookable,
   rentalErrorCopy,
   rentalOrderActions,
-  RENTAL_ORDER_STATUS_META,
+  rentalStatusCopy,
   rentalTermsChanges,
 } from './view'
-import { rentalFeedPath } from './api'
-import { rentalBookingButtonState } from './components'
 
 /**
  * PC 租赁展示层（#712）。
  *
  * 这些断言守的是票面点名的几件事：
- * 1. 出租不得以**售价语义**渲染（「免费送」是出售文案，0 元日租不能复用它）；
- * 2. 角色动作与服务端状态机同口径（不显示按下去必然 409 的按钮）；
- * 3. 条款变更只比较影响金额/约束的三项（规则文字改动不需要重新确认）。
+ * 1. 出租不得以**售价语义**渲染（「免费送」是出售文案，0 元日租/免押金不能复用）；
+ * 2. 角色动作与服务端状态机逐项同口径（不显示按下去必然 403/409 的按钮）；
+ * 3. `requestExpired` 必须被识别（服务端状态列仍是 REQUESTED）；
+ * 4. 条款变更包含**出租规则**（服务端 rules 改动同样 `termsVersion + 1`）。
  */
 
 function order(overrides: Partial<RentalOrder> = {}): RentalOrder {
@@ -51,20 +53,50 @@ function order(overrides: Partial<RentalOrder> = {}): RentalOrder {
   return { ...base, ...overrides }
 }
 
-describe('日租价文案', () => {
+describe('金额文案（出租 ≠ 出售）', () => {
   test('0 元日租显示 ¥0，不能复用出售的「免费送」', () => {
     expect(formatDailyPrice(0)).toBe('¥0')
     expect(formatDailyPrice(2500)).toBe('¥25')
   })
+
+  test('0 押金是「免押金」而不是「免费送」', () => {
+    expect(formatDeposit(0)).toBe('免押金')
+    expect(formatDeposit(10000)).toBe('¥100')
+  })
 })
 
-describe('订单动作派生', () => {
+describe('订单状态文案', () => {
+  test('requestExpired 优先于状态列：已过期的 REQUESTED 显示「已过期」', () => {
+    expect(rentalStatusCopy(order()).label).toBe('待接单')
+    expect(rentalStatusCopy(order({ requestExpired: true })).label).toBe('已过期')
+  })
+
+  test('条款变更的待接单显示「待重确认」', () => {
+    const changed = order({
+      currentTerms: {
+        termsVersion: 2,
+        dailyPriceCents: 2500,
+        depositCents: 10000,
+        rules: null,
+        minDays: 1,
+        maxDays: 30,
+      },
+    })
+    expect(rentalStatusCopy(changed).label).toBe('待重确认')
+  })
+})
+
+describe('订单动作派生（与服务端状态机同口径）', () => {
   test('出租人在待接单时可接受 / 拒绝；承租人只能撤回', () => {
-    expect(rentalOrderActions(order({ role: 'owner' }))).toEqual(['accept', 'reject'])
+    expect(rentalOrderActions(order({ role: 'owner' }))).toEqual(['reject', 'accept'])
     expect(rentalOrderActions(order({ role: 'renter' }))).toEqual(['withdraw'])
   })
 
-  test('条款变更时先要求重确认（排在接单之前）', () => {
+  /*
+   * 服务端 `(withdraw|reconfirm) && actorId !== renterId → 403`：
+   * 出租人**没有** reconfirm，条款变更时只能拒绝；承租人必须同时保留 withdraw。
+   */
+  test('条款变更：出租人只能拒绝（无 reconfirm，避免必 403）', () => {
     const changed = order({
       role: 'owner',
       currentTerms: {
@@ -76,31 +108,54 @@ describe('订单动作派生', () => {
         maxDays: 30,
       },
     })
-    expect(rentalOrderActions(changed)[0]).toBe('reconfirm')
-    expect(rentalOrderActions({ ...changed, role: 'renter' })).toEqual(['reconfirm'])
+    expect(rentalOrderActions(changed)).toEqual(['reject'])
+    expect(rentalOrderActions(changed)).not.toContain('reconfirm')
+    expect(rentalOrderActions(changed)).not.toContain('accept')
   })
 
-  test('已接单且可取消时两边都只有取消；首次取物确认后不再给任何动作', () => {
-    expect(rentalOrderActions(order({ role: 'owner', status: 'ACCEPTED', canCancel: true }))).toEqual(
-      ['cancel'],
-    )
+  test('条款变更：承租人可撤回 + 重确认（withdraw 不能被丢掉）', () => {
+    const changed = order({
+      role: 'renter',
+      currentTerms: {
+        termsVersion: 2,
+        dailyPriceCents: 3000,
+        depositCents: 10000,
+        rules: null,
+        minDays: 1,
+        maxDays: 30,
+      },
+    })
+    expect(rentalOrderActions(changed)).toEqual(['withdraw', 'reconfirm'])
+  })
+
+  test('requestExpired 时一个动作都不给', () => {
+    expect(rentalOrderActions(order({ requestExpired: true }))).toEqual([])
+    expect(rentalOrderActions(order({ requestExpired: true, role: 'owner' }))).toEqual([])
+  })
+
+  test('已接单可取消时两边都只有取消；取物确认后无动作', () => {
+    expect(
+      rentalOrderActions(order({ role: 'owner', status: 'ACCEPTED', canCancel: true })),
+    ).toEqual(['cancel'])
     expect(
       rentalOrderActions(order({ role: 'owner', status: 'ACCEPTED', canCancel: false })),
     ).toEqual([])
     expect(rentalOrderActions(order({ status: 'IN_USE', canCancel: false }))).toEqual([])
     expect(rentalOrderActions(order({ status: 'COMPLETED' }))).toEqual([])
   })
-
-  test('每种订单状态都有文案与基调', () => {
-    for (const status of Object.keys(RENTAL_ORDER_STATUS_META) as RentalOrder['status'][]) {
-      expect(RENTAL_ORDER_STATUS_META[status].label.length).toBeGreaterThan(0)
-    }
-  })
 })
 
-describe('条款变更比较', () => {
-  test('只比日租价 / 押金 / 租期区间，规则文字改动不算变更', () => {
+describe('条款变更比较（含出租规则）', () => {
+  test('只改出租规则也算变更（服务端 rules 改动同样 termsVersion+1）', () => {
     const changed = order({
+      terms: {
+        termsVersion: 1,
+        dailyPriceCents: 2500,
+        depositCents: 10000,
+        rules: '旧规则',
+        minDays: 1,
+        maxDays: 30,
+      },
       currentTerms: {
         termsVersion: 2,
         dailyPriceCents: 2500,
@@ -110,10 +165,12 @@ describe('条款变更比较', () => {
         maxDays: 30,
       },
     })
-    expect(rentalTermsChanges(changed)).toBeNull()
+    expect(rentalTermsChanges(changed)).toEqual({
+      rules: { before: '旧规则', after: '新规则' },
+    })
   })
 
-  test('三项各自独立报告', () => {
+  test('三项金额/区间各自独立报告', () => {
     const changed = order({
       currentTerms: {
         termsVersion: 2,
@@ -130,8 +187,19 @@ describe('条款变更比较', () => {
     expect(result?.range).toEqual({ before: [1, 30], after: [2, 20] })
   })
 
-  test('没有 currentTerms（无变更）时返回 null', () => {
+  test('完全没有变化（含规则相同）→ null；无 currentTerms 也 null', () => {
     expect(rentalTermsChanges(order())).toBeNull()
+    const same = order({
+      currentTerms: {
+        termsVersion: 2,
+        dailyPriceCents: 2500,
+        depositCents: 10000,
+        rules: null,
+        minDays: 1,
+        maxDays: 30,
+      },
+    })
+    expect(rentalTermsChanges(same)).toBeNull()
   })
 })
 
@@ -197,9 +265,9 @@ describe('详情页预约按钮', () => {
     expect(rentalBookingButtonState(detail({ isOwner: true })).disabled).toBe(true)
     expect(rentalBookingButtonState(detail({ isOwner: true })).reason).toContain('自己发布')
     expect(rentalBookingButtonState(detail({ status: 'OFFLINE' })).disabled).toBe(true)
-    expect(
-      rentalBookingButtonState(detail({ moderationStatus: 'REVIEW' })).reason,
-    ).toContain('审核中')
+    expect(rentalBookingButtonState(detail({ moderationStatus: 'REVIEW' })).reason).toContain(
+      '审核中',
+    )
     expect(
       rentalBookingButtonState(detail({ governanceDelisted: true, moderationStatus: 'BLOCKED' }))
         .reason,

@@ -8,5 +8,4 @@
  * 用构建常量而不是服务端配置：端上开关只控制**入口是否露出**，不承担权限语义；
  * 服务端的资格、品类、租期校验一条不少。真正的服务端 kill switch 归 #713。
  */
-export const RENTAL_ENTRY_ENABLED: boolean =
-  (import.meta.env.VITE_RENTAL_ENTRY ?? '1') !== '0'
+export const RENTAL_ENTRY_ENABLED: boolean = (import.meta.env.VITE_RENTAL_ENTRY ?? '1') !== '0'

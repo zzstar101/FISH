@@ -1,6 +1,16 @@
 import type { RentalOrderRole } from '@fish/contracts/rentals/orders'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { actOnRentalOrder, fetchRentalDetail, fetchRentalFeed, fetchRentalOrder, fetchRentalOrdersPage, type RentalFeedArgs, requestRentalOrder } from './api'
+import {
+  actOnRentalHandover,
+  actOnRentalOrder,
+  fetchRentalDetail,
+  fetchRentalFeed,
+  fetchRentalHandover,
+  fetchRentalOrder,
+  fetchRentalOrdersPage,
+  type RentalFeedArgs,
+  requestRentalOrder,
+} from './api'
 
 /**
  * 租赁域的查询/变更 hooks（#712）。
@@ -14,6 +24,7 @@ export const rentalKeys = {
   detail: (listingId: string) => ['pc', 'rentals', 'detail', listingId] as const,
   orders: (role: RentalOrderRole) => ['pc', 'rentals', 'orders', role] as const,
   order: (orderId: string) => ['pc', 'rentals', 'order', orderId] as const,
+  handover: (orderId: string) => ['pc', 'rentals', 'handover', orderId] as const,
 }
 
 export function useRentalFeed(args: RentalFeedArgs) {
@@ -75,6 +86,29 @@ export function useRentalOrderAction(orderId: string) {
     onSuccess: (order) => {
       queryClient.setQueryData(rentalKeys.order(orderId), order)
       void queryClient.invalidateQueries({ queryKey: rentalKeys.all })
+    },
+  })
+}
+
+/** 交接状态（取物 / 归还）。只在 ACCEPTED / IN_USE 的单上启用。 */
+export function useRentalHandover(orderId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: rentalKeys.handover(orderId),
+    queryFn: () => fetchRentalHandover(orderId),
+    staleTime: 5_000,
+    enabled,
+  })
+}
+
+/** 交接动作。成功后刷新交接状态与订单详情（状态会随双确认推进）。 */
+export function useRentalHandoverAction(orderId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (action: Parameters<typeof actOnRentalHandover>[1]) =>
+      actOnRentalHandover(orderId, action),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: rentalKeys.handover(orderId) })
+      void queryClient.invalidateQueries({ queryKey: rentalKeys.order(orderId) })
     },
   })
 }

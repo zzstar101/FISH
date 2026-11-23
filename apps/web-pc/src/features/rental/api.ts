@@ -1,4 +1,4 @@
-import { RENTAL_ORDER_ROUTES, RENTAL_ROUTES } from '@fish/contracts/rentals/routes'
+import { RentalHandoverSchema } from '@fish/contracts/rentals/handover'
 import {
   RentalAvailabilitySchema,
   type RentalOrder,
@@ -9,6 +9,11 @@ import {
   type RentalRequestInput,
   RentalRequestInputSchema,
 } from '@fish/contracts/rentals/orders'
+import {
+  RENTAL_HANDOVER_ROUTES,
+  RENTAL_ORDER_ROUTES,
+  RENTAL_ROUTES,
+} from '@fish/contracts/rentals/routes'
 import {
   type RentalCard,
   type RentalDetail,
@@ -126,6 +131,24 @@ export async function actOnRentalOrder(
           : JSON.stringify({}),
     }),
   )
+}
+
+/** 交接状态（取物 / 归还的双确认与证据）。 */
+export async function fetchRentalHandover(orderId: string) {
+  return RentalHandoverSchema.parse(await apiRequest(RENTAL_HANDOVER_ROUTES.detail(orderId)))
+}
+
+export type RentalHandoverAction = 'pickup' | 'startReturn' | 'confirmReturn'
+
+/** 交接动作（服务端幂等；重复确认返回当前状态）。 */
+export async function actOnRentalHandover(orderId: string, action: RentalHandoverAction) {
+  const path =
+    action === 'pickup'
+      ? RENTAL_HANDOVER_ROUTES.pickup(orderId)
+      : action === 'startReturn'
+        ? RENTAL_HANDOVER_ROUTES.startReturn(orderId)
+        : RENTAL_HANDOVER_ROUTES.confirmReturn(orderId)
+  return RentalHandoverSchema.parse(await apiRequest(path, { method: 'POST', body: '{}' }))
 }
 
 function isNotFound(error: unknown): boolean {

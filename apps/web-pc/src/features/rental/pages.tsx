@@ -3,8 +3,8 @@ import { Button } from '@fish/ui/button'
 import { EmptyState, ErrorState, LoadingState } from '@fish/ui/states'
 import { Link } from '@tanstack/react-router'
 import { PcRentalCard, PcRentalSummary, RentalBookButton } from './components'
-import { useRentalDetail, useRentalFeed } from './queries'
 import { RENTAL_ENTRY_ENABLED } from './flag'
+import { useRentalDetail, useRentalFeed } from './queries'
 
 /**
  * PC 租赁广场（#712 RNT-08）。
@@ -75,13 +75,7 @@ export function RentalDetailPage({ listingId }: { listingId: string }) {
     return <ErrorState message="出租详情加载失败" onRetry={() => void detail.refetch()} />
   }
   if (detail.data === null) {
-    return (
-      <EmptyState
-        description="该出租已下架或不可见"
-        emoji="📦"
-        title="没有找到这件出租"
-      />
-    )
+    return <EmptyState description="该出租已下架或不可见" emoji="📦" title="没有找到这件出租" />
   }
   return <RentalDetailContent detail={detail.data} />
 }
@@ -114,11 +108,15 @@ function RentalDetailContent({ detail }: { detail: RentalDetail }) {
             <li>归还时双方各自确认，租期结束</li>
           </ol>
           <RentalBookButton detail={detail} />
-          {detail.isOwner ? (
-            <Link to="/rental/orders" search={{ role: 'owner' }}>
-              <Button variant="secondary">查看我发布的出租订单</Button>
-            </Link>
-          ) : null}
+          {/*
+            「我的租赁订单」入口对双方都露出（审查 P1-9）：原实现只给 `isOwner`，承租人预约
+            成功后没有任何回到订单区的入口，只能靠记住 URL。承租人默认落到「我租入」。
+          */}
+          <Link to="/rental/orders" search={{ role: detail.isOwner ? 'owner' : 'renter' }}>
+            <Button variant="secondary">
+              {detail.isOwner ? '查看我出租的订单' : '查看我的租赁订单'}
+            </Button>
+          </Link>
         </div>
       </aside>
     </div>

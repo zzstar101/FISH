@@ -11,7 +11,7 @@ import { formatPrice } from '../../lib/format'
 
 type RentalStatusCopy = { label: string; tone: 'warn' | 'ok' | 'off' | 'brand' }
 
-/** 订单状态 → 文案 + 胶囊基调。 */
+/** 订单状态 → 文案 + 胶囊基调（`requestExpired` 由 `rentalStatusCopy` 覆写，见下）。 */
 export const RENTAL_ORDER_STATUS_META: Record<RentalOrder['status'], RentalStatusCopy> = {
   REQUESTED: { label: '待接单', tone: 'warn' },
   ACCEPTED: { label: '已接单', tone: 'brand' },
@@ -20,7 +20,23 @@ export const RENTAL_ORDER_STATUS_META: Record<RentalOrder['status'], RentalStatu
   CANCELLED: { label: '已取消', tone: 'off' },
   EXPIRED: { label: '已过期', tone: 'off' },
   IN_USE: { label: '租用中', tone: 'ok' },
-  COMPLETED: { label: '已完成', tone: 'ok' },
+  COMPLETED: { label: '已归还', tone: 'ok' },
+}
+
+/**
+ * 订单状态文案（唯一入口，页面不得直接用 `RENTAL_ORDER_STATUS_META[status]`）。
+ *
+ * `requestExpired` 必须优先判：服务端 `toOrder` 在 `status === 'REQUESTED'` 且 `expiresAt`
+ * 已过时置 `requestExpired: true`，但**状态列仍是 REQUESTED**。只看 `status` 会把已过期的
+ * 申请显示成「待接单」，并继续给出按下去必然 409 的按钮（审查 P1-4）。小程序同一判据见
+ * `apps/miniapp/src/pkg-rental/order-view.ts` 的 `rentalStatusLabel`。
+ */
+export function rentalStatusCopy(order: RentalOrder): RentalStatusCopy {
+  if (order.requestExpired) return RENTAL_ORDER_STATUS_META.EXPIRED
+  if (order.status === 'REQUESTED' && order.currentTerms) {
+    return { label: '待重确认', tone: 'warn' }
+  }
+  return RENTAL_ORDER_STATUS_META[order.status]
 }
 
 /**
@@ -63,6 +79,17 @@ export function formatDailyPrice(cents: number): string {
   return cents === 0 ? '¥0' : formatPrice(cents)
 }
 
+/**
+ * 押金文案：0 是「免押金」而不是「免费送」。
+ *
+ * `formatPrice(0)` 返回出售语义的「免费送」；押金为 0 是正常数据（`DepositCentsSchema` 允许 0），
+ * 直接复用会把「免押金」说成「免费送」（审查 P2-10 的可达路径：押金由 0 改为正数时
+ * 条款变更卡片会渲染「押金 免费送 → ¥50」）。
+ */
+export function formatDeposit(cents: number): string {
+  return cents === 0 ? '免押金' : formatPrice(cents)
+}
+
 export function rentalErrorCopy(error: unknown, fallback = '操作失败，请稍后重试'): string {
   const code = (error as { code?: unknown } | null | undefined)?.code
   return (typeof code === 'string' ? RENTAL_ERROR_COPY[code] : undefined) ?? fallback
@@ -74,20 +101,27 @@ export function rentalBookable(detail: RentalDetail): boolean {
 }
 
 /**
- * 对某个角色当前可执行的动作顺序（与小程序 `rentalOrderActions` 同口径）。
+ * 对某个角色当前可执行的动作（**与小程序 `rentalOrderActions` 逐项同口径**）。
  *
- * 只按角色 + 状态派生；服务端仍会再判一次 —— 这里的目的是不显示按下去必然 409 的按钮。
+ * 服务端仍会再判一次 —— 这里的目的是不显示按下去必然 403/409 的按钮：
+ * - `requestExpired` → 一个动作都不给（服务端在锁内会把单落 `EXPIRED` 再回 409，按钮毫无意义）；
+ * - `reconfirm` / `withdraw` **只允许承租人**（`order-store.ts` 的角色校验：`(withdraw|reconfirm) &&
+ *   actorId !== renterId → 403`），所以出租人在条款变更时**没有** reconfirm，只有 reject
+ *   （原实现给了「确认最新条款 → 出租人」，按下必 403，审查 P1-3）；
+ * - 承租人条款变更时必须**同时**保留 `withdraw`（撤回不看条款版本），原实现把它丢了；
+ * - `accept` 在条款变更时不给：服务端接单要求 `termsVersion` 相等，旧快照必然 409。
  */
 export function rentalOrderActions(
   order: RentalOrder,
 ): ReadonlyArray<'accept' | 'reject' | 'withdraw' | 'cancel' | 'reconfirm'> {
-  if (order.role === 'owner') {
-    if (order.status === 'REQUESTED') {
-      return order.currentTerms ? ['reconfirm', 'accept', 'reject'] : ['accept', 'reject']
+  if (order.requestExpired) return []
+  if (order.status === 'REQUESTED') {
+    if (order.role === 'owner') {
+      // 条款变了：只能拒绝（或等承租人重确认后条款版本追平再接受）。
+      return order.currentTerms ? ['reject'] : ['reject', 'accept']
     }
-    return order.canCancel ? ['cancel'] : []
+    return order.currentTerms ? ['withdraw', 'reconfirm'] : ['withdraw']
   }
-  if (order.status === 'REQUESTED') return order.currentTerms ? ['reconfirm'] : ['withdraw']
   return order.canCancel ? ['cancel'] : []
 }
 
@@ -102,17 +136,22 @@ export const RENTAL_ORDER_ACTION_LABELS = {
 /**
  * 条款差异（`currentTerms` 与订单快照对比）。`null` = 没有变更。
  *
- * 只比较**会影响金额或约束**的三项：日租价、押金、租期区间。规则文字的改动不进金额快照，
- * 不需要用户重新确认（与 #707 服务端的判定一致）。
+ * 比较**全部四项**：日租价、押金、租期区间、**出租规则**。
+ *
+ * 规则文字也必须比：服务端 `store.ts` 的 `termsChanged` 把 `rules` 改动也算作条款变更
+ * （`termsVersion + 1`），接单要求版本相等，所以规则改动**同样**需要用户重确认。
+ * 原实现只比前三项并注释「规则不需要重确认（与服务端一致）」—— 事实相反，结果是用户看到
+ * 一个「确认最新条款」按钮却没有任何差异说明（审查 P1-5）。
  */
 export function rentalTermsChanges(order: RentalOrder): {
   dailyPriceCents?: { before: number; after: number }
   depositCents?: { before: number; after: number }
   range?: { before: [number, number]; after: [number, number] }
+  rules?: { before: string | null; after: string | null }
 } | null {
   const next = order.currentTerms
   if (!next) return null
-  const changes: ReturnType<typeof rentalTermsChanges> = {}
+  const changes: NonNullable<ReturnType<typeof rentalTermsChanges>> = {}
   if (next.dailyPriceCents !== order.terms.dailyPriceCents) {
     changes.dailyPriceCents = {
       before: order.terms.dailyPriceCents,
@@ -128,5 +167,8 @@ export function rentalTermsChanges(order: RentalOrder): {
       after: [next.minDays, next.maxDays],
     }
   }
-  return Object.keys(changes ?? {}).length > 0 ? changes : null
+  if (next.rules !== order.terms.rules) {
+    changes.rules = { before: order.terms.rules, after: next.rules }
+  }
+  return Object.keys(changes).length > 0 ? changes : null
 }

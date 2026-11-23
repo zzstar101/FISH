@@ -1,14 +1,14 @@
 import type { RentalOrder } from '@fish/contracts/rentals/orders'
-import { RENTAL_DEPOSIT_NOTICE } from '@fish/contracts/rentals/schema'
 import type { RentalCard, RentalDetail } from '@fish/contracts/rentals/schema'
+import { RENTAL_DEPOSIT_NOTICE } from '@fish/contracts/rentals/schema'
 import { Badge } from '@fish/ui/badge'
 import { Button } from '@fish/ui/button'
 import { Card } from '@fish/ui/card'
 import { Link } from '@tanstack/react-router'
 import { CalendarDays } from 'lucide-react'
-import { formatPrice } from '../../lib/format'
-import { formatDailyPrice } from './view'
-import { RENTAL_ORDER_STATUS_META, rentalBookable } from './view'
+import { conditionLabel } from '../../lib/labels'
+import { RENTAL_ENTRY_ENABLED } from './flag'
+import { formatDailyPrice, formatDeposit, rentalBookable, rentalStatusCopy } from './view'
 
 /**
  * 广场卡片（#712）。
@@ -24,7 +24,9 @@ export function PcRentalCard({ item }: { item: RentalCard }) {
           {item.coverUrl ? (
             <img alt={item.title} className="h-full w-full object-cover" src={item.coverUrl} />
           ) : (
-            <div className="flex h-full items-center justify-center text-ink-3 text-sm">暂无图片</div>
+            <div className="flex h-full items-center justify-center text-ink-3 text-sm">
+              暂无图片
+            </div>
           )}
         </div>
         <div className="space-y-2 p-4">
@@ -33,9 +35,7 @@ export function PcRentalCard({ item }: { item: RentalCard }) {
             {formatDailyPrice(item.dailyPriceCents)}
             <span className="ml-1 font-normal text-ink-3 text-xs">/ 天</span>
           </p>
-          <p className="text-ink-3 text-xs">
-            押金 {item.depositCents === 0 ? '免押金' : formatPrice(item.depositCents)}
-          </p>
+          <p className="text-ink-3 text-xs">押金 {formatDeposit(item.depositCents)}</p>
           <p className="flex items-center gap-1 text-ink-3 text-xs">
             <CalendarDays className="size-3.5" />
             {item.minDays}–{item.maxDays} 天
@@ -57,6 +57,13 @@ export function PcRentalCard({ item }: { item: RentalCard }) {
 export function PcRentalSummary({ detail }: { detail: RentalDetail }) {
   return (
     <div className="space-y-4">
+      {detail.description ? (
+        <Card className="space-y-2 p-5">
+          <h2 className="font-medium text-sm">物品描述</h2>
+          <p className="whitespace-pre-wrap text-ink-2 text-sm">{detail.description}</p>
+        </Card>
+      ) : null}
+
       <Card className="space-y-3 p-5">
         <h1 className="font-semibold text-2xl tracking-[-0.02em]">{detail.title}</h1>
         <p className="font-semibold text-price text-xl">
@@ -66,7 +73,7 @@ export function PcRentalSummary({ detail }: { detail: RentalDetail }) {
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <dt className="text-ink-3">约定押金</dt>
-            <dd>{detail.depositCents === 0 ? '免押金' : formatPrice(detail.depositCents)}</dd>
+            <dd>{formatDeposit(detail.depositCents)}</dd>
           </div>
           <div>
             <dt className="text-ink-3">可租天数</dt>
@@ -76,7 +83,7 @@ export function PcRentalSummary({ detail }: { detail: RentalDetail }) {
           </div>
           <div>
             <dt className="text-ink-3">成色</dt>
-            <dd>{detail.condition}</dd>
+            <dd>{conditionLabel(detail.condition)}</dd>
           </div>
           <div>
             <dt className="text-ink-3">出租人</dt>
@@ -101,9 +108,14 @@ export function PcRentalSummary({ detail }: { detail: RentalDetail }) {
   )
 }
 
-/** 订单状态胶囊。 */
-export function RentalStatusBadge({ status }: { status: RentalOrder['status'] }) {
-  const meta = RENTAL_ORDER_STATUS_META[status]
+/**
+ * 订单状态胶囊。
+ *
+ * 收**整单**而不是 `status`：`requestExpired` 要覆写文案（已过期的 REQUESTED 不能显示成
+ * 「待接单」），只看状态列会漏掉它（审查 P1-4）。
+ */
+export function RentalStatusBadge({ order }: { order: RentalOrder }) {
+  const meta = rentalStatusCopy(order)
   const variant = meta.tone === 'ok' ? 'success' : meta.tone === 'warn' ? 'warn' : 'secondary'
   return <Badge variant={variant}>{meta.label}</Badge>
 }
@@ -120,12 +132,11 @@ export function rentalBookingButtonState(detail: RentalDetail): {
   if (!rentalBookable(detail)) {
     return {
       disabled: true,
-      reason:
-        detail.governanceDelisted
-          ? '该商品已被平台下架'
-          : detail.moderationStatus === 'REVIEW'
-            ? '该商品正在审核中，暂时无法预约'
-            : '该商品当前不可预约',
+      reason: detail.governanceDelisted
+        ? '该商品已被平台下架'
+        : detail.moderationStatus === 'REVIEW'
+          ? '该商品正在审核中，暂时无法预约'
+          : '该商品当前不可预约',
       onBookPath: '',
     }
   }
@@ -134,6 +145,16 @@ export function rentalBookingButtonState(detail: RentalDetail): {
 
 /** 「立即预约」按钮（受 `rentalBookingButtonState` 驱动）。 */
 export function RentalBookButton({ detail }: { detail: RentalDetail }) {
+  // 开关关闭后不再放「立即预约」：与小程序一致（关闭新入口=禁止新预约），
+  // 但**已接单订单**的查看/归还入口不受影响（它们不在这个组件里）。
+  if (!RENTAL_ENTRY_ENABLED) {
+    return (
+      <div className="space-y-1">
+        <Button disabled>立即预约</Button>
+        <p className="text-ink-3 text-xs">租赁入口当前未开放，暂时无法发起新预约</p>
+      </div>
+    )
+  }
   const state = rentalBookingButtonState(detail)
   if (state.disabled) {
     return (

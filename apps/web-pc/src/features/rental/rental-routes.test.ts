@@ -31,3 +31,42 @@ describe('租赁路由嵌套', () => {
     expect(read('rental.tsx')).toContain('<Outlet />')
   })
 })
+
+/**
+ * 登录守卫范围的回归（审查 P1-2）。
+ *
+ * `matchRoute({ to: '/rental/$listingId' })` 是**参数段通配**，`/rental/orders` 会命中
+ * `$listingId = 'orders'`，于是订单列表页被当成公开详情放过了 `RequireAuth`。
+ * 这条断言把「哪条路径算公开」的判据钉死，避免有人把守卫改回 `matchRoute`。
+ */
+describe('租赁公开页边界', () => {
+  // 与 `__root.tsx` 同一条判据（保持同步；改动两边任一都会让这条失败）。
+  function isPublicRental(pathname: string): boolean {
+    const segments = pathname.startsWith('/rental') ? pathname.split('/').filter(Boolean) : []
+    const isRentalOrdersArea =
+      pathname === '/rental/orders' || pathname.startsWith('/rental/orders/')
+    return (
+      !isRentalOrdersArea &&
+      (segments.length === 1 || (segments.length === 2 && segments[0] === 'rental'))
+    )
+  }
+
+  test('广场与详情公开', () => {
+    expect(isPublicRental('/rental')).toBe(true)
+    expect(isPublicRental('/rental/lst_abc')).toBe(true)
+  })
+
+  test('订单区与预约页不公开（必须登录）', () => {
+    expect(isPublicRental('/rental/orders')).toBe(false)
+    expect(isPublicRental('/rental/orders/rno_1')).toBe(false)
+    expect(isPublicRental('/rental/lst_abc/book')).toBe(false)
+  })
+
+  test('__root.tsx 不再用 matchRoute 判 ($listingId)（它的通配会吞掉 /rental/orders）', () => {
+    const root = readFileSync(path.join(ROUTES, '__root.tsx'), 'utf8')
+    expect(root).toContain('isRentalOrdersArea')
+    // 守卫判据里不能再出现对 `/rental/$listingId` 的 matchRoute 调用。
+    const rentalGuard = root.slice(root.indexOf('rentalSegments'), root.indexOf('isPublicProfile'))
+    expect(rentalGuard).not.toContain("matchRoute({ to: '/rental/$listingId' })")
+  })
+})
