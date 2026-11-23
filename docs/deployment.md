@@ -654,8 +654,9 @@ unset TENCENT_CLOUD_SECRET_ID TENCENT_CLOUD_SECRET_KEY
   「REVIEW 全人工」。
 - **飞书审核台（群里的「通过 / 拒绝」卡片）**：可选。`MODERATION_BOT_TOKEN` 与
   `MODERATION_BOT_ACTOR_USER_ID` **必须同时给**（只给一个启动失败）：前者是静态 token（≥32 字符，
-  `openssl rand -hex 32` 生成），后者是卡片点击者（Owner）的内部用户 ID——机器人没有会话身份，
-  审核记录与审计日志里的「谁决定的」只能落到这个人身上。两个都不配就不挂载
+  `openssl rand -hex 32` 生成），后者是审计主体（管理员账号，不填点击人时的兜底）——机器人没有
+  会话身份，`admin_audit_logs` 的 `actor_user_id` 仍记这个账号，实际点击人的昵称记在同一行的
+  `after.actorLabel`（后台「人工决定」里显示「张三（飞书）」）。群里任何人都能点。两个都不配就不挂载
   `/internal/moderation`（404），部署里没有机器人时不存在这个入口。
 
   能力刻意只有两条，都不超出 `/admin` 已有的判定语义（共用同一个 `decideModeration` 事务：

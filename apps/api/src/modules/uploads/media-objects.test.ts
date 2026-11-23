@@ -51,6 +51,7 @@ function mediaObject(
     providerRequestId: 'req-1',
     providerLabel: null,
     providerSubLabel: null,
+    providerScore: null,
     ...overrides,
   }
 }

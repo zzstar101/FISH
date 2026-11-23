@@ -515,6 +515,8 @@ export const AdminModerationDetailSchema = z.object({
       decision: z.enum(['ALLOW', 'BLOCK']),
       reason: z.string(),
       actor: z.object({ id: UserIdSchema, nickname: z.string() }).nullable(),
+      /** 代为操作的人（飞书群成员昵称）；与 `actor` 并列，避免把群成员都记在 Owner 名下。 */
+      actorLabel: z.string().nullable(),
       decidedAt: z.iso.datetime(),
     })
     .nullable(),

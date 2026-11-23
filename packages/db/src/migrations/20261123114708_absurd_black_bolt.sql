@@ -1,0 +1,2 @@
+ALTER TABLE "listing_media_objects" ADD COLUMN "provider_score" integer;--> statement-breakpoint
+ALTER TABLE "listing_media_objects" ADD CONSTRAINT "listing_media_objects_provider_score_range" CHECK ("listing_media_objects"."provider_score" IS NULL OR "listing_media_objects"."provider_score" BETWEEN 0 AND 100);

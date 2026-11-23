@@ -493,6 +493,7 @@ describe('confirm', () => {
       // 标签跟着图落库：模型二审要按图判断严重类别，不能只剩一个 decision。
       providerLabel: 'Normal',
       providerSubLabel: null,
+      providerScore: 100,
     })
   })
 
@@ -626,6 +627,7 @@ describe('confirm', () => {
           providerRequestId: 'req-1',
           providerLabel: null,
           providerSubLabel: null,
+          providerScore: null,
         })
       },
     })
@@ -662,6 +664,7 @@ describe('confirm', () => {
           providerRequestId: 'req-1',
           providerLabel: null,
           providerSubLabel: null,
+          providerScore: null,
         }),
     })
     const { service, storage } = buildService({
@@ -727,6 +730,7 @@ describe('confirm', () => {
           providerRequestId: 'req-1',
           providerLabel: null,
           providerSubLabel: null,
+          providerScore: null,
         })
       },
       insert: async () => null,

@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm'
-import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { createdAt, primaryKey } from './common'
 import { moderationDecisionEnum } from './moderation'
 import { users } from './users'
@@ -46,6 +55,11 @@ export const listingMediaObjects = pgTable(
     providerLabel: text('provider_label'),
     /** 上游二级标签（腾讯 IMS `SubLabel`，如 `SexBehavior` / `QRCODE`）。 */
     providerSubLabel: text('provider_sub_label'),
+    /**
+     * 上游置信度（腾讯 IMS `Score`，0-100）。它是「命中该标签的置信度」，不是违规概率，
+     * 也不参与判定；存下来只为让后台与飞书卡片能显示真实分数，而不是只看到一个标签。
+     */
+    providerScore: integer('provider_score'),
     /** 人工结算结论（管理员对商品的 ALLOW/BLOCK）；NULL = 尚未结算，仍以机器结论为准。 */
     settledDecision: moderationDecisionEnum('settled_decision'),
     settledAt: timestamp('settled_at', { withTimezone: true }),
@@ -89,6 +103,10 @@ export const listingMediaObjects = pgTable(
     check(
       'listing_media_objects_settled_review_only',
       sql`${table.settledDecision} IS NULL OR ${table.moderationDecision} = 'REVIEW'`,
+    ),
+    check(
+      'listing_media_objects_provider_score_range',
+      sql`${table.providerScore} IS NULL OR ${table.providerScore} BETWEEN 0 AND 100`,
     ),
   ],
 )

@@ -444,8 +444,8 @@ export function loadModerationReviewEnv(
  * 只给 actor 的话等于开了一个没有认证的后台入口。都不给 = 不挂载 `/internal/moderation`
  * （404），与「没配就没有这个功能」一致。
  *
- * `MODERATION_BOT_ACTOR_USER_ID` 是卡片点击者（Owner）的内部用户 ID：机器人没有会话身份，
- * 审核记录与审计日志里的「谁决定的」只能落到这个人身上——这正符合「群里只有 Owner 能点」的约定。
+ * `MODERATION_BOT_ACTOR_USER_ID` 是审计主体：机器人没有会话身份，`actor_user_id` 只能落到一个
+ * 管理员账号上；实际点击人的飞书昵称另存 `admin_audit_logs.after.actorLabel`，两者不混为一谈。
  * token 至少 32 字符：它是绕过登录态的唯一凭证，不该是随手敲的短串。
  */
 export type ModerationBotEnv = { token: string; actorUserId: string }
