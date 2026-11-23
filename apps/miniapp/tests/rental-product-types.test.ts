@@ -32,3 +32,18 @@ test('区分同系列手机和平板，识别紧接型号的版本名', () => {
   expect(classifyRentalProduct('荣耀 MagicBook 14 笔记本')).toBe('computer')
   expect(classifyRentalProduct('荣耀 MagicPad 2 平板')).toBe('computer')
 })
+
+test('只有品牌和型号的相机、台式机、手机和平板仍进入正确分类', () => {
+  expect(classifyRentalProduct('索尼 A7M4')).toBe('camera')
+  expect(classifyRentalProduct('Sony ZV-E10')).toBe('camera')
+  expect(classifyRentalProduct('Mac mini M4')).toBe('computer')
+  expect(classifyRentalProduct('华为 nova 13')).toBe('phone')
+  expect(classifyRentalProduct('三星 Galaxy Tab S9')).toBe('computer')
+  expect(classifyRentalProduct('三星 Galaxy S24')).toBe('phone')
+})
+
+test('识别电脑和平板型号的连写形式', () => {
+  expect(classifyRentalProduct('Mac miniM4')).toBe('computer')
+  expect(classifyRentalProduct('三星 Galaxy TabS9')).toBe('computer')
+  expect(classifyRentalProduct('三星GalaxyTab S9')).toBe('computer')
+})

@@ -3,19 +3,19 @@ const PRODUCT_TYPES = [
     value: 'camera',
     label: '相机',
     match:
-      /相机|微单|单反|摄像机|摄影机|镜头|拍立得|gopro|insta360|(?:(?:大疆|dji)\s*(?:osmo\s*)?|osmo\s*)(?:pocket|action)|(?:索尼|sony)\s*[aα]\d{1,4}(?:[crs])?(?:\s*iv|\s*i{2,3}|\s*v)?\b|(?:佳能|canon)\s*(?:eos\s*)?(?:r\d+|\d{1,4}d\b)|(?:富士|fujifilm)\s*x[-\s]?(?:t|s|h|e|pro)\d+|(?:理光|ricoh)\s*gr\b|(?:尼康|nikon)\s*(?:z\s*(?:fc|f|\d)|d\d{2,4}\b)/i,
+      /相机|微单|单反|摄像机|摄影机|镜头|拍立得|gopro|insta360|(?:(?:大疆|dji)\s*(?:osmo\s*)?|osmo\s*)(?:pocket|action)|(?:索尼|sony)\s*(?:[aα]\d{1,4}(?:[crs])?(?:\s*(?:m\d|iv|i{2,3}|v))?|zv[-\s]?(?:e\d+|\d+[a-z]?))\b|(?:佳能|canon)\s*(?:eos\s*)?(?:r\d+|\d{1,4}d\b)|(?:富士|fujifilm)\s*x[-\s]?(?:t|s|h|e|pro)\d+|(?:理光|ricoh)\s*gr\b|(?:尼康|nikon)\s*(?:z\s*(?:fc|f|\d)|d\d{2,4}\b)/i,
   },
   {
     value: 'phone',
     label: '手机',
     match:
-      /手机|iphone|安卓机|(?:华为|huawei)\s*(?:mate(?!\s*pad|\s*book)|pura|p\d{2}\b)|(?:小米|xiaomi)\s*(?:civi|1\d(?:pro|max|ultra|lite|s|t)?\b)|redmi\s*k|(?:荣耀|honor)\s*magic(?!\s*pad|\s*book)|(?:三星|samsung)\s*(?:galaxy\s*)?[sz]\d|\b(?:oppo|vivo)\s*(?:find|reno|x\d)/i,
+      /手机|iphone|安卓机|(?:华为|huawei)\s*(?:mate(?!\s*pad|\s*book)|nova(?=\s*\d)|pura|p\d{2}\b)|(?:小米|xiaomi)\s*(?:civi|1\d(?:pro|max|ultra|lite|s|t)?\b)|redmi\s*k|(?:荣耀|honor)\s*magic(?!\s*pad|\s*book)|(?:三星|samsung)\s*(?:galaxy\s*)?[sz]\d|\b(?:oppo|vivo)\s*(?:find|reno|x\d)/i,
   },
   {
     value: 'computer',
     label: '电脑平板',
     match:
-      /电脑|笔记本|台式机|平板|macbook|ipad|thinkpad|(?:mate|magic)\s*(?:pad|book)|surface\s*(pro|go)/i,
+      /电脑|笔记本|台式机|平板|macbook|\bmac\s+mini(?:\s*m\d+)?\b|ipad|thinkpad|(?:mate|magic)\s*(?:pad|book)|\bgalaxy\s*tab(?:\s*[as]\d+)?\b|surface\s*(pro|go)/i,
   },
   {
     value: 'gaming',
