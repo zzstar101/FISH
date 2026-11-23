@@ -1,6 +1,5 @@
 import type {
   WishModerationDecisionInput,
-  WishModerationQueueItem,
   WishModerationQueueQuery,
   WishModerationQueueResponse,
 } from '@fish/contracts/wishes/moderation'

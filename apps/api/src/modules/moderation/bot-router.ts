@@ -47,7 +47,10 @@ export interface BotModerationService {
 
 /** 举报队列只需要只读的一个方法：卡片不提供按钮，处理仍在后台。 */
 export interface BotReportsService {
-  listAdminReports(input: { status: 'PENDING'; limit: number }): Promise<{ items: AdminReportItem[] }>
+  listAdminReports(input: {
+    status: 'PENDING'
+    limit: number
+  }): Promise<{ items: AdminReportItem[] }>
 }
 
 /** 争议队列同上：只展示，结论文本由后台填写。 */

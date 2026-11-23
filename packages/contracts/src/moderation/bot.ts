@@ -2,7 +2,13 @@ import { AdminModerationModelReviewSchema } from '@fish/contracts/admin/schema'
 import { ListingCategorySchema } from '@fish/contracts/listings/schema'
 import { ModerationDecisionSchema } from '@fish/contracts/moderation/schema'
 import { z } from 'zod'
-import { DisputeIdSchema, ListingIdSchema, ModerationRecordIdSchema, ReportIdSchema, UserIdSchema } from '../system/public-id'
+import {
+  DisputeIdSchema,
+  ListingIdSchema,
+  ModerationRecordIdSchema,
+  ReportIdSchema,
+  UserIdSchema,
+} from '../system/public-id'
 
 /**
  * 飞书审核台（fish-ops 的 AstrBot 插件）与 API 之间的协议。
