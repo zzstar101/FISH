@@ -309,7 +309,6 @@ async function runRentalEvidenceCleanup(now: Date): Promise<void> {
 }
 
 /**
-<<<<<<< HEAD
  * 租赁申请过期补扫 + 到期 / 逾期提醒（#711 RNT-07）。
  *
  * 两项都是「扫表上到点的行」，不需要 `jobs` 队列的逐条登记与退避（与注销执行、足迹清理同形状）。
@@ -348,7 +347,10 @@ async function runRentalExpiryAndReminders(): Promise<void> {
   } catch (error) {
     // 提醒失败不回滚订单任何状态，下一轮自然重试（台账唯一约束保证不重复推送）。
     logErrorEvent({ event: 'rental.reminder', failed: true, reason: errorMessage(error) })
-=======
+  }
+}
+
+/**
  * 周期性回收租赁争议证据（#710）：结案满 90 天的对象文件删除、DB 元数据行保留。
  *
  * 失败只记日志、不影响主循环；已认领的行不会在同一轮被反复处理。
@@ -365,7 +367,6 @@ async function runRentalDisputeEvidenceRetention(now: Date): Promise<void> {
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     console.error(`[worker] 租赁争议证据回收失败：${detail}`)
->>>>>>> 89ab06c9 (feat(rental): 租赁争议证据 90 天保留期回收任务 (#710))
   }
 }
 
@@ -443,19 +444,17 @@ const SCHEDULES: MaintenanceSchedule[] = [
     lastRunAt: 0,
     run: runRentalEvidenceCleanup,
   },
-<<<<<<< HEAD
   // #711：过期申请补扫 + 到期 / 逾期提醒（分钟级；API 独立判定过期，这里只补没人碰的单）。
   {
     intervalMs: RENTAL_EXPIRY_INTERVAL_MS,
     lastRunAt: 0,
     run: runRentalExpiryAndReminders,
-=======
+  },
   // #710：租赁争议证据保留期回收（结案满 90 天删对象、留元数据，小时级）。
   {
     intervalMs: RENTAL_DISPUTE_EVIDENCE_RETENTION_INTERVAL_MS,
     lastRunAt: 0,
     run: runRentalDisputeEvidenceRetention,
->>>>>>> 89ab06c9 (feat(rental): 租赁争议证据 90 天保留期回收任务 (#710))
   },
   // #464：账号注销冷静期到期（7 天）后执行去标识化。低频、单调、可重复执行。
   {

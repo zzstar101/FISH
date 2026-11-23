@@ -1,6 +1,6 @@
 {
-  "id": "7ce9cb8e-928e-4e45-a164-967400feafcb",
-  "prevId": "c9478a4c-23c8-4845-b3cc-38ca7b6cd8bb",
+  "id": "16569431-7ec9-4f3f-ac9e-015c456a9fab",
+  "prevId": "4cb6ee29-8264-435e-81a4-53075678dd8b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2849,6 +2849,118 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.rental_order_reminders": {
+      "name": "rental_order_reminders",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "rental_reminder_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reminder_date": {
+          "name": "reminder_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_id": {
+          "name": "recipient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rental_order_reminders_order_idx": {
+          "name": "rental_order_reminders_order_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reminder_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rental_order_reminders_order_id_rental_orders_id_fk": {
+          "name": "rental_order_reminders_order_id_rental_orders_id_fk",
+          "tableFrom": "rental_order_reminders",
+          "tableTo": "rental_orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rental_order_reminders_recipient_id_users_id_fk": {
+          "name": "rental_order_reminders_recipient_id_users_id_fk",
+          "tableFrom": "rental_order_reminders",
+          "tableTo": "users",
+          "columnsFrom": [
+            "recipient_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rental_order_reminders_dedup_uq": {
+          "name": "rental_order_reminders_dedup_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "order_id",
+            "kind",
+            "reminder_date",
+            "recipient_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.rental_orders": {
       "name": "rental_orders",
       "schema": "",
@@ -5184,6 +5296,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "provider_score": {
+          "name": "provider_score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "settled_decision": {
           "name": "settled_decision",
           "type": "moderation_decision",
@@ -5328,6 +5446,10 @@
         "listing_media_objects_settled_review_only": {
           "name": "listing_media_objects_settled_review_only",
           "value": "\"listing_media_objects\".\"settled_decision\" IS NULL OR \"listing_media_objects\".\"moderation_decision\" = 'REVIEW'"
+        },
+        "listing_media_objects_provider_score_range": {
+          "name": "listing_media_objects_provider_score_range",
+          "value": "\"listing_media_objects\".\"provider_score\" IS NULL OR \"listing_media_objects\".\"provider_score\" BETWEEN 0 AND 100"
         }
       },
       "isRLSEnabled": false
@@ -10412,6 +10534,14 @@
         "EXPIRED",
         "IN_USE",
         "COMPLETED"
+      ]
+    },
+    "public.rental_reminder_kind": {
+      "name": "rental_reminder_kind",
+      "schema": "public",
+      "values": [
+        "RETURN_DUE",
+        "RETURN_OVERDUE"
       ]
     },
     "public.admin_audit_action": {
