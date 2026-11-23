@@ -52,8 +52,7 @@ const PAGES: Record<string, () => Promise<{ default: ComponentType }>> = {
   // #710 租赁争议（我的争议 / 详情 / 发起）
   '/pkg-rental/pages/rental-disputes/index': () =>
     import('@/pkg-rental/pages/rental-disputes/index'),
-  '/pkg-rental/pages/rental-dispute/index': () =>
-    import('@/pkg-rental/pages/rental-dispute/index'),
+  '/pkg-rental/pages/rental-dispute/index': () => import('@/pkg-rental/pages/rental-dispute/index'),
   '/pkg-rental/pages/rental-dispute-create/index': () =>
     import('@/pkg-rental/pages/rental-dispute-create/index'),
   '/pkg-vision/pages/scan/index': () => import('@/pkg-vision/pages/scan/index'),
