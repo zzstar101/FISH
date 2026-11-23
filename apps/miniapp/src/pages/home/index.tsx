@@ -41,6 +41,14 @@ import { INITIAL_MOUNT_COUNT, mountPrefix, nextMountCount } from './mount-batch'
 import { CATEGORY_SCROLL_DURATION, NAV_SETTLE_MS, resolveCategorySettle } from './nav-settle'
 import './index.scss'
 
+const HOME_NAV_ITEMS = RENTAL_ENTRY_ENABLED
+  ? [
+      ...HOME_CATEGORIES.slice(0, 1),
+      { key: 'RENTAL', label: '租赁广场' } as const,
+      ...HOME_CATEGORIES.slice(1),
+    ]
+  : HOME_CATEGORIES
+
 /** 瀑布流列宽（设计值 = 2×pt）：750 - 左右各 28 - 列间距 20，再除以 2 */
 const COLUMN_WIDTH = 337
 
@@ -595,11 +603,6 @@ export default function Home() {
     }
   }
 
-  /** 进租赁广场（#706）。二级页压栈打开，底栏与顶栏都保留。 */
-  const goRentalSquare = () => {
-    void Taro.navigateTo({ url: '/pkg-rental/pages/rental-square/index' })
-  }
-
   /**
    * 相机热区嵌在整条搜索胶囊里，必须**先掐掉冒泡**：否则同一次点击还会触发胶囊的
    * `goSearch`，用户在识图的同时又被推去文字搜索页。Taro 合成事件的 `stopPropagation`
@@ -648,6 +651,14 @@ export default function Home() {
     void load(key)
     if (repositions)
       void Taro.pageScrollTo({ scrollTop: target, duration: CATEGORY_SCROLL_DURATION })
+  }
+
+  const onHomeNavTap = (key: (typeof HOME_NAV_ITEMS)[number]['key']) => {
+    if (key === 'RENTAL') {
+      void Taro.navigateTo({ url: '/pkg-rental/pages/rental-square/index' })
+      return
+    }
+    onCategoryTap(key)
   }
 
   /**
@@ -891,44 +902,17 @@ export default function Home() {
           </View>
         </View>
 
-        {/*
-         * 租赁广场的二级入口（#706）。
-         *
-         * 放在 banner 与分类条之间而不是分类条里：分类条是**同一列表的筛选维度**
-         * （切分类原地换 feed），而租赁是**另一个列表**（独立端点、独立卡片形状）。
-         * 混进分类条会让「点它不换筛选、而是跳页」变成一件不可预期的事。
-         *
-         * 位置选在 banner 下方：这是首页唯一的横向「入口带」，用户已经形成
-         * 「这里有通往其它板块的东西」的预期。
-         */}
-        {RENTAL_ENTRY_ENABLED ? (
-          <View className="home__rental-entry" onClick={goRentalSquare}>
-            <View className="home__rental-entry-ic">
-              <Image className="home__rental-entry-img" src={ICONS.refreshBrand} mode="aspectFit" />
-            </View>
-            <View className="home__rental-entry-body">
-              <Text className="home__rental-entry-title">租赁广场</Text>
-              <Text className="home__rental-entry-sub">数码产品按天租，押金线下面交</Text>
-            </View>
-            <Image
-              className="home__rental-entry-arrow"
-              src={ICONS.chevronRightMuted}
-              mode="aspectFit"
-            />
-          </View>
-        ) : null}
-
         <View className="home__cats-wrap">
           <ScrollView className="home__cats" scrollX enableFlex>
             <View className="home__cats-inner">
-              {HOME_CATEGORIES.map((item) => (
+              {HOME_NAV_ITEMS.map((item) => (
                 <View
                   key={item.key}
                   // 选中态跟随真实当前分类（此前硬编码「推荐」恒选中）
                   // `--${key}` 修饰类供端上自动化定位（automator 选择器不支持 :nth-child），
                   // 与消息页 tab 的 `chat__tab--${key}` 同一做法
                   className={`home__cat home__cat--${item.key}${item.key === category ? ' is-on' : ''}`}
-                  onClick={() => onCategoryTap(item.key)}
+                  onClick={() => onHomeNavTap(item.key)}
                 >
                   <View className="home__cat-ic">
                     <Image
@@ -954,13 +938,13 @@ export default function Home() {
       >
         <ScrollView className="home__catnav-scroll" scrollX enableFlex>
           <View className="home__catnav-inner">
-            {HOME_CATEGORIES.map((item) => (
+            {HOME_NAV_ITEMS.map((item) => (
               <View
                 key={item.key}
                 // 与图标条同一份选中态来源，两条导航不会各说各话
                 // `--${key}` 修饰类同样是为了端上自动化能定位到具体一项
                 className={`home__catnav-item home__catnav-item--${item.key}${item.key === category ? ' is-on' : ''}`}
-                onClick={() => onCategoryTap(item.key)}
+                onClick={() => onHomeNavTap(item.key)}
               >
                 <Text className="home__catnav-label">{item.label}</Text>
               </View>
