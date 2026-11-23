@@ -41,3 +41,21 @@ export const RENTAL_HANDOVER_ROUTES = {
   evidence: (id: string, evidenceId: string) =>
     `/rental-orders/${id}/handover/evidence/${evidenceId}`,
 } as const
+
+/**
+ * 租赁争议路由（#710 RNT-06）。
+ *
+ * 单开 `/rental-disputes` 而不是挂在 `/rental-orders/:id/disputes` 下：争议是**独立资源**
+ * （有自身状态机、附件与证据、管理端队列），`GET /rental-disputes/mine` 与详情页都按争议 id
+ * 寻址；只有「发起」需要订单 id，作为请求体字段给出。
+ */
+export const RENTAL_DISPUTE_ROUTES = {
+  base: '/rental-disputes',
+  /** 「我的租赁争议」（发起的 + 被诉的）。必须注册在 `/:disputeId` 之前。 */
+  mine: '/rental-disputes/mine',
+  detail: (id: string) => `/rental-disputes/${id}`,
+  withdraw: (id: string) => `/rental-disputes/${id}/withdraw`,
+  attachmentPresign: (id: string) => `/rental-disputes/${id}/attachments/presign`,
+  attachments: (id: string) => `/rental-disputes/${id}/attachments`,
+  evidenceMessages: (id: string) => `/rental-disputes/${id}/evidence-messages`,
+} as const

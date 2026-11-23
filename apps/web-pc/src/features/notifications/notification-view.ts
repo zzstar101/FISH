@@ -46,6 +46,10 @@ export function notificationTarget(item: NotificationDto): NotificationTarget {
     // 用户侧 `/disputes/:disputeId` 已上线，直接落到那条争议的详情。
     // 空字符串不当作有效目标（与其它 kind 同口径）。
     case 'DISPUTE': {
+      // #710：租赁争议与交易争议复用同一通知类型，靠 `disputeScope` 分流。
+      // PC 尚无租赁争议详情页（端上交付在小程序），因此不给目标 —— 指向不存在的路由
+      // 等于给用户一个必然 404 的死入口。文案仍区分「租赁争议」，用户可回小程序处理。
+      if (item.payload.disputeScope === 'RENTAL') return { kind: 'none' }
       const disputeId = item.payload.disputeId?.trim()
       return disputeId ? { kind: 'dispute', disputeId } : { kind: 'none' }
     }
@@ -129,6 +133,14 @@ export function notificationCopy(item: NotificationDto): {
         description: '',
       }
     case 'DISPUTE':
+      // #710：租赁争议文案与交易争议分开（否则租赁争议显示成「交易争议」）。
+      if (item.payload.disputeScope === 'RENTAL') {
+        return {
+          emoji: '⚖️',
+          title: '租赁争议有更新',
+          description: disputeEventCopy(item.payload.disputeEvent, item.payload.resolution),
+        }
+      }
       return {
         emoji: '⚖️',
         title: '交易争议有更新',

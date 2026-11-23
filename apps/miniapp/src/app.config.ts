@@ -94,6 +94,10 @@ export default defineAppConfig({
         'pages/rental-booking/index',
         'pages/rental-orders/index',
         'pages/rental-order/index',
+        // 租赁争议（#710 RNT-06）：我的争议 / 详情 / 发起
+        'pages/rental-disputes/index',
+        'pages/rental-dispute/index',
+        'pages/rental-dispute-create/index',
       ],
     },
   ],

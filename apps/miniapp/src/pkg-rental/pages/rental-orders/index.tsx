@@ -77,6 +77,16 @@ function OrderList() {
 
   return (
     <View className="rental-order__content">
+      {/*
+        #710 RNT-06：「我的租赁争议」入口。放在角色切换的上方、列表之外 —— 争议是跨角色的
+        汇总（我发起 + 我被诉），跟「租入 / 租出」不是同一维度，塞进角色 Tab 会被误解成筛选。
+      */}
+      <Button
+        className="rental-order__button"
+        onClick={() => void Taro.navigateTo({ url: '/pkg-rental/pages/rental-disputes/index' })}
+      >
+        我的租赁争议
+      </Button>
       <View className="rental-order__row">
         {ROLES.map(({ value, label }) => (
           <Button

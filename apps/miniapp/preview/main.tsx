@@ -49,6 +49,12 @@ const PAGES: Record<string, () => Promise<{ default: ComponentType }>> = {
   '/pkg-rental/pages/rental-booking/index': () => import('@/pkg-rental/pages/rental-booking/index'),
   '/pkg-rental/pages/rental-orders/index': () => import('@/pkg-rental/pages/rental-orders/index'),
   '/pkg-rental/pages/rental-order/index': () => import('@/pkg-rental/pages/rental-order/index'),
+  // #710 租赁争议（我的争议 / 详情 / 发起）
+  '/pkg-rental/pages/rental-disputes/index': () =>
+    import('@/pkg-rental/pages/rental-disputes/index'),
+  '/pkg-rental/pages/rental-dispute/index': () => import('@/pkg-rental/pages/rental-dispute/index'),
+  '/pkg-rental/pages/rental-dispute-create/index': () =>
+    import('@/pkg-rental/pages/rental-dispute-create/index'),
   '/pkg-vision/pages/scan/index': () => import('@/pkg-vision/pages/scan/index'),
   '/pkg-vision/pages/vision-result/index': () => import('@/pkg-vision/pages/vision-result/index'),
   '/pkg-browse/pages/following/index': () => import('@/pkg-browse/pages/following/index'),

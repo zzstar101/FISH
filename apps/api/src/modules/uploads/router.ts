@@ -10,6 +10,7 @@ import type { AuthVariables } from '../auth/middleware'
 import type { RestrictionGuard } from '../governance/guard'
 import { contentDigestOf, disputeMediaKey } from './dispute-media'
 import { legacyMediaKey } from './legacy-url'
+import { rentalDisputeMediaKey } from './rental-dispute-media'
 import { reviewMediaKey } from './review-media'
 import type { UploadService } from './service'
 import { UploadServiceError } from './service'
@@ -40,6 +41,8 @@ export type UploadsRouterOptions = {
   reviewUrlSecret?: string
   /** #465 交易争议附件的短期签名代理：同上，用途派生串独立，令牌不能跨域重放。 */
   disputeUrlSecret?: string
+  /** #710 租赁争议附件的短期签名代理：与 #465 同机制、独立派生串与独立前缀。 */
+  rentalDisputeUrlSecret?: string
   /** 两个端点都要登录（契约 §0.2 的写接口表）。 */
   requireAuth: MiddlewareHandler<{ Variables: AuthVariables }>
   /** #73 治理守卫：上传确认前检查封禁（上传是写链的第一步，属 `write` 作用域）。 */
@@ -204,6 +207,47 @@ export function createUploadsRouter(options: UploadsRouterOptions) {
           'Content-Type': stat.contentType,
           'Content-Length': String(bytes.length),
           // 私有：不允许共享缓存留存；300s 短于令牌 TTL(900s)。
+          'Cache-Control': 'private, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      })
+    })
+  }
+
+  /**
+   * #710：租赁争议附件的私有读入口。与 #465 的 `/dispute-media/:token` **完全同构**：
+   * 路径里只有密文令牌、对象键与过期时刻在密文内、读完字节核对摘要后才下发。
+   *
+   * 单独一条路径而不是复用上面那条：两域的令牌派生串不同，解密必然失败；拆开还能让
+   * 日志与响应头按域区分（排查「谁在拉哪一类证据」时前缀就是唯一线索）。
+   */
+  const rentalDisputeSecret = options.rentalDisputeUrlSecret
+  if (rentalDisputeSecret) {
+    router.get('/rental-dispute-media/:token', async (c) => {
+      const ticket = rentalDisputeMediaKey(
+        c.req.param('token'),
+        rentalDisputeSecret,
+        Math.floor(Date.now() / 1000),
+      )
+      if (!ticket) return c.notFound()
+      const stat = await options.storage.stat(ticket.key)
+      if (
+        !stat ||
+        stat.size > MAX_IMAGE_BYTES ||
+        !['image/jpeg', 'image/png', 'image/webp'].includes(stat.contentType)
+      ) {
+        return c.notFound()
+      }
+      const bytes = await options.storage.readMediaBytes?.(ticket.key, MAX_IMAGE_BYTES)
+      if (!bytes || bytes.length !== stat.size) return c.notFound()
+      if (contentDigestOf(bytes) !== ticket.contentDigest) {
+        console.warn('[api] 租赁争议附件字节与台账摘要不符，已拒绝下发', ticket.key)
+        return c.notFound()
+      }
+      return new Response(bytes, {
+        headers: {
+          'Content-Type': stat.contentType,
+          'Content-Length': String(bytes.length),
           'Cache-Control': 'private, max-age=300',
           'X-Content-Type-Options': 'nosniff',
         },

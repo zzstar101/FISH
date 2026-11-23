@@ -97,6 +97,9 @@ export const AUDIT_ACTION_META: Record<AdminAuditAction, string> = {
   CHAT_MODERATION_DECISION: '聊天待审处理',
   WISH_MODERATION_DECISION: '许愿待审处理',
   PROFILE_MODERATION_DECISION: '资料待审处理',
+  RENTAL_DISPUTE_DECISION: '租赁争议结论',
+  RENTAL_EVIDENCE_VIEWED: '查看租赁争议证据',
+  RENTAL_ORDER_OVERRIDE: '强制处置租赁订单',
   REVIEW_MODERATION_DECISION: '评价图片待审处理',
 }
 
@@ -127,6 +130,7 @@ export const AUDIT_TARGET_TYPE_LABEL: Record<AdminAuditTargetType, string> = {
   REPORT: '举报',
   DISPUTE: '争议',
   FEEDBACK: '意见反馈',
+  RENTAL_DISPUTE: '租赁争议',
   USER_RESTRICTION: '限制记录',
 }
 

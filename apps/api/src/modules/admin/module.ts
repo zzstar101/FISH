@@ -19,6 +19,12 @@ import { createLegacyMediaAuditSettlement } from '../moderation/legacy-media-set
 import { createSqlModerationStore } from '../moderation/store'
 import { createProfileModerationRouter } from '../profile/moderation-router'
 import type { ProfileModerationService } from '../profile/moderation-service'
+import { createRentalDisputesRouter } from '../rentals/disputes-router'
+import { createRentalDisputeService } from '../rentals/disputes-service'
+import {
+  createSqlRentalDisputeStore,
+  type RentalDisputeNotificationWriter,
+} from '../rentals/disputes-store'
 import { createReportsRouter } from '../reports/router'
 import { createReportService } from '../reports/service'
 import { createSqlReportStore } from '../reports/store'
@@ -63,6 +69,8 @@ export function createAdminModule(options: {
    * outbox 可以补投（冻结口径）。接线层决定「通知怎么写」，本模块只透传。
    */
   notifyDispute?: DisputeNotificationWriter
+  /** 租赁争议进展通知（#710）：与争议状态变更同事务写入。 */
+  notifyRentalDispute?: RentalDisputeNotificationWriter
   /**
    * 聊天待审队列（#694 M2）。app.ts 传同一个 service 实例；未传（旧测试/裁剪部署）时
    * 不挂载 /admin/chat-moderation，其它管理端点不受影响。
@@ -93,6 +101,11 @@ export function createAdminModule(options: {
     store: createSqlDisputeStore(options.db, { notify: options.notifyDispute }),
     storage: options.storage,
   })
+  // 租赁争议（#710）同姿态：用户端与管理端共用一个 store/service 实例。
+  const rentalDisputesService = createRentalDisputeService({
+    store: createSqlRentalDisputeStore(options.db, options.notifyRentalDispute),
+    storage: options.storage,
+  })
   // 意见反馈（#463）同一姿态：用户端与管理端共用一个 service 实例。
   const feedbackService = createFeedbackService(createSqlFeedbackStore(options.db))
   const service = createAdminService({
@@ -105,6 +118,7 @@ export function createAdminModule(options: {
     service,
     reportsService,
     disputesService,
+    rentalDisputesService,
     feedbackService,
     requireAuth: options.requireAuth,
     requireAdmin,
@@ -184,6 +198,17 @@ export function createAdminModule(options: {
       getUserId: (c) => {
         const userId = c.get('userId')
         if (!userId) throw new Error('disputes 路由被调用时 userId 缺失（requireAuth 未生效）')
+        return String(userId)
+      },
+    }),
+    /** 用户端租赁争议路由（#710），由 app.ts 挂在 requireAuth 之后。 */
+    rentalDisputesRouter: createRentalDisputesRouter({
+      service: rentalDisputesService,
+      guard: options.guard,
+      getUserId: (c) => {
+        const userId = c.get('userId')
+        if (!userId)
+          throw new Error('rental-disputes 路由被调用时 userId 缺失（requireAuth 未生效）')
         return String(userId)
       },
     }),

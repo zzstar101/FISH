@@ -403,6 +403,10 @@ export function createApp(
     // modules/uploads/dispute-media.ts 里与 review/legacy 分开，令牌不能跨路重放。
     disputeUrlBase: `${env.WEB_ORIGIN.replace(/\/+$/, '')}/api/uploads/dispute-media`,
     disputeUrlSecret: meetupEnv.MEETUP_TOKEN_SECRET,
+    // #710 租赁争议附件：与 #465 同构的私有前缀 + 短期签名代理，但前缀、派生串与读入口
+    // 三者独立（键里编码 `rdp_`），两域的令牌互不可重放。
+    rentalDisputeUrlBase: `${env.WEB_ORIGIN.replace(/\/+$/, '')}/api/uploads/rental-dispute-media`,
+    rentalDisputeUrlSecret: meetupEnv.MEETUP_TOKEN_SECRET,
   })
 
   // #286：图片确认记录表。uploads 侧写入（审核结论 + 固化后的 final 键），listings 侧读取
@@ -626,6 +630,8 @@ export function createApp(
       // #465：争议附件的只读代理（`GET /uploads/dispute-media/:token`）。与 review 代理
       // 一样刻意不挂 session 鉴权，授权由短期签名令牌承载。
       disputeUrlSecret: meetupEnv.MEETUP_TOKEN_SECRET,
+      // #710：租赁争议附件的只读代理（`GET /uploads/rental-dispute-media/:token`）。
+      rentalDisputeUrlSecret: meetupEnv.MEETUP_TOKEN_SECRET,
       requireAuth: auth.requireAuth,
       service: uploadService,
       guard: restrictionGuard,
@@ -1203,6 +1209,21 @@ export function createApp(
           ...(input.resolution ? { resolution: input.resolution } : {}),
         },
       }),
+    // 租赁争议进展通知（#710）：同样用**状态变更的同一个事务**当执行器。
+    // payload 里是 `rentalDisputeId`（`rdp_`）而不是 `disputeId`（`dsp_`）：端上据前缀分流落点。
+    notifyRentalDispute: (executor, input) =>
+      writeNotification(executor, {
+        userId: input.userId,
+        type: 'DISPUTE',
+        payload: {
+          rentalDisputeId: input.disputeId,
+          rentalOrderId: input.rentalOrderId,
+          // 端上据此选租赁文案与 `/rental-disputes/:id` 落点（否则会显示成「交易争议」）。
+          disputeScope: 'RENTAL',
+          disputeEvent: input.event,
+          ...(input.resolution ? { resolution: input.resolution } : {}),
+        },
+      }),
   })
   app.route('/admin', admin.router)
 
@@ -1233,6 +1254,11 @@ export function createApp(
   // 与管理端点共用 requireAdmin 守卫，但共享同一个 dispute service（可见性口径只有一套）。
   app.use('/disputes/*', auth.requireAuth)
   app.route('/disputes', admin.disputesRouter)
+
+  // 租赁争议入口（#710）同挂法：先认证守卫，再进 router；管理端三条路径在
+  // /admin/rental-disputes*，与用户端共享同一个 service（可见性口径只有一套）。
+  app.use('/rental-disputes/*', auth.requireAuth)
+  app.route('/rental-disputes', admin.rentalDisputesRouter)
 
   // 意见反馈（#463）同挂法。
   app.use('/feedback/*', auth.requireAuth)

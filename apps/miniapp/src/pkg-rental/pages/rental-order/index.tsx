@@ -18,6 +18,7 @@ import { formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
 import {
   applyRentalHandoverStatus,
+  disputeEligible,
   RENTAL_ACTION_LABELS,
   rentalOrderActions,
   rentalStatusLabel,
@@ -170,6 +171,33 @@ function OrderDetail({ id }: { id: string }) {
           ) : null}
         </View>
       ) : null}
+      {/*
+        #710 RNT-06：订单内申诉入口。
+        判据必须与 service 的 `assertOrderDisputable` **逐字一致**：只要有履约事实
+        （`firstPickupConfirmedAt` 非空）就可发起，**不看 status**（审查 P2-6）。
+        只看 `IN_USE / COMPLETED` 会漏掉「出租人单方确认取物、状态仍是 ACCEPTED」的单 ——
+        那种单服务端允许发起，端上却没有入口。已完成的单同样可以发起（票面验收第 1 条）。
+      */}
+      {disputeEligible(order) ? (
+        <View className="rental-order__card">
+          <Text className="rental-order__title">租赁争议</Text>
+          <Text className="rental-order__muted">
+            物品损坏、未归还或押金结算有分歧，可以向平台发起争议。平台只记录争议与结论，不代收押金。
+          </Text>
+          <Button
+            className="rental-order__button"
+            disabled={loading || failed}
+            onClick={() =>
+              void Taro.navigateTo({
+                url: `/pkg-rental/pages/rental-dispute-create/index?orderId=${order.id}`,
+              })
+            }
+          >
+            发起争议
+          </Button>
+        </View>
+      ) : null}
+
       {failed ? <LoadError onRetry={() => void load()} /> : null}
       {message ? <Text className="rental-order__error">{message}</Text> : null}
       {actions.length ? (

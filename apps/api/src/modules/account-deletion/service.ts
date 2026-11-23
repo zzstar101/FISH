@@ -116,6 +116,16 @@ export function createAccountDeletionService(deps: {
             409,
             blockingMessage(outcome.blocking),
           )
+        case 'blocked-pending-rental':
+          // 与未完成交易同一错误码：端上处理方式相同（先去处理那笔业务再申请注销），
+          // 只是 `message` 指出阻塞源是租赁（#704 M0 第 6 条）。
+          throw new AccountDeletionError(
+            'ACCOUNT_DELETION_BLOCKED_PENDING_TRANSACTION',
+            409,
+            outcome.reason === 'DISPUTE'
+              ? `存在 ${outcome.total} 笔未结案的租赁争议，需等争议处理完成后才能申请注销`
+              : `存在 ${outcome.total} 笔未完成的租赁，需先完成归还或发起争议后再申请注销`,
+          )
         case 'already-requested':
           // 幂等命中：没有下架动作发生，所以计数是 0（不是「上次下架了几件」）。
           return { ...outcome.status, offlinedListingCount: 0 }

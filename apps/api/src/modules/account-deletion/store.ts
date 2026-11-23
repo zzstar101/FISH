@@ -5,6 +5,8 @@ import type {
 import type { Db } from '@fish/db/client'
 import { userRestrictions } from '@fish/db/schema/governance'
 import { listings } from '@fish/db/schema/listings'
+import { rentalDisputes } from '@fish/db/schema/rental-disputes'
+import { rentalOrders } from '@fish/db/schema/rental-orders'
 import { sessions } from '@fish/db/schema/sessions'
 import { transactions } from '@fish/db/schema/transactions'
 import { users } from '@fish/db/schema/users'
@@ -63,6 +65,15 @@ export type RequestDeletionOutcome =
   | { kind: 'blocked-banned' }
   /** 存在未完成交易（`PENDING_MEETUP`），买 / 卖任一侧；事务已回滚。 */
   | { kind: 'blocked-pending-transaction'; blocking: BlockingTransactions }
+  /**
+   * 存在进行中的租赁（`REQUESTED` / `ACCEPTED` / `IN_USE`）或未结案的租赁争议（#704 M0 第 6 条）。
+   * 事务已回滚。`total` 是这两类之和，`reason` 区分是哪一类（错误码相同、提示不同）。
+   */
+  | {
+      kind: 'blocked-pending-rental'
+      total: number
+      reason: 'ORDER' | 'DISPUTE'
+    }
   | {
       kind: 'requested'
       status: AccountDeletionStatus
@@ -161,6 +172,45 @@ async function countBlockingTransactions(
   return { total: rows[0]?.total ?? 0, samples }
 }
 
+/**
+ * 复查进行中的租赁与未结案的租赁争议（#704 M0 第 6 条）。
+ *
+ * - 进行中 = `REQUESTED` / `ACCEPTED` / `IN_USE`：订单还挂着别人的档期或物品在对方手上，
+ *   单方注销会让对方既拿不回东西、也找不到人。已完成（`COMPLETED`）与各终态**不阻塞**——
+ *   订单与争议都保留，昵称显示「已注销用户」。
+ * - 未结案争议（`PENDING`）：需要双方在场核事实，单方注销等于消灭对方的举证对手方。
+ * - 该用户**上传的争议证据不随注销删除**（争议是双方的事，单方注销不得消灭对方举证权）。
+ *
+ * 存在性足够，不需要样本昵称：提示语是「存在 N 笔未完成租赁 / 未结案争议」，与交易阻塞不同
+ * （那边兑现的是「对方是谁」帮你定位哪笔单，租赁这里单号本身就在订单页可查）。
+ */
+async function countBlockingRentals(
+  executor: TransactionExecutor,
+  userId: string,
+): Promise<{ total: number; reason: 'ORDER' | 'DISPUTE' }> {
+  const orders = await executor
+    .select({ total: sql<number>`count(*)::int`.mapWith(Number) })
+    .from(rentalOrders)
+    .where(
+      and(
+        or(eq(rentalOrders.ownerId, userId), eq(rentalOrders.renterId, userId)),
+        inArray(rentalOrders.status, ['REQUESTED', 'ACCEPTED', 'IN_USE']),
+      ),
+    )
+  if ((orders[0]?.total ?? 0) > 0) return { total: orders[0]?.total ?? 0, reason: 'ORDER' }
+
+  const disputes = await executor
+    .select({ total: sql<number>`count(*)::int`.mapWith(Number) })
+    .from(rentalDisputes)
+    .where(
+      and(
+        or(eq(rentalDisputes.initiatorId, userId), eq(rentalDisputes.respondentId, userId)),
+        eq(rentalDisputes.status, 'PENDING'),
+      ),
+    )
+  return { total: disputes[0]?.total ?? 0, reason: 'DISPUTE' }
+}
+
 /** 事务句柄（与 `auth/session.ts` 的 `SessionExecutor` 同一取法：Drizzle 的 PgTransaction）。 */
 type TransactionExecutor = Db | Parameters<Parameters<Db['transaction']>[0]>[0]
 
@@ -169,6 +219,17 @@ class BlockedPendingTransaction extends Error {
   constructor(readonly blocking: BlockingTransactions) {
     super('账号注销被未完成交易阻塞')
     this.name = 'BlockedPendingTransaction'
+  }
+}
+
+/** 租赁阻塞的哨兵（同上：必须掀掉整个事务，否则第 ③ 步的下架会被提交）。 */
+class BlockedPendingRental extends Error {
+  constructor(
+    readonly total: number,
+    readonly reason: 'ORDER' | 'DISPUTE',
+  ) {
+    super('账号注销被进行中的租赁阻塞')
+    this.name = 'BlockedPendingRental'
   }
 }
 
@@ -245,6 +306,12 @@ export function createSqlAccountDeletionStore(db: Db): AccountDeletionStore {
           const blocking = await countBlockingTransactions(tx, input.userId)
           if (blocking.total > 0) throw new BlockedPendingTransaction(blocking)
 
+          // ④b 租赁阻塞（#704 M0 第 6 条）：进行中的订单 / 未结案的租赁争议。
+          const rentalBlocking = await countBlockingRentals(tx, input.userId)
+          if (rentalBlocking.total > 0) {
+            throw new BlockedPendingRental(rentalBlocking.total, rentalBlocking.reason)
+          }
+
           // ⑤ 落状态。CHECK 约束保证两个时间戳与状态同进同出。
           const updated = await tx
             .update(users)
@@ -281,6 +348,13 @@ export function createSqlAccountDeletionStore(db: Db): AccountDeletionStore {
       } catch (error) {
         if (error instanceof BlockedPendingTransaction) {
           return { kind: 'blocked-pending-transaction', blocking: error.blocking }
+        }
+        if (error instanceof BlockedPendingRental) {
+          return {
+            kind: 'blocked-pending-rental',
+            total: error.total,
+            reason: error.reason,
+          }
         }
         throw error
       }

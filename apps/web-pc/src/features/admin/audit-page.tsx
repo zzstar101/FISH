@@ -15,6 +15,7 @@ import {
   ListingIdSchema,
   ModerationRecordIdSchema,
   ProfileModerationRecordIdSchema,
+  RentalDisputeIdSchema,
   ReportIdSchema,
   ReviewModerationRecordIdSchema,
   UserIdSchema,
@@ -69,7 +70,7 @@ const AUDIT_ID_FILTERS: Record<'actorId' | 'targetId', PublicIdSpec> = {
   actorId: { label: '操作者 ID', prefix: 'usr_', schema: UserIdSchema },
   targetId: {
     label: '目标 ID',
-    prefix: 'usr_ / lst_ / mdr_ / cmr_ / wmr_ / pmr_ / rpt_ / dsp_ / fbk_ / rst_',
+    prefix: 'usr_ / lst_ / mdr_ / cmr_ / wmr_ / pmr_ / rpt_ / dsp_ / rdp_ / fbk_ / rst_',
     schema: AdminAuditTargetIdSchema,
   },
 }
@@ -102,6 +103,8 @@ const AUDIT_TARGET_ID_SPECS = {
   DISPUTE: { label: '目标 ID', prefix: 'dsp_', schema: DisputeIdSchema },
   FEEDBACK: { label: '目标 ID', prefix: 'fbk_', schema: FeedbackIdSchema },
   USER_RESTRICTION: { label: '目标 ID', prefix: 'rst_', schema: UserRestrictionIdSchema },
+  // #710：租赁争议是独立前缀（`rdp_`）。
+  RENTAL_DISPUTE: { label: '目标 ID', prefix: 'rdp_', schema: RentalDisputeIdSchema },
 } as const satisfies Record<AdminAuditTargetType, PublicIdSpec>
 
 type AuditIdField = keyof typeof AUDIT_ID_FILTERS

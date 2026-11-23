@@ -27,6 +27,7 @@ import { createModerationJobHandlers } from './jobs/moderation/handlers'
 import { createModerationModelClient } from './jobs/moderation/model-client'
 import { createJobQueue } from './jobs/queue'
 import { cleanupExpiredRecommendationData } from './jobs/recommendation/cleanup'
+import { expireRentalDisputeEvidence } from './jobs/rental-dispute-evidence-retention'
 import { cleanupPendingRentalEvidence } from './jobs/rental-evidence-cleanup'
 import { expireStaleRentalRequests, sendDueRentalReminders } from './jobs/rental-expiry'
 import { cleanupExpiredViewHistory } from './jobs/view-history/cleanup'
@@ -72,6 +73,14 @@ const LISTING_IMAGE_CLEANUP_INTERVAL_MS = 3_600_000
  * 足够：垃圾对象不对外可见，晚清一小时不会让任何人看到它。
  */
 const RENTAL_EVIDENCE_CLEANUP_INTERVAL_MS = 3_600_000
+
+/**
+ * 租赁争议证据保留期回收（#710）的间隔。
+ *
+ * 保留期是 90 天，小时级足够；它只删「已结案且满 90 天」的对象文件，晚删一会儿不会让任何人
+ * 看到坏图（读侧早已按 `objectRemovedAt` 渲染「已过保存期」）。
+ */
+const RENTAL_DISPUTE_EVIDENCE_RETENTION_INTERVAL_MS = 3_600_000
 
 /**
  * 账号注销到期执行（#464）的间隔。
@@ -341,6 +350,26 @@ async function runRentalExpiryAndReminders(): Promise<void> {
   }
 }
 
+/**
+ * 周期性回收租赁争议证据（#710）：结案满 90 天的对象文件删除、DB 元数据行保留。
+ *
+ * 失败只记日志、不影响主循环；已认领的行不会在同一轮被反复处理。
+ */
+async function runRentalDisputeEvidenceRetention(now: Date): Promise<void> {
+  try {
+    const result = await expireRentalDisputeEvidence({ db, storage: mediaStorage, now })
+    if (result.removed > 0) {
+      console.log(`[worker] 回收租赁争议证据 ${result.removed} 个（保留期 90 天）`)
+    }
+    if (result.failed > 0) {
+      console.warn(`[worker] 租赁争议证据回收有 ${result.failed} 个失败，请人工排查`)
+    }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    console.error(`[worker] 租赁争议证据回收失败：${detail}`)
+  }
+}
+
 /** 周期性保留期清理（#323 R6）：删 90 天前的推荐上下文与 180 天前的埋点。 */
 async function runRecommendationCleanup(now: Date): Promise<void> {
   try {
@@ -420,6 +449,12 @@ const SCHEDULES: MaintenanceSchedule[] = [
     intervalMs: RENTAL_EXPIRY_INTERVAL_MS,
     lastRunAt: 0,
     run: runRentalExpiryAndReminders,
+  },
+  // #710：租赁争议证据保留期回收（结案满 90 天删对象、留元数据，小时级）。
+  {
+    intervalMs: RENTAL_DISPUTE_EVIDENCE_RETENTION_INTERVAL_MS,
+    lastRunAt: 0,
+    run: runRentalDisputeEvidenceRetention,
   },
   // #464：账号注销冷静期到期（7 天）后执行去标识化。低频、单调、可重复执行。
   {

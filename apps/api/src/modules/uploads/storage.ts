@@ -6,6 +6,11 @@ import {
 } from './dispute-media'
 import { isLegacyListingKey, legacyMediaToken } from './legacy-url'
 import {
+  isRentalDisputeMediaKey,
+  RENTAL_DISPUTE_MEDIA_URL_TTL_SECONDS,
+  rentalDisputeMediaToken,
+} from './rental-dispute-media'
+import {
   isListingReviewMediaKey,
   isReviewMediaPublicKey,
   isReviewModerationMediaKey,
@@ -283,6 +288,9 @@ export function createBunS3MediaStorage(options: {
   /** 交易争议附件的短期签名代理入口（`/api/uploads/dispute-media`，#465）。 */
   disputeUrlBase?: string
   disputeUrlSecret?: string
+  /** 租赁争议附件的短期签名代理入口（`/api/uploads/rental-dispute-media`，#710）。 */
+  rentalDisputeUrlBase?: string
+  rentalDisputeUrlSecret?: string
   expiresInSeconds?: number
   /** 可替换条件 PUT 的传输函数，供离线适配器测试使用。 */
   fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
@@ -299,6 +307,8 @@ export function createBunS3MediaStorage(options: {
     reviewUrlSecret,
     disputeUrlBase,
     disputeUrlSecret,
+    rentalDisputeUrlBase,
+    rentalDisputeUrlSecret,
   } = options
   const expiresInSeconds = options.expiresInSeconds ?? DEFAULT_PRESIGN_EXPIRES_SECONDS
   const conditionalWriteTimeoutMs =
@@ -525,6 +535,16 @@ export function createBunS3MediaStorage(options: {
         if (!integrity) throw new Error('争议附件读地址缺少字节摘要')
         const expiresAtSeconds = Math.floor(Date.now() / 1000) + DISPUTE_MEDIA_URL_TTL_SECONDS
         return `${disputeUrlBase.replace(/\/+$/, '')}/${disputeMediaToken(key, disputeUrlSecret, expiresAtSeconds, integrity.contentDigest)}`
+      }
+      // 租赁争议附件（#710）：结构与 #465 同构，但前缀 / 派生串 / 读入口三者独立，
+      // 一个域签出的令牌在另一个域的读代理上必然解密失败。
+      if (isRentalDisputeMediaKey(key)) {
+        if (!rentalDisputeUrlBase || !rentalDisputeUrlSecret)
+          throw new Error('租赁争议附件 URL 代理未配置')
+        if (!integrity) throw new Error('租赁争议附件读地址缺少字节摘要')
+        const expiresAtSeconds =
+          Math.floor(Date.now() / 1000) + RENTAL_DISPUTE_MEDIA_URL_TTL_SECONDS
+        return `${rentalDisputeUrlBase.replace(/\/+$/, '')}/${rentalDisputeMediaToken(key, rentalDisputeUrlSecret, expiresAtSeconds, integrity.contentDigest)}`
       }
       if (isLegacyListingKey(key)) {
         if (!legacyUrlBase || !legacyUrlSecret) throw new Error('旧媒体 URL 代理未配置')
