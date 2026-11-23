@@ -124,7 +124,7 @@ export default function WishPublish() {
 
     submittingRef.current = true
     try {
-      await createWish({
+      const created = await createWish({
         // 契约的 `keywordSchema` 会 trim + 转小写；这里先做一遍，与真实入库一致
         keyword: trimmed.toLowerCase(),
         category,
@@ -133,9 +133,16 @@ export default function WishPublish() {
         description: description.trim() === '' ? undefined : description.trim(),
         acceptSimilar,
       })
-      void Taro.showToast({ title: '已发布愿望，等卖家来找你', icon: 'none' })
-      // 让许愿页回来时重拉：Tab 页返回不会重新挂载，不置位就看不到刚发的愿望
-      markWishesDirty()
+      void Taro.showToast({
+        title:
+          created.moderationStatus === 'PENDING_REVIEW'
+            ? '已提交审核，通过后展示'
+            : '已发布愿望，等卖家来找你',
+        icon: 'none',
+      })
+      // 让许愿页回来时重拉，并切回「我的愿望」——刚发的愿望不会出现在 k-匿名愿望池里，
+      // 留在愿望池 tab 会让用户以为发布失败（见 `features/wish/refresh.ts`）。
+      markWishesDirty({ returnToMine: true })
       back()
     } catch (error) {
       // 端上 `phoneBound` 可能过期：以服务端 403 PHONE_REQUIRED 为准，弹绑定 sheet 而不是 toast

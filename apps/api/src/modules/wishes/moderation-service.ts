@@ -71,9 +71,12 @@ function payloadDescription(row: { payload: { description?: unknown } }): string
 export function createWishModerationService({
   store,
   matchQueue,
+  onApproved,
 }: {
   store: WishModerationStore
   matchQueue: WishMatchQueue
+  /** 放行后公开池会新增聚合项；注入同一 WishService 的缓存失效回调，避免 60s 旧快照。 */
+  onApproved?: () => void
 }): WishModerationService {
   return {
     async list(query) {
@@ -133,6 +136,7 @@ export function createWishModerationService({
       // 放行后愿望才首次进入公开池/匹配：在事务提交后投递（重复投递幂等）。
       // replayed 也要补投：首次 applied 时若进程在提交后崩溃，重放是唯一的补救入口。
       if (result.decision === 'ALLOW') {
+        onApproved?.()
         await matchQueue.enqueue(result.wishId)
       }
       return {

@@ -57,7 +57,10 @@ describeDb('wish moderation store (#694 M5)', () => {
     await db.execute(sql`DELETE FROM users WHERE id = ${userId}::uuid`)
   })
 
-  async function createWish(mode: 'PENDING_REVIEW' | 'APPROVED', pendingVersion?: number) {
+  async function createWish(
+    mode: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED',
+    pendingVersion?: number,
+  ) {
     const id = newId()
     ids.push(id)
     await db.execute(sql`
@@ -172,6 +175,39 @@ describeDb('wish moderation store (#694 M5)', () => {
       sql`SELECT moderation_status FROM wishes WHERE id = ${wishId}::uuid`,
     )) as unknown as { moderation_status: string }[]
     expect(wish?.moderation_status).toBe('REJECTED')
+  })
+
+  test('REJECTED 重新提交待审后 ALLOW：恢复 APPROVED 并写回待审文本', async () => {
+    const store = createSqlWishModerationStore(db)
+    const wishId = await createWish('REJECTED', 2)
+    await insertWishModerationRecord(db, wishId, userId, baseRecord(2))
+    const [row] = (await db.execute(
+      sql`SELECT id FROM wish_moderation_records WHERE wish_id = ${wishId}::uuid`,
+    )) as unknown as { id: string }[]
+
+    const decided = await store.decide({
+      recordId: row?.id as string,
+      decision: 'ALLOW',
+      reason: '重审通过',
+      version: 0,
+      actorUserId: userId,
+    })
+    expect(decided).toMatchObject({ outcome: 'applied', initial: false })
+    const [wish] = (await db.execute(sql`
+      SELECT keyword, content_version, moderation_status, pending_version
+      FROM wishes WHERE id = ${wishId}::uuid
+    `)) as unknown as {
+      keyword: string
+      content_version: number
+      moderation_status: string
+      pending_version: number | null
+    }[]
+    expect(wish).toMatchObject({
+      keyword: '待审关键词',
+      content_version: 2,
+      moderation_status: 'APPROVED',
+      pending_version: null,
+    })
   })
 
   test('同一愿望反复进入 REVIEW：复用待审版本且不撞唯一索引；放行后按新版本公开', async () => {

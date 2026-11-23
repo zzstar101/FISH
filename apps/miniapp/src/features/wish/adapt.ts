@@ -33,6 +33,8 @@ export function toMockWish(wish: WishDto): MockWish {
     description: wish.description,
     acceptSimilar: wish.acceptSimilar,
     status: wish.status,
+    moderationStatus: wish.moderationStatus,
+    pendingReview: wish.pendingReview,
     matchCount: wish.matchCount,
     createdAt: wish.createdAt,
     // 相对时间由契约的 createdAt 现算

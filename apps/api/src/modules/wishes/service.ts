@@ -105,6 +105,8 @@ export interface WishService {
   closeWish(userId: string, id: string): Promise<WishDto>
   fulfillWish(userId: string, id: string): Promise<WishDto>
   getPool(): Promise<WishPoolResponse>
+  /** 管理端审核放行后由同一进程的 moderation service 调用，立即丢弃 60s 池缓存。 */
+  invalidatePoolCache(): void
 }
 
 export function createWishService({
@@ -278,20 +280,39 @@ export function createWishService({
     async updateWish(userId, id, input) {
       const wish = await requireOwnedActiveWish(userId, id)
       const patch = wishUpdateInputSchema.parse(input)
-      const mergedDescription =
-        patch.description === undefined ? wish.description : patch.description
+      const hasPending = wish.pending_version !== null && wish.pending_version !== undefined
+      // 合并基线必须包含在途待审文本：先改 keyword 待审、再只改 description 时，不能把
+      // pending keyword 覆盖回旧公开值。没有在途版本时才退回公开行。
+      const baselineKeyword = hasPending ? (wish.pending_keyword ?? wish.keyword) : wish.keyword
+      const baselineDescription: string | null = hasPending
+        ? (wish.pending_description ?? null)
+        : wish.description
+      // 只把「值真的变了」的字段当作文本编辑：PC 编辑弹窗会发全字段快照，若只看字段是否存在，
+      // 只改预算也会被误判为文本编辑，清掉在途审核并推进 content_version。若字段值与当前公开
+      // 值相同（全字段快照携带旧值），即使存在 pending 也不当作新的文本编辑。
+      const keywordChanged =
+        patch.keyword !== undefined &&
+        patch.keyword !== wish.keyword &&
+        (!hasPending || patch.keyword !== baselineKeyword)
+      const descriptionChanged =
+        patch.description !== undefined &&
+        (patch.description ?? null) !== (wish.description ?? null) &&
+        (!hasPending || (patch.description ?? null) !== (baselineDescription ?? null))
+      const textChanged = keywordChanged || descriptionChanged
+      const mergedKeyword = keywordChanged ? (patch.keyword as string) : baselineKeyword
+      const mergedDescription: string | null = descriptionChanged
+        ? (patch.description ?? null)
+        : baselineDescription
       // 校验合并后的预算区间等字段仍合法（结果不落库）；实际只写本次提供的字段，
       // 两个并发 PATCH 各改一个字段时，避免后写方用旧快照覆盖先写方（lost update）。
       wishCreateInputSchema.parse({
-        keyword: patch.keyword ?? wish.keyword,
+        keyword: mergedKeyword,
         category: patch.category ?? wish.category,
         budgetMinCents: patch.budgetMinCents ?? wish.budget_min_cents,
         budgetMaxCents: patch.budgetMaxCents ?? wish.budget_max_cents,
         description: mergedDescription ?? undefined,
         acceptSimilar: patch.acceptSimilar ?? wish.accept_similar,
       })
-      const mergedKeyword = patch.keyword ?? wish.keyword
-      const textChanged = patch.keyword !== undefined || patch.description !== undefined
       if (moderation && textChanged) {
         try {
           const verdict = await moderation.moderateWish({
@@ -328,9 +349,26 @@ export function createWishService({
           throw error
         }
       }
-      const updated = await store.update(id, toEditableFields(patch), {
-        advanceContentVersion: true,
-        clearPending: true,
+      // 文本编辑一旦通过审核就替换整份待审文本：只 PATCH 其中一个字段时，也要把另一个
+      // pending 字段（合并后的值）一起写回，否则 clearPending 会把未提交的待审改动丢掉。
+      const fields = toEditableFields(patch)
+      if (textChanged) {
+        fields.keyword = mergedKeyword
+        fields.description = mergedDescription
+      } else {
+        // 非文本编辑绝不能把文本列写回：如果 patch 的值恰好等于在途 pending 文本，
+        // textChanged 为 false，但直接透传会把未审核文本公开。
+        delete fields.keyword
+        delete fields.description
+      }
+      const updated = await store.update(id, fields, {
+        // content_version 只描述“已公开的文本内容”；只改预算/分类不推进它，否则管理端的
+        // contentVersion 会把非文本改动误当成一次新的送审版本。
+        advanceContentVersion: textChanged,
+        // 只有文本编辑（且已通过审核/无需审核）才取代在途的待审版本；非文本改动必须保留
+        // 待审记录，否则 PENDING_REVIEW 的愿望会永久失去可审批对象。
+        clearPending: textChanged,
+        moderationStatus: textChanged ? 'APPROVED' : undefined,
       })
       if (updated) {
         invalidatePoolCache()
@@ -339,7 +377,9 @@ export function createWishService({
         // 向量刷新（重算按 wishId 幂等；向量侧还会按内容指纹跳过没变的重新生成，不重复计费）。
         // 投递放在 `store.update` 之后：wish store 的 update 本身不是事务化的（与 `createWish`
         // 的既有顺序一致），不假装它原子。
-        await matchQueue.enqueue(id)
+        // 待审/被拒愿望不进匹配（#694 M5）：非文本编辑不能把仍处 PENDING_REVIEW 的 keyword
+        // 通过 MATCH_WISH 暴露给卖家。
+        if (updated.moderation_status === 'APPROVED') await matchQueue.enqueue(id)
         return toWishDto(updated)
       }
       throw new WishServiceError(409, '只有 ACTIVE 愿望可以编辑')
@@ -359,6 +399,8 @@ export function createWishService({
       poolCache = { expiresAt: Date.now() + POOL_CACHE_TTL_MS, response }
       return response
     },
+
+    invalidatePoolCache,
   }
 }
 

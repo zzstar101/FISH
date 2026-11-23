@@ -179,7 +179,9 @@ import { createDbWishMatchQueue } from './modules/wishes/match-queue'
 import { createWishModerationPolicy } from './modules/wishes/moderation-policy'
 import { createWishModerationService } from './modules/wishes/moderation-service'
 import { createSqlWishModerationStore } from './modules/wishes/moderation-store'
-import { createWishesRouterFromDb } from './modules/wishes/router'
+import { createWishesRouter } from './modules/wishes/router'
+import { createWishService } from './modules/wishes/service'
+import { createSqlWishStore } from './modules/wishes/store'
 import { createDefaultLatencyRecorder } from './observability/latency'
 import { createRecommendationProcessMetrics } from './observability/recommendation-metrics'
 import { API_VERSION } from './version'
@@ -889,9 +891,18 @@ export function createApp(
       { loadImage: () => Promise.reject(new Error('wish moderation does not read images')) },
     ),
   )
-  const wishes = createWishesRouterFromDb(db, {
+  const wishStore = createSqlWishStore(db)
+  const wishMatchQueue = createDbWishMatchQueue(db)
+  const wishService = createWishService({
+    store: wishStore,
+    matchQueue: wishMatchQueue,
+    moderation: wishModerationPolicy,
+  })
+  const wishes = createWishesRouter({
+    store: wishStore,
+    matchQueue: wishMatchQueue,
+    service: wishService,
     getUserId: (c) => c.get('userId'),
-    matchQueue: createDbWishMatchQueue(db),
     moderation: wishModerationPolicy,
     guard: restrictionGuard,
     requirePhone: requirePhoneBound,
@@ -1174,6 +1185,7 @@ export function createApp(
   const wishModerationService = createWishModerationService({
     store: createSqlWishModerationStore(db),
     matchQueue: createDbWishMatchQueue(db),
+    onApproved: () => wishService.invalidatePoolCache(),
   })
   // 用户资料待审（#694 M5）：与个人中心共用 `users` 里的公开值，队列只读待审快照；
   // 放行在同一事务里切公开列，因此这里不需要额外的通知/索引更新钩子。

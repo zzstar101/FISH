@@ -119,48 +119,58 @@ function WishPool({ ownerId }: { ownerId: string }) {
   }
   if (pool.data.items.length === 0) {
     return (
-      <EmptyState description="达到 k-匿名门槛的需求会显示在这里" emoji="🫧" title="暂无聚合需求" />
+      <EmptyState
+        description="至少 3 位不同用户对同一关键词与分类的聚合求购才会显示；自己的单条愿望在「我的愿望」查看。"
+        emoji="🫧"
+        title="暂无聚合需求"
+      />
     )
   }
 
   return (
-    <section aria-label="愿望池" className="grid grid-cols-3 gap-4">
-      {pool.data.items.map((item) => (
-        <button
-          className="text-left"
-          key={`${item.category}:${item.keyword}`}
-          onClick={() =>
-            void navigate({
-              to: '/search',
-              search: { q: item.keyword, category: item.category, sort: 'newest' },
-            })
-          }
-          type="button"
-        >
-          <Card className="h-full gap-0 border border-line p-5 transition-all hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="line-clamp-1 font-semibold text-lg">{item.keyword}</h2>
-                <p className="mt-1.5 text-ink-3 text-sm">{categoryLabel(item.category)}</p>
+    <section aria-label="愿望池" className="space-y-3">
+      <p className="text-ink-3 text-sm">
+        愿望池只展示至少 3
+        位不同用户对同一关键词与分类的聚合求购；自己的单条愿望在「我的愿望」查看。
+      </p>
+      <div className="grid grid-cols-3 gap-4">
+        {pool.data.items.map((item) => (
+          <button
+            className="text-left"
+            key={`${item.category}:${item.keyword}`}
+            onClick={() =>
+              void navigate({
+                to: '/search',
+                search: { q: item.keyword, category: item.category, sort: 'newest' },
+              })
+            }
+            type="button"
+          >
+            <Card className="h-full gap-0 border border-line p-5 transition-all hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="line-clamp-1 font-semibold text-lg">{item.keyword}</h2>
+                  <p className="mt-1.5 text-ink-3 text-sm">{categoryLabel(item.category)}</p>
+                </div>
+                <ChevronRight className="mt-1 size-4 shrink-0 text-ink-3" />
               </div>
-              <ChevronRight className="mt-1 size-4 shrink-0 text-ink-3" />
-            </div>
-            <div className="mt-5 flex items-end justify-between gap-3">
-              <div>
-                <p className="text-ink-3 text-xs">预算中位数</p>
-                <p className="mt-1 font-semibold text-lg">
-                  {formatWishBudgetCents(item.medianBudgetCents)}
-                </p>
+              <div className="mt-5 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-ink-3 text-xs">预算中位数</p>
+                  <p className="mt-1 font-semibold text-lg">
+                    {formatWishBudgetCents(item.medianBudgetCents)}
+                  </p>
+                </div>
+                <Badge variant="lavender">{item.wantCount} 条需求</Badge>
               </div>
-              <Badge variant="lavender">{item.wantCount} 条需求</Badge>
-            </div>
-            <p className="mt-4 flex items-center gap-1.5 text-brand text-xs">
-              <Search className="size-3.5" />
-              按这个关键词搜索商品
-            </p>
-          </Card>
-        </button>
-      ))}
+              <p className="mt-4 flex items-center gap-1.5 text-brand text-xs">
+                <Search className="size-3.5" />
+                按这个关键词搜索商品
+              </p>
+            </Card>
+          </button>
+        ))}
+      </div>
     </section>
   )
 }

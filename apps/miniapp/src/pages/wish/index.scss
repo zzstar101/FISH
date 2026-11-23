@@ -258,6 +258,15 @@
   @include ellipsis;
 }
 
+/* 愿望池说明：解释 k-匿名聚合，避免用户以为「刚发布的愿望没进池 = 发布失败」 */
+.wish__pool-tip {
+  display: block;
+  margin: 8px 2px 0;
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 /* 「我要许愿」（#672 定稿）：保留胶囊按钮形态，底色用主题蓝（`--grad-brand`），按 Owner 要求去掉左侧白加号；
    二级筛选栏仍是纯文字 + 蓝色描线（见下方 `.wish__sub`）。 */
 .wish__new {
@@ -440,6 +449,18 @@
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
+}
+
+/* 审核态提示：与生命周期状态正交，待审/驳回都明确说明不会公开展示 */
+.mw__mod {
+  display: block;
+  margin-top: 14px;
+  font-size: var(--fs-2xs);
+  color: var(--brand);
+}
+
+.mw__mod.is-rejected {
+  color: var(--danger);
 }
 
 /* 状态胶囊：复用仓库的 `status-pill` 三档色调 */
