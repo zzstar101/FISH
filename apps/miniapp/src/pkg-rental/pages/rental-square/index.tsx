@@ -49,14 +49,16 @@ export default function RentalSquarePage() {
   const returningFromDetail = useRef(false)
 
   const load = useCallback(
-    async (options: { silent?: boolean; keyword?: string; keepDepth?: boolean } = {}) => {
-      const activeKeyword = (options.keyword ?? keyword).trim()
+    async (options: { silent?: boolean; keyword?: string } = {}) => {
+      const activeKeyword = options.silent
+        ? requestedQuery.current
+        : (options.keyword ?? keyword).trim()
       requestedQuery.current = activeKeyword
       const seq = ++requestSeq.current
-      const keepResults = options.silent && loadedQuery.current === activeKeyword
-      const batches = keepResults && options.keepDepth ? loadedBatches.current : 1
+      const keepResults = options.silent === true && loadedQuery.current === activeKeyword
+      const batches = keepResults ? loadedBatches.current : 1
       refreshing.current = true
-      setLoadingMore(false)
+      setLoadingMore(keepResults)
       setLoading(!keepResults)
       setFailed(false)
       setSearching(Boolean(activeKeyword))
@@ -78,6 +80,7 @@ export default function RentalSquarePage() {
       } finally {
         if (seq === requestSeq.current) {
           refreshing.current = false
+          setLoadingMore(false)
           setLoading(false)
         }
       }
@@ -112,7 +115,7 @@ export default function RentalSquarePage() {
       if (status === 'OFFLINE') {
         setItems((previous) => previous.filter((item) => item.id !== id))
       }
-      void load({ silent: true, keyword: requestedQuery.current, keepDepth: true })
+      void load({ silent: true })
     }
     Taro.eventCenter.on(RENTAL_LISTING_STATUS_CHANGED, refreshListing)
     return () => {
@@ -120,13 +123,14 @@ export default function RentalSquarePage() {
     }
   }, [load])
 
-  // 详情返回保留列表。上下架成功时由状态事件刷新。
+  // 从卡片打开详情时保留列表，上下架由状态事件刷新。
+  // 从发布流程返回时刷新已提交的搜索，同时保留分页深度。
   useDidShow(() => {
     if (returningFromDetail.current) {
       returningFromDetail.current = false
       return
     }
-    void load({ silent: items.length > 0 })
+    void load({ silent: true })
   })
 
   usePullDownRefresh(async () => {
