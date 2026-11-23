@@ -44,6 +44,15 @@ function RootChrome() {
   const pathname = rawPathname.replace(/\/+$/, '') || '/'
   const isAuthPage = pathname === '/login'
   const isPublicListing = Boolean(matchRoute({ to: '/listing/$listingId' }))
+  /**
+   * 租赁广场与出租详情是**公开只读页**（#712）：服务端 `/rentals` 与
+   * `/rentals/:id` 都不挂 `requireAuth`，未登录访客也该能浏览（与出售首页同一口径）。
+   * 预约页（`/book`）与订单页仍走登录守卫 —— 它们会发写请求 / 读本人数据。
+   */
+  const isPublicRental =
+    pathname === '/rental' ||
+    (Boolean(matchRoute({ to: '/rental/$listingId' })) &&
+      !matchRoute({ to: '/rental/$listingId/book' }))
   const isPublicProfile = Boolean(matchRoute({ to: '/users/$userId' }))
   /**
    * 管理后台走独立壳（#467）：与用户侧交易页面区分，同样受登录守卫；管理员身份由
@@ -59,7 +68,7 @@ function RootChrome() {
     )
   }
   if (isAuthPage) return <Outlet />
-  if (isPublicListing || isPublicProfile) return <PcShell />
+  if (isPublicListing || isPublicProfile || isPublicRental) return <PcShell />
   if (isAdminArea) {
     return (
       <RequireAuth>

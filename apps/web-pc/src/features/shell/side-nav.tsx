@@ -8,6 +8,7 @@ import {
   Home,
   MessageCircle,
   MessageSquare,
+  PackageOpen,
   Search,
   ShieldCheck,
   UserRound,
@@ -15,8 +16,13 @@ import {
 } from 'lucide-react'
 import { useAdminMe } from '../../features/admin/admin-queries'
 import { useAuth } from '../auth/auth-provider'
+import { RENTAL_ENTRY_ENABLED } from '../rental/flag'
 
-const NAV_ITEMS = [
+/**
+ * 一级导航。租赁广场（#712）是独立入口：入口由 `RENTAL_ENTRY_ENABLED` 控制，
+ * 关掉后不渲染这一项，但 `/rental*` 直达与历史链接仍可访问。
+ */
+const BASE_NAV_ITEMS = [
   { to: '/', label: '首页', Icon: Home, exact: true },
   { to: '/search', label: '搜索', Icon: Search, exact: false },
   { to: '/favorites', label: '收藏', Icon: Bookmark, exact: false },
@@ -27,6 +33,15 @@ const NAV_ITEMS = [
   { to: '/history', label: '足迹', Icon: History, exact: false },
   { to: '/profile', label: '我的', Icon: UserRound, exact: false },
 ] as const
+
+const NAV_ITEMS = RENTAL_ENTRY_ENABLED
+  ? [
+      ...BASE_NAV_ITEMS.slice(0, 2),
+      // 放在「搜索」之后：租赁是逛的入口，与搜索同属发现路径。
+      { to: '/rental', label: '租赁', Icon: PackageOpen, exact: false },
+      ...BASE_NAV_ITEMS.slice(2),
+    ]
+  : BASE_NAV_ITEMS
 
 /** PC Web 左侧一级导航。只保留一级路由，不画移动端底部 TabBar。 */
 export function SideNav() {
