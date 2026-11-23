@@ -1215,6 +1215,8 @@ export function createApp(
       '/internal/moderation',
       createModerationBotRouter({
         service: admin.service,
+        reportsService: admin.reportsService,
+        disputesService: admin.disputesService,
         db,
         storage,
         token: moderationBot.token,

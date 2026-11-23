@@ -159,6 +159,12 @@ export function createAdminModule(options: {
      * 不允许出现第二套判定逻辑。
      */
     service,
+    /**
+     * 举报 / 争议的 admin service 实例：`app.ts` 给飞书审核台注入同一份，卡片看到的就是
+     * 后台队列里的同一批待处理项（只读；处理仍在后台填理由）。
+     */
+    reportsService,
+    disputesService,
     /** 用户端举报路由（POST /reports、GET /reports/mine），由 app.ts 挂在 requireAuth 之后。 */
     reportsRouter: createReportsRouter({
       service: reportsService,
