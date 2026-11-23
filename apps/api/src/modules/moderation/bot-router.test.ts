@@ -189,8 +189,32 @@ async function createReviewFixture() {
   return { sellerId, actorUserId, listingId, recordId: record.id, item }
 }
 
-function routerWith(service: BotModerationService, actorUserId: string) {
-  return createModerationBotRouter({ service, db, storage, token: TOKEN, actorUserId })
+const emptyReports = {
+  async listAdminReports(_input: { status: 'PENDING'; limit: number }) {
+    return { items: [] }
+  },
+}
+const emptyDisputes = {
+  async listAdminDisputes(_input: { status: 'PENDING'; limit: number }) {
+    return { items: [] }
+  },
+}
+
+function routerWith(
+  service: BotModerationService,
+  actorUserId: string,
+  reportsService = emptyReports,
+  disputesService = emptyDisputes,
+) {
+  return createModerationBotRouter({
+    service,
+    reportsService,
+    disputesService,
+    db,
+    storage,
+    token: TOKEN,
+    actorUserId,
+  })
 }
 
 function fakeService(items: AdminModerationQueueItem[]) {
@@ -335,5 +359,122 @@ describe('飞书审核台内部接口', () => {
     })
     expect(conflict.status).toBe(409)
     expect(await conflict.json()).toMatchObject({ error: 'MODERATION_CONFLICT' })
+  })
+})
+
+describe('飞书审核台 · 举报 / 争议卡片', () => {
+  test('举报队列：返回目标、原因、举报人与重复次数', async () => {
+    const reportId = encodePublicId(PUBLIC_ID_PREFIX.report, newId())
+    const listingId = encodePublicId(PUBLIC_ID_PREFIX.listing, newId())
+    const reportsService = {
+      async listAdminReports(input: { status: 'PENDING'; limit: number }) {
+        expect(input).toEqual({ status: 'PENDING', limit: 5 })
+        return {
+          items: [
+            {
+              report: {
+                id: reportId,
+                targetType: 'LISTING',
+                targetId: listingId,
+                reason: 'SPAM',
+                detailText: '同一本教材发了五次',
+                status: 'PENDING',
+                createdAt: '2026-11-23T02:00:00.000Z',
+                handledAt: null,
+              },
+              reporter: { id: encodePublicId(PUBLIC_ID_PREFIX.user, newId()), nickname: '同学A' },
+              target: {
+                targetType: 'LISTING',
+                targetId: listingId,
+                label: 'Python 教材',
+                listingStatus: 'ACTIVE',
+                moderationStatus: 'APPROVED',
+              },
+              reportCount: 3,
+              evidence: null,
+            },
+          ],
+        } as never
+      },
+    }
+    const response = await routerWith(fakeService([]).service, 'actor', reportsService).request(
+      '/reports/pending',
+      { headers: { authorization: `Bearer ${TOKEN}` } },
+    )
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { items: Record<string, unknown>[] }
+    expect(body.items[0]).toMatchObject({
+      reportId,
+      targetType: 'LISTING',
+      targetLabel: 'Python 教材',
+      reason: 'SPAM',
+      reporterNickname: '同学A',
+      reportCount: 3,
+    })
+  })
+
+  test('争议队列：返回商品、双方与金额', async () => {
+    const disputeId = encodePublicId(PUBLIC_ID_PREFIX.dispute, newId())
+    const transactionId = encodePublicId(PUBLIC_ID_PREFIX.transaction, newId())
+    const listingId = encodePublicId(PUBLIC_ID_PREFIX.listing, newId())
+    const userA = { id: encodePublicId(PUBLIC_ID_PREFIX.user, newId()), nickname: '买家' }
+    const userB = { id: encodePublicId(PUBLIC_ID_PREFIX.user, newId()), nickname: '卖家' }
+    const disputesService = {
+      async listAdminDisputes(input: { status: 'PENDING'; limit: number }) {
+        expect(input).toEqual({ status: 'PENDING', limit: 5 })
+        return {
+          items: [
+            {
+              dispute: {
+                id: disputeId,
+                type: 'ITEM_MISMATCH',
+                status: 'PENDING',
+                detailText: '收到的书缺页',
+                initiator: userA,
+                respondent: userB,
+                transaction: {
+                  id: transactionId,
+                  listingId,
+                  listingTitle: 'Python 教材',
+                  buyer: userA,
+                  seller: userB,
+                  amountCents: 1600,
+                  status: 'COMPLETED',
+                  completedAt: null,
+                  cancelledAt: null,
+                  createdAt: '2026-11-20T02:00:00.000Z',
+                },
+                resolution: null,
+                resolutionNote: null,
+                handledBy: null,
+                handledAt: null,
+                withdrawnAt: null,
+                createdAt: '2026-11-23T03:00:00.000Z',
+                updatedAt: '2026-11-23T03:00:00.000Z',
+              },
+              attachmentCount: 0,
+              evidenceCount: 0,
+              disputeCount: 1,
+            },
+          ],
+        } as never
+      },
+    }
+    const response = await routerWith(
+      fakeService([]).service,
+      'actor',
+      emptyReports,
+      disputesService,
+    ).request('/disputes/pending', { headers: { authorization: `Bearer ${TOKEN}` } })
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { items: Record<string, unknown>[] }
+    expect(body.items[0]).toMatchObject({
+      disputeId,
+      type: 'ITEM_MISMATCH',
+      listingTitle: 'Python 教材',
+      initiatorNickname: '买家',
+      respondentNickname: '卖家',
+      amountCents: 1600,
+    })
   })
 })

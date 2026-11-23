@@ -2,7 +2,7 @@ import { AdminModerationModelReviewSchema } from '@fish/contracts/admin/schema'
 import { ListingCategorySchema } from '@fish/contracts/listings/schema'
 import { ModerationDecisionSchema } from '@fish/contracts/moderation/schema'
 import { z } from 'zod'
-import { ListingIdSchema, ModerationRecordIdSchema, UserIdSchema } from '../system/public-id'
+import { DisputeIdSchema, ListingIdSchema, ModerationRecordIdSchema, ReportIdSchema, UserIdSchema } from '../system/public-id'
 
 /**
  * 飞书审核台（fish-ops 的 AstrBot 插件）与 API 之间的协议。
@@ -73,3 +73,47 @@ export const ModerationBotDecisionResultSchema = z.object({
   decision: z.enum(['ALLOW', 'BLOCK']),
 })
 export type ModerationBotDecisionResult = z.infer<typeof ModerationBotDecisionResultSchema>
+
+/**
+ * 飞书里的「待处理举报」卡片。
+ *
+ * 只读展示 + 后台链接：举报的处理要写 1-500 字原因，一步到位的按钮会把判断压扁成
+ * 「处理 / 驳回」，所以这一版不做按钮，只让人第一时间看到并点进后台。
+ */
+export const ModerationBotReportSchema = z.object({
+  reportId: ReportIdSchema,
+  targetType: z.string(),
+  /** 目标摘要（商品标题 / 用户昵称 / 留言片段），由 admin 队列给出。 */
+  targetLabel: z.string(),
+  reason: z.string(),
+  detail: z.string().nullable(),
+  reporterNickname: z.string(),
+  /** 同一目标收到的举报条数（含本条），用于判断是否多人重复举报。 */
+  reportCount: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime(),
+})
+export type ModerationBotReport = z.infer<typeof ModerationBotReportSchema>
+
+export const ModerationBotReportQueueSchema = z.object({
+  items: z.array(ModerationBotReportSchema),
+})
+export type ModerationBotReportQueue = z.infer<typeof ModerationBotReportQueueSchema>
+
+/** 飞书里的「待处理争议」卡片；同样只展示 + 后台链接。 */
+export const ModerationBotDisputeSchema = z.object({
+  disputeId: DisputeIdSchema,
+  type: z.string(),
+  status: z.string(),
+  listingTitle: z.string(),
+  initiatorNickname: z.string(),
+  respondentNickname: z.string(),
+  detail: z.string().nullable(),
+  amountCents: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime(),
+})
+export type ModerationBotDispute = z.infer<typeof ModerationBotDisputeSchema>
+
+export const ModerationBotDisputeQueueSchema = z.object({
+  items: z.array(ModerationBotDisputeSchema),
+})
+export type ModerationBotDisputeQueue = z.infer<typeof ModerationBotDisputeQueueSchema>

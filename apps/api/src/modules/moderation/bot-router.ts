@@ -1,8 +1,12 @@
 import type { AdminModerationQueueItem } from '@fish/contracts/admin/schema'
+import type { AdminDisputeItem } from '@fish/contracts/disputes/schema'
 import {
   ModerationBotDecisionInputSchema,
+  ModerationBotDisputeQueueSchema,
   ModerationBotQueueSchema,
+  ModerationBotReportQueueSchema,
 } from '@fish/contracts/moderation/bot'
+import type { AdminReportItem } from '@fish/contracts/reports/schema'
 import type { Db } from '@fish/db/client'
 import { decodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { Hono } from 'hono'
@@ -41,8 +45,23 @@ export interface BotModerationService {
   }): Promise<unknown>
 }
 
+/** 举报队列只需要只读的一个方法：卡片不提供按钮，处理仍在后台。 */
+export interface BotReportsService {
+  listAdminReports(input: { status: 'PENDING'; limit: number }): Promise<{ items: AdminReportItem[] }>
+}
+
+/** 争议队列同上：只展示，结论文本由后台填写。 */
+export interface BotDisputesService {
+  listAdminDisputes(input: {
+    status: 'PENDING'
+    limit: number
+  }): Promise<{ items: AdminDisputeItem[] }>
+}
+
 export function createModerationBotRouter(options: {
   service: BotModerationService
+  reportsService: BotReportsService
+  disputesService: BotDisputesService
   db: Db
   storage: MediaStorage
   /** 空串由 `loadModerationBotEnv` 拦掉，这里只做等长比较。 */
@@ -98,6 +117,47 @@ export function createModerationBotRouter(options: {
       ]
     })
     return Response.json(ModerationBotQueueSchema.parse({ items }), { status: 200 })
+  })
+
+  router.get('/reports/pending', async (c) => {
+    const limit = pendingLimit(c.req.query('limit'))
+    try {
+      const page = await options.reportsService.listAdminReports({ status: 'PENDING', limit })
+      const items = page.items.map((item) => ({
+        reportId: item.report.id,
+        targetType: item.report.targetType,
+        targetLabel: item.target.label,
+        reason: item.report.reason,
+        detail: item.report.detailText,
+        reporterNickname: item.reporter.nickname,
+        reportCount: item.reportCount,
+        createdAt: item.report.createdAt,
+      }))
+      return Response.json(ModerationBotReportQueueSchema.parse({ items }), { status: 200 })
+    } catch (error) {
+      return failureResponse(error)
+    }
+  })
+
+  router.get('/disputes/pending', async (c) => {
+    const limit = pendingLimit(c.req.query('limit'))
+    try {
+      const page = await options.disputesService.listAdminDisputes({ status: 'PENDING', limit })
+      const items = page.items.map((item) => ({
+        disputeId: item.dispute.id,
+        type: item.dispute.type,
+        status: item.dispute.status,
+        listingTitle: item.dispute.transaction.listingTitle,
+        initiatorNickname: item.dispute.initiator.nickname,
+        respondentNickname: item.dispute.respondent.nickname,
+        detail: item.dispute.detailText,
+        amountCents: item.dispute.transaction.amountCents,
+        createdAt: item.dispute.createdAt,
+      }))
+      return Response.json(ModerationBotDisputeQueueSchema.parse({ items }), { status: 200 })
+    } catch (error) {
+      return failureResponse(error)
+    }
   })
 
   router.post('/:recordId/decision', async (c) => {
