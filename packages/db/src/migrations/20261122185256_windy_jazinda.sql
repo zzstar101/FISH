@@ -1,0 +1,2 @@
+ALTER TABLE "rental_order_events" ADD COLUMN "messaging_available_at" timestamp with time zone DEFAULT now();--> statement-breakpoint
+CREATE INDEX "rental_order_events_messaging_due_idx" ON "rental_order_events" USING btree ("messaging_available_at","id") WHERE "rental_order_events"."messaging_available_at" IS NOT NULL;

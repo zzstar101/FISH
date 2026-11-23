@@ -20,6 +20,7 @@ import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { userRestrictions } from '@fish/db/schema/governance'
 import { listings } from '@fish/db/schema/listings'
+import { notifications } from '@fish/db/schema/notifications'
 import {
   rentalDateOccupancies,
   rentalHandoverConfirmations,
@@ -41,6 +42,7 @@ import {
   removePendingRentalEvidence,
   sweepPendingRentalEvidence,
 } from './modules/rentals/handover-evidence-cleanup'
+import { createRentalMessagingDelivery } from './modules/rentals/messaging'
 import { readRentalClock } from './modules/rentals/order-store'
 import { contentDigestOf } from './modules/uploads/dispute-media'
 
@@ -433,6 +435,29 @@ test('已逾期或仅一方确认的前单保留排他性，后单留在 ACCEPTE
       )
       await action(handover.pickup(previous.publicId), owner)
     }
+
+    // Two refused pickup attempts share one event. Only the parties to the blocked order see it.
+    const deliver = createRentalMessagingDelivery(db, () => {})
+    await deliver()
+    await deliver()
+    const blockedNotices = await db
+      .select()
+      .from(notifications)
+      .where(sql`
+      ${notifications.type} = 'RENTAL'
+      AND ${notifications.payload}->>'rentalEvent' = 'PICKUP_BLOCKED'
+      AND ${notifications.payload}->>'rentalOrderId' = ${followup.id}
+    `)
+    expect(blockedNotices).toHaveLength(2)
+    expect(new Set(blockedNotices.map((notification) => notification.userId))).toEqual(
+      new Set([owner.userId, nextRenter.userId]),
+    )
+    expect(
+      blockedNotices.every(
+        (notification) =>
+          Object.keys(notification.payload).sort().join(',') === 'rentalEvent,rentalOrderId',
+      ),
+    ).toBe(true)
     await action(handover.startReturn(previous.publicId), owner)
     await action(handover.confirmReturn(previous.publicId), owner)
     const returned = await action(handover.confirmReturn(previous.publicId), renter)

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ListingSellerSchema, ListingStatusSchema } from '../listings/schema'
+import { ListingSellerSchema, ListingStatusSchema, ListingTypeSchema } from '../listings/schema'
+import { rentalMessageSchema } from '../rentals/messaging'
 import {
   ConversationIdSchema,
   ListingIdSchema,
@@ -224,6 +225,7 @@ export const conversationDtoSchema = z.object({
   /** 同一会话对买卖双方输出不同的 role，前端据此渲染「我发出的 / 对方发出的」。 */
   role: conversationRoleSchema,
   listing: conversationListingSchema,
+  listingType: ListingTypeSchema.optional(),
   /** 会话对面的用户；SYSTEM 消息没有发送者，但会话必有双方。 */
   counterpart: conversationUserSchema,
   /**
@@ -273,6 +275,8 @@ export const messageDtoSchema = z
      * 服务端恒携带 —— 缺省与 `null` 同义。
      */
     listing: conversationListingSchema.nullable().optional(),
+    /** 租赁系统卡。旧客户端可直接显示 content 中的事件文案。 */
+    rental: rentalMessageSchema.optional(),
     /**
      * 撤回时间（#359 3c）；未撤回为 null。撤回后正文在 DB 保留（审计），但客户端
      * 必须按「撤回碑」渲染，不得再展示 `content`。
@@ -354,6 +358,7 @@ export const messageSendBodySchema = z.union([
 export type MessageSendBody = z.infer<typeof messageSendBodySchema>
 
 export const conversationListQuerySchema = z.strictObject({
+  listingType: ListingTypeSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   /**
    * 不透明字符串：服务端对 `(lastMessageAt, id)` 编码，前端禁止解析或构造，只能原样回传。

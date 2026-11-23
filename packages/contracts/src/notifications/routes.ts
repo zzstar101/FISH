@@ -8,6 +8,9 @@
  *
  * 三个端点对应 #23 的三条读/写路径：列表、未读数、标记单条已读。
  */
+/** 旧客户端按固定类型解析整页，显式声明后才返回租赁通知及对应未读数。 */
+export const RENTAL_NOTIFICATION_HEADER = 'X-Fish-Rental-Notifications'
+
 export const NOTIFICATION_ROUTES = {
   /** GET 本人的通知列表（`created_at DESC, id DESC`，`limit` 默认 20 / 上限 50）。 */
   base: '/notifications',

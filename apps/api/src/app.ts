@@ -131,6 +131,7 @@ import { createRecommendationRouter } from './modules/recommendation/router'
 import { createRecommendationService } from './modules/recommendation/service'
 import { createSqlRecommendationStore } from './modules/recommendation/store'
 import { createRentalHandoverStore } from './modules/rentals/handover'
+import { createRentalMessagingDelivery } from './modules/rentals/messaging'
 import { createRentalOrdersRouter } from './modules/rentals/order-router'
 import { createRentalOrderStore } from './modules/rentals/order-store'
 import { createRentalsRouter } from './modules/rentals/router'
@@ -256,6 +257,7 @@ export function createApp(
    */
   lifecycle: {
     onSubscribeScheduler?: (scheduler: SubscribeMessageScheduler) => void
+    onRentalMessaging?: (deliverPending: () => Promise<void>) => void
     /**
      * 推荐 embedding 模型自检（#524）：同样只**造**、不跑 —— `index.ts` 在监听之后跑一次；
      * 测试不传 ⇒ 不会在每个 `createApp` 背后多一条悬空的数据库查询。
@@ -898,6 +900,7 @@ export function createApp(
   const conversationStore = createSqlConversationStore(db)
   // 实时推送（#9 契约冻结语义③）：消息服务先落库，再经 hub 推给会话双方的全部在线连接。
   const hub = createConnectionHub()
+  lifecycle.onRentalMessaging?.(createRentalMessagingDelivery(db, hub.pushToUsers))
 
   // 账号注销（#464）：同一路径上的读 / 申请 / 撤回。挂在根路径（契约里路径自带 `/me/`
   // 前缀），`requireAuth` 与全站共用同一份 —— 注销态的写拦截就在它内部，所以这里不需要

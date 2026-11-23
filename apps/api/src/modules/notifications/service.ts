@@ -11,7 +11,13 @@ import {
   notificationOutcomeSchema,
   notificationTxEventSchema,
 } from '@fish/contracts/notifications/schema'
-import { encodePublicId, PUBLIC_ID_PREFIX, type PublicIdPrefix } from '@fish/shared/public-id'
+import { rentalMessagingEventSchema } from '@fish/contracts/rentals/messaging'
+import {
+  decodePublicId,
+  encodePublicId,
+  PUBLIC_ID_PREFIX,
+  type PublicIdPrefix,
+} from '@fish/shared/public-id'
 import type { NotificationRow, NotificationStore } from './store'
 
 export class NotificationServiceError extends Error {
@@ -65,6 +71,8 @@ function projectPayload(raw: unknown): NotificationPayload | null {
   const wishId = publicPayloadField(PUBLIC_ID_PREFIX.wish, value.wishId)
   const transactionId = publicPayloadField(PUBLIC_ID_PREFIX.transaction, value.transactionId)
   const conversationId = publicPayloadField(PUBLIC_ID_PREFIX.conversation, value.conversationId)
+  const rentalOrderId = publicPayloadField(PUBLIC_ID_PREFIX.rentalOrder, value.rentalOrderId)
+  const rentalEvent = rentalMessagingEventSchema.safeParse(value.rentalEvent)
   const disputeId = publicPayloadField(PUBLIC_ID_PREFIX.dispute, value.disputeId)
   // 非枚举值的 event/outcome/subject 只丢字段不丢行：脏值若原样透传，zod safeParse
   // 会把整行判成不可投影，通知凭空消失 —— 与「单个脏引用只影响对应字段」同一口径。
@@ -80,6 +88,8 @@ function projectPayload(raw: unknown): NotificationPayload | null {
     ...(transactionId ? { transactionId } : {}),
     ...(conversationId ? { conversationId } : {}),
     ...(disputeId ? { disputeId } : {}),
+    ...(rentalOrderId ? { rentalOrderId } : {}),
+    ...(rentalEvent.success ? { rentalEvent: rentalEvent.data } : {}),
     ...(event.success ? { event: event.data } : {}),
     ...(disputeEvent.success ? { disputeEvent: disputeEvent.data } : {}),
     ...(outcome.success ? { outcome: outcome.data } : {}),
@@ -105,10 +115,14 @@ function toNotificationDto(row: NotificationRow): NotificationDto | null {
 }
 
 export interface NotificationService {
-  listNotifications(userId: string, query: NotificationListQuery): Promise<NotificationListResponse>
-  getUnreadCount(userId: string): Promise<NotificationUnreadCount>
+  listNotifications(
+    userId: string,
+    query: NotificationListQuery,
+    includeRental?: boolean,
+  ): Promise<NotificationListResponse>
+  getUnreadCount(userId: string, includeRental?: boolean): Promise<NotificationUnreadCount>
   /** 幂等：已读再点仍是 200，且返回体的 `readAt` 保持**首次**已读时间不变。 */
-  markRead(userId: string, id: string): Promise<NotificationDto>
+  markRead(userId: string, id: string, includeRental?: boolean): Promise<NotificationDto>
 }
 
 export function createNotificationService({
@@ -117,15 +131,20 @@ export function createNotificationService({
   store: NotificationStore
 }): NotificationService {
   return {
-    async listNotifications(userId, query) {
-      const rows = await store.listByUser(userId, query.limit)
+    async listNotifications(userId, query, includeRental) {
+      const cursor = query.cursor
+        ? decodePublicId(PUBLIC_ID_PREFIX.notification, query.cursor)
+        : undefined
+      const rows = await store.listByUser(userId, query.limit + 1, includeRental, cursor)
+      const anchor = rows.length > query.limit ? rows[query.limit - 1] : undefined
       return {
         // store 的 projectable 谓词（SQL 层）已经把契约表示不了的行全部挡在 SELECT 之外，
         // 角标用的是**同一个**谓词，所以「列表能展示的未读条数」与 unreadCount 恒相等，
         // 脏行也不会占掉 LIMIT 名额。这里的投影校验保留为**纵深防御**：谓词与契约由两套语言
         // 描述（SQL 判据 vs zod），万一将来加字段时两边没对齐，这里记日志跳过而不是把整页打成 500
         // （与 #12 profile 的决策 C 同一取舍）。
-        items: rows.flatMap((row) => {
+        ...(anchor ? { nextCursor: encodePublicId(PUBLIC_ID_PREFIX.notification, anchor.id) } : {}),
+        items: rows.slice(0, query.limit).flatMap((row) => {
           const dto = toNotificationDto(row)
           if (!dto) {
             console.error('[notifications] 跳过无法映射为契约的通知', row.id)
@@ -136,14 +155,14 @@ export function createNotificationService({
       }
     },
 
-    async getUnreadCount(userId) {
-      return { unreadCount: await store.countUnread(userId) }
+    async getUnreadCount(userId, includeRental) {
+      return { unreadCount: await store.countUnread(userId, includeRental) }
     },
 
-    async markRead(userId, id) {
+    async markRead(userId, id, includeRental) {
       // `user_id` 已写进 UPDATE 的 WHERE（store），所以「不是我的」与「不存在」在这里
       // 是同一个 null：一律 404，不区分（契约决定 2）。
-      const row = await store.markRead(id, userId, new Date())
+      const row = await store.markRead(id, userId, new Date(), includeRental)
       if (!row) throw notFound()
 
       const dto = toNotificationDto(row)

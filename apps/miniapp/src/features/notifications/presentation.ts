@@ -63,6 +63,12 @@ export function notificationAppearance(item: MockNotification): Appearance {
       variant: item.payload.outcome === 'APPROVED' ? 'success' : 'attention',
     }
   }
+  if (item.type === 'RENTAL') {
+    return {
+      ...base,
+      variant: item.payload.rentalEvent === 'PICKUP_BLOCKED' ? 'attention' : 'brand',
+    }
+  }
   if (item.type === 'DISPUTE') {
     return {
       ...base,

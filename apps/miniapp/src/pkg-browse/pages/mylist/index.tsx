@@ -358,7 +358,7 @@ export default function MyList() {
   const loadPending = useCallback(async (listingIds: string[], epoch: number) => {
     const index = await loadPendingIndex(
       new Set(listingIds),
-      (cursor) => fetchConversationPage(cursor),
+      (cursor) => fetchConversationPage(cursor, 'SALE'),
       (conversationId) => fetchMessagePage(conversationId),
     )
     if (epoch !== loadEpoch.current) return

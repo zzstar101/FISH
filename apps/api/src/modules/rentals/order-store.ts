@@ -24,6 +24,7 @@ import { rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
 import { decodePublicId, encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { and, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { createSqlBlockStore } from '../blocks/store'
 import { tryLockUserWrites } from '../governance/lock'
 import { ACTIVE_RESTRICTION_WHERE } from '../governance/store'
 
@@ -451,6 +452,9 @@ export function createRentalOrderStore(db: Db) {
           if (!isPublicRental(listing) || !terms) throw rentalNotFound()
           if (listing.sellerId === actorId) {
             throw new RentalOrderError(403, 'RENTAL_SELF_REQUEST', '不能预约自己发布的商品')
+          }
+          if (await createSqlBlockStore(tx).existsBlockBetween(actorId, listing.sellerId)) {
+            throw new RentalOrderError(403, 'CONVERSATION_UNAVAILABLE', '当前无法提交租赁预约')
           }
           await assertEligible(tx, accounts, [actorId, listing.sellerId])
           if (terms.termsVersion !== input.termsVersion) throw termsChanged()

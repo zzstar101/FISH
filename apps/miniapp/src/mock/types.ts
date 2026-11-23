@@ -466,6 +466,7 @@ export type MockNotification = NotificationDto & {
     | { kind: 'mylist'; segment?: 'pending' }
     | { kind: 'verify' }
     | { kind: 'dispute'; disputeId: string }
+    | { kind: 'rentalOrder'; orderId: string }
     | null
   /** 视觉语气：命中成功 / 需要留意 */
   tone: 'mint' | 'warn'

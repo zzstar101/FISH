@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { DisputeResolutionSchema } from '../disputes/schema'
+import { rentalMessagingEventSchema } from '../rentals/messaging'
 import {
   ConversationIdSchema,
   DisputeIdSchema,
   ListingIdSchema,
   MatchIdSchema,
   NotificationIdSchema,
+  RentalOrderIdSchema,
   TransactionIdSchema,
   WishIdSchema,
 } from '../system/public-id'
@@ -35,7 +37,14 @@ import {
  * 与库里的 `text + TS 收窄` 保持一致而**不用 pgEnum**：值集尚未冻结（P1 还有降价通知），
  * 加类型时改这一处 + `packages/db/src/schema/notifications.ts` 的类型，不必迁移枚举。
  */
-export const notificationTypeSchema = z.enum(['MATCH', 'TX', 'MODERATION', 'ACCOUNT', 'DISPUTE'])
+export const notificationTypeSchema = z.enum([
+  'MATCH',
+  'TX',
+  'MODERATION',
+  'ACCOUNT',
+  'DISPUTE',
+  'RENTAL',
+])
 export type NotificationType = z.infer<typeof notificationTypeSchema>
 
 /**
@@ -90,7 +99,9 @@ export type NotificationDisputeEvent = z.infer<typeof notificationDisputeEventSc
  * - `MODERATION`：`{ listingId, outcome }`；
  * - `ACCOUNT`：`{ subject, outcome }`；
  * - `DISPUTE`：`{ disputeId, transactionId, disputeEvent, resolution? }`（`resolution` 仅 `RESOLVED` 时有）。
- *   注意字段名是 **`disputeEvent`**（与 `TX` 的 `event` 区分）；本 schema 不是 strict，
+ * - `RENTAL`：`{ rentalOrderId, rentalEvent }`。
+ *
+ * DISPUTE 的字段名是 **`disputeEvent`**（与 `TX` 的 `event` 区分）；本 schema 不是 strict，
  *   写错字段名不会报错、只会被静默剥离。
  *
  * 各 ID 都是可选的，公开出口分别为 `mtc_` / `lst_` / `wsh_` / `txn_` / `cnv_` / `dsp_`。
@@ -109,6 +120,8 @@ export const notificationPayloadSchema = z.object({
   disputeId: DisputeIdSchema.transform((id): string => id).optional(),
   event: notificationTxEventSchema.optional(),
   disputeEvent: notificationDisputeEventSchema.optional(),
+  rentalOrderId: RentalOrderIdSchema.optional(),
+  rentalEvent: rentalMessagingEventSchema.optional(),
   outcome: notificationOutcomeSchema.optional(),
   resolution: DisputeResolutionSchema.optional(),
   subject: notificationAccountSubjectSchema.optional(),
@@ -130,17 +143,19 @@ export const notificationDtoSchema = z.object({
 export type NotificationDto = z.infer<typeof notificationDtoSchema>
 
 /**
- * 列表查询。`limit` 默认 20、上限 50；越界（`0` / `51` / 非数字）→ 422 `VALIDATION_FAILED`。
- *
- * 没有 cursor 也没有 `total`：P0 的通知量级是个位数到几十，超出上限的翻页属于 demo 数据量
- * 之外的规模，届时应扩游标端点而不是在这里加 `offset`（与 #8 的 `MatchListQuerySchema` 同一取舍）。
+ * 列表查询。limit 默认 20、上限 50，cursor 传上一页的 nextCursor。
  */
 export const notificationListQuerySchema = z.strictObject({
+  cursor: NotificationIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 })
 export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>
 
-export const notificationListResponseSchema = z.object({ items: z.array(notificationDtoSchema) })
+export const notificationListResponseSchema = z.object({
+  items: z.array(notificationDtoSchema),
+  /** 下一页起点；没有更多记录时省略。 */
+  nextCursor: NotificationIdSchema.optional(),
+})
 export type NotificationListResponse = z.infer<typeof notificationListResponseSchema>
 
 /**

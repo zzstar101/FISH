@@ -1,7 +1,7 @@
 import type { ConversationDto, MessageDto } from '@fish/contracts/chat/schema'
 import type { ListingCard } from '@fish/contracts/listings/schema'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
-import { Image, Text, View } from '@tarojs/components'
+import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, usePageScroll } from '@tarojs/taro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
@@ -15,6 +15,7 @@ import { useAuth } from '@/features/auth/store'
 import {
   fetchConversationUnreadCount,
   fetchMessagePage,
+  fetchUnreadNotificationCount,
   markConversationRead,
 } from '@/features/chat/api'
 import {
@@ -26,6 +27,7 @@ import {
 import { clearUnread, publishUnread } from '@/features/chat/unread'
 import { loadConversations, loadNotifications, markNotificationsRead } from '@/features/fetchers'
 import { searchListings } from '@/features/listing/api'
+import { rentalOrderPageUrl } from '@/features/rental/order-links'
 import { fetchAllTransactions } from '@/features/transaction/api'
 import type { TxMessageEvent } from '@/features/transaction/tx-signal'
 import { useTabTransition } from '@/lib/use-tab-transition'
@@ -113,6 +115,9 @@ export default function Chat() {
 
   /** 通知列表（原独立通知页的数据与状态机随页面并入，加载口径不变） */
   const [notifs, setNotifs] = useState<MockNotification[]>([])
+  const [notifsNextCursor, setNotifsNextCursor] = useState<string | null>(null)
+  const [moreNotifsState, setMoreNotifsState] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [unreadOutsidePage, setUnreadOutsidePage] = useState(0)
   const [notifsReady, setNotifsReady] = useState(false)
   /** 真实接口失败且没有回退 mock（生产口径）：「通知」tab 显示错误态而不是空态 */
   const [notifsFailed, setNotifsFailed] = useState(false)
@@ -140,6 +145,7 @@ export default function Chat() {
    */
   const listEpoch = useRef(0)
   const notifEpoch = useRef(0)
+  const notifMoreEpoch = useRef<number | null>(null)
 
   /**
    * 正在回写的通知 id（#431 任务二）。同一条在途时再点一次**不再发第二个请求** ——
@@ -148,6 +154,8 @@ export default function Chat() {
    * 一条同时只有一个在途请求，回滚就唯一。
    */
   const notifReadInFlight = useRef<Set<string>>(new Set())
+  const notifReadVersion = useRef(0)
+  const notifReloadQueued = useRef(false)
 
   /**
    * 消息页搜索（#669 V1）—— **纯端上**，不加后端接口：
@@ -217,6 +225,7 @@ export default function Chat() {
     notifEpoch.current += 1
     // 在途已读回写登记一并作废：新账号点到同一条 id 时不该被上一个账号的在途请求挡住
     notifReadInFlight.current.clear()
+    notifReloadQueued.current = false
     setFilter('all')
     setItems([])
     setReady(false)
@@ -227,6 +236,9 @@ export default function Chat() {
     setLoadingMore(false)
     setLoadMoreFailed(false)
     setNotifs([])
+    setNotifsNextCursor(null)
+    setMoreNotifsState('idle')
+    setUnreadOutsidePage(0)
     setNotifsReady(false)
     setNotifsFailed(false)
     setTxMap(new Map())
@@ -431,13 +443,29 @@ export default function Chat() {
   }
 
   /** 通知列表加载：与原独立通知页同一份数据层（真接口失败回退 mock），重试也走这里 */
-  const loadNotifs = useCallback(() => {
+  const loadNotifs = useCallback(function reloadNotifications() {
+    // 列表刷新让在途已读先结算，避免旧快照把红点恢复。
+    if (notifReadInFlight.current.size > 0) {
+      notifReloadQueued.current = true
+      return
+    }
+    notifReloadQueued.current = false
     const epoch = ++notifEpoch.current
-    void loadNotifications()
-      .then(({ items: list, failed: nextFailed }) => {
+    setNotifsNextCursor(null)
+    setMoreNotifsState('idle')
+    const readVersion = notifReadVersion.current
+    void Promise.all([loadNotifications(), fetchUnreadNotificationCount().catch(() => null)])
+      .then(([{ items: list, failed: nextFailed, nextCursor }, unreadCount]) => {
         // 并发加载（快速换账号 / 连点重试）时旧响应后到，不能覆盖新账号的列表
         if (epoch !== notifEpoch.current) return
+        if (readVersion !== notifReadVersion.current) {
+          reloadNotifications()
+          return
+        }
+        const visibleUnread = list.filter((item) => item.readAt === null).length
+        setUnreadOutsidePage(unreadCount === null ? 0 : Math.max(0, unreadCount - visibleUnread))
         setNotifs(list)
+        setNotifsNextCursor(nextCursor ?? null)
         setNotifsFailed(nextFailed)
         setNotifsReady(true)
       })
@@ -451,6 +479,30 @@ export default function Chat() {
         setNotifsReady(true)
       })
   }, [])
+
+  const loadMoreNotifs = async () => {
+    const epoch = notifEpoch.current
+    if (!notifsNextCursor || notifMoreEpoch.current === epoch) return
+    notifMoreEpoch.current = epoch
+    setMoreNotifsState('loading')
+    try {
+      const page = await loadNotifications(notifsNextCursor)
+      if (epoch !== notifEpoch.current) return
+      if (page.failed || page.nextCursor === notifsNextCursor) {
+        setMoreNotifsState('error')
+        return
+      }
+      const addedUnread = page.items.filter((item) => item.readAt === null).length
+      setNotifs((list) => [...list, ...page.items])
+      setUnreadOutsidePage((count) => Math.max(0, count - addedUnread))
+      setNotifsNextCursor(page.nextCursor ?? null)
+      setMoreNotifsState('idle')
+    } catch {
+      if (epoch === notifEpoch.current) setMoreNotifsState('error')
+    } finally {
+      if (notifMoreEpoch.current === epoch) notifMoreEpoch.current = null
+    }
+  }
 
   /**
    * 登录态变化的取数：登录 / 换账号后重拉会话与通知，并**先丢弃共享未读快照**。
@@ -489,6 +541,7 @@ export default function Chat() {
     }
     if (!authedRef.current) return
     reloadConversations()
+    loadNotifs()
   })
 
   /** 1版稿 .totop：滚过一屏半后浮现（阈值随共享组件） */
@@ -497,7 +550,7 @@ export default function Chat() {
   /**
    * 通知未读数（#23 `GET /notifications/unread-count` 的语义）。#431 任务二起
    * **逐条点击才已读**（见 `openNotif`）：进「通知」tab 不再整表清零，此数随
-   * 逐条已读递减，页内胶囊与底栏徽标同步。
+   * 逐条已读递减，页内胶囊与底栏徽标同步。计数端点补齐当前页之外的未读。
    *
    * 列表**未就绪 / 加载失败**时是「不知道」——页内记 0（这一屏没有可显示的通知未读），
    * 不拿 mock fixture 计数顶替：fixture 的数字与真实账号无关，会把「不知道」画成一个
@@ -506,7 +559,9 @@ export default function Chat() {
    * 底栏还要避免误熄，两者口径不同是有意的。
    */
   const unreadNotifications =
-    notifsReady && !notifsFailed ? notifs.filter((item) => item.readAt === null).length : 0
+    notifsReady && !notifsFailed
+      ? unreadOutsidePage + notifs.filter((item) => item.readAt === null).length
+      : 0
 
   /**
    * 会话区的渲染形态。判定抽在 `./list-view` 里（纯函数 + 用例）：这里只把三个
@@ -800,6 +855,7 @@ export default function Chat() {
 
   /** tab 切换：#431 任务二起进「通知」tab 不再整表清零 —— 未读逐条点击才消（见 `openNotif`） */
   const chooseFilter = (key: ChatFilter) => {
+    if (key === 'system' && filter !== key && notifsReady) loadNotifs()
     setFilter(key)
   }
 
@@ -817,16 +873,20 @@ export default function Chat() {
       const epoch = notifEpoch.current
       const readAt = new Date().toISOString()
       notifReadInFlight.current.add(item.id)
+      notifReadVersion.current += 1
       setNotifs((prev) =>
         prev.map((n) => (n.id === item.id && n.readAt === null ? { ...n, readAt } : n)),
       )
       void markNotificationsRead([item]).then((markedIds) => {
+        // 身份已换时，这份结果属于上一个账号。
+        if (epoch !== notifEpoch.current) return
         notifReadInFlight.current.delete(item.id)
-        // 身份已换（epoch 变了）时连回滚都不做：这份结果属于上一个账号的列表
-        if (epoch !== notifEpoch.current || markedIds.has(item.id)) return
-        setNotifs((prev) =>
-          prev.map((n) => (n.id === item.id && n.readAt === readAt ? { ...n, readAt: null } : n)),
-        )
+        if (!markedIds.has(item.id)) {
+          setNotifs((prev) =>
+            prev.map((n) => (n.id === item.id && n.readAt === readAt ? { ...n, readAt: null } : n)),
+          )
+        }
+        if (notifReloadQueued.current && notifReadInFlight.current.size === 0) loadNotifs()
       })
     }
     if (item.target?.kind === 'listing') {
@@ -860,6 +920,10 @@ export default function Chat() {
       void Taro.navigateTo({
         url: `/pkg-trade/pages/dispute-detail/index?id=${encodeURIComponent(item.target.disputeId)}`,
       })
+      return
+    }
+    if (item.target?.kind === 'rentalOrder') {
+      void Taro.navigateTo({ url: rentalOrderPageUrl(item.target.orderId) })
       return
     }
     if (item.target?.kind === 'wish') void Taro.switchTab({ url: '/pages/wish/index' })
@@ -1001,6 +1065,21 @@ export default function Chat() {
                   now={now}
                   onOpen={openNotif}
                 />
+              ) : null}
+              {notifsNextCursor ? (
+                <View className="chat__more">
+                  <Button
+                    className="chat__more-btn"
+                    disabled={moreNotifsState === 'loading'}
+                    onClick={() => void loadMoreNotifs()}
+                  >
+                    {moreNotifsState === 'loading'
+                      ? '正在加载通知…'
+                      : moreNotifsState === 'error'
+                        ? '加载失败，点击重试'
+                        : '加载更多通知'}
+                  </Button>
+                </View>
               ) : null}
               {!notifsReady && !notifsFailed ? (
                 <View className="chat__empty">

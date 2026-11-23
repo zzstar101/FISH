@@ -5,7 +5,7 @@ import {
   type MessageDto,
 } from '@fish/contracts/chat/schema'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
-import { Image, ScrollView, Text, Textarea, View } from '@tarojs/components'
+import { Button, Image, ScrollView, Text, Textarea, View } from '@tarojs/components'
 import type { ScrollViewProps } from '@tarojs/components/types/ScrollView'
 import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -49,6 +49,7 @@ import {
 import { ChatRealtime, type ChatRealtimeEvent } from '@/features/chat/realtime'
 import { loadConversation, loadMessagePage } from '@/features/fetchers'
 import { presenceView } from '@/features/presence/view'
+import { rentalOrderPageUrl } from '@/features/rental/order-links'
 import { requestSubscribe } from '@/features/subscribe/request'
 import {
   acceptTransaction,
@@ -3090,9 +3091,11 @@ export default function Conversation() {
 
   const openListing = () => {
     if (!conversation) return
-    void Taro.navigateTo({
-      url: `/pkg-browse/pages/listing-detail/index?id=${conversation.listing.id}`,
-    })
+    const url =
+      conversation.listingType === 'RENTAL'
+        ? `/pkg-rental/pages/rental-detail/index?id=${conversation.listing.id}`
+        : `/pkg-browse/pages/listing-detail/index?id=${conversation.listing.id}`
+    void Taro.navigateTo({ url })
   }
 
   /** 对方主页：与商品卡卖家行/关注列表同一跳转口径（#517）。 */
@@ -3869,6 +3872,25 @@ export default function Conversation() {
    * `openMeetup(id)`；当前这一笔的入口在页头状态条上，胶囊只陈述事实、不重复引流。
    */
   const renderSystem = (message: MessageDto) => {
+    const rental = message.rental
+    if (rental) {
+      return (
+        <View key={message.id} id={`e-${message.id}`} className="conv__rental">
+          <View className="conv__txstage-card">
+            <Text className="conv__rental-title">{message.content}</Text>
+            <Text className="conv__rental-dates num">
+              {rental.startDate} 取物 · {rental.endDateExclusive} 归还
+            </Text>
+            <Button
+              className="conv__txstage-act conv__rental-action"
+              onClick={() => void Taro.navigateTo({ url: rentalOrderPageUrl(rental.orderId) })}
+            >
+              查看租赁订单
+            </Button>
+          </View>
+        </View>
+      )
+    }
     const event = parseTxEvent(message.content)
     const txId = event?.transactionId
     /**
@@ -4043,7 +4065,9 @@ export default function Conversation() {
       ? txReview.reviewed
       : null
 
+  const rentalConversation = conversation.listingType === 'RENTAL'
   const txBar = txBarView({
+    listingType: conversation.listingType,
     role: conversation.role,
     listingStatus: listing.status,
     tx: txFailed ? cachedTx : txLoad.tx,
@@ -4071,15 +4095,17 @@ export default function Conversation() {
    * （或一条还没落表的提案）时才知道该画哪一档，没有交易行就整块不渲染 —— 避免画一张
    * 猜出来的卡片。失败 / 无关 / 提案已被现实覆盖时同样返回 `null`，不重复喊话。
    */
-  const txStage = txStageView({
-    role: conversation.role,
-    listingStatus: listing.status,
-    listing: { title: listing.title, coverUrl: listing.coverUrl },
-    tx: txFailed ? cachedTx : txLoad.tx,
-    lastEvent: lastTxEvent,
-    reviewed,
-    failed: txFailed,
-  })
+  const txStage = rentalConversation
+    ? null
+    : txStageView({
+        role: conversation.role,
+        listingStatus: listing.status,
+        listing: { title: listing.title, coverUrl: listing.coverUrl },
+        tx: txFailed ? cachedTx : txLoad.tx,
+        lastEvent: lastTxEvent,
+        reviewed,
+        failed: txFailed,
+      })
 
   /**
    * 顶部状态条动作区的分发：主钮传 `txBar.action`（默认取它），次要钮（`拒绝`）显式传入
@@ -4176,6 +4202,7 @@ export default function Conversation() {
             <Text className="conv__pbar-meta num">
               {'¥'}
               <Text className="conv__pbar-price">{formatAmount(listing.priceCents)}</Text>
+              {rentalConversation ? ' / 天' : ''}
               <Text className="conv__pbar-status">{` · ${txBar.status}`}</Text>
             </Text>
           </View>

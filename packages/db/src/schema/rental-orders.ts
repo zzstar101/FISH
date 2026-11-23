@@ -147,10 +147,15 @@ export const rentalOrderEvents = pgTable(
     blockedByOrderId: uuid('blocked_by_order_id').references(() => rentalOrders.id),
     type: rentalOrderEventType('type').notNull(),
     termsVersion: integer('terms_version').notNull(),
+    // Pending until the messaging projection commits. Failed attempts move this time forward.
+    messagingAvailableAt: timestamptz('messaging_available_at').defaultNow(),
     createdAt: createdAt(),
   },
   (table) => [
     index('rental_order_events_order_id_idx').on(table.orderId, table.id),
+    index('rental_order_events_messaging_due_idx')
+      .on(table.messagingAvailableAt, table.id)
+      .where(sql`${table.messagingAvailableAt} IS NOT NULL`),
     unique('rental_order_events_pickup_block_uq').on(table.orderId, table.blockedByOrderId),
   ],
 )
