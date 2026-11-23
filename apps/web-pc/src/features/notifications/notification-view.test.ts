@@ -217,3 +217,24 @@ describe('RENTAL 到期提醒（#711）', () => {
     })
   })
 })
+
+/**
+ * #710 审查 P1-1：租赁争议通知在 PC 上显示「租赁争议」而不是「交易争议」。
+ * PC 尚无租赁争议详情页，所以不给跳转目标（不给必然 404 的死链）。
+ */
+describe('DISPUTE 通知 · 租赁争议域（#710）', () => {
+  test('disputeScope=RENTAL → 租赁文案，且不给死链', () => {
+    const created = item({ disputeScope: 'RENTAL', disputeEvent: 'FILED' }, 'DISPUTE')
+    expect(notificationCopy(created).title).toBe('租赁争议有更新')
+    expect(notificationTarget(created)).toEqual({ kind: 'none' })
+  })
+
+  test('未带 disputeScope 的历史行仍走交易争议', () => {
+    const legacy = item(
+      { disputeId: 'dsp_01a20000000000000000000000', disputeEvent: 'FILED' },
+      'DISPUTE',
+    )
+    expect(notificationCopy(legacy).title).toBe('交易争议有更新')
+    expect(notificationTarget(legacy).kind).toBe('dispute')
+  })
+})

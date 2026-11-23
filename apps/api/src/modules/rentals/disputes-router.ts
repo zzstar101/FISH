@@ -67,7 +67,17 @@ export function createRentalDisputesRouter(options: RentalDisputesRouterOptions)
   const { service } = options
   const router = new Hono<{ Variables: RentalDisputesVariables }>()
 
-  router.post('/', options.guard.write, async (c) => {
+  /**
+   * 发起争议**不挂 `guard.write`**（#710 审查 P1-3）。
+   *
+   * `guard.write` 对生效中的 `BAN` 一律 403，而受控归还（`/rental-orders/:id/handover/*`）
+   * 完全不挂 guard —— 结果是「封禁用户能归还物品，却不能把损坏/押金问题提成争议」，
+   * 与 M0 冻结的「已有订单仍可读取并完成归还/申诉」直接冲突。
+   *
+   * 争议本身只写争议行与审计行、不改变履约事实、不产生新的占用，不构成新增业务风险；
+   * 账号资格（`ACTIVE` + 教育邮箱）仍由 `createDispute` 内部的订单归属与履约事实判定兜住。
+   */
+  router.post('/', async (c) => {
     const parsed = RentalDisputeCreateInputSchema.safeParse(await readJson(c))
     if (!parsed.success) return validationFailure(c, parsed.error.issues)
 
@@ -104,7 +114,8 @@ export function createRentalDisputesRouter(options: RentalDisputesRouterOptions)
     }
   })
 
-  router.post('/:disputeId/withdraw', options.guard.write, async (c) => {
+  // 撤回同理：被限制的用户必须能撤回自己发起的争议（释放对方举证义务）。
+  router.post('/:disputeId/withdraw', async (c) => {
     try {
       return c.json(await service.withdrawDispute(options.getUserId(c), requireDisputeId(c)), 200)
     } catch (error) {

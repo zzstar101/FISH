@@ -85,3 +85,24 @@ export function rentalTermsComparison(order: RentalOrder, reviewedTerms: RentalO
   const after = order.currentTerms ?? order.terms
   return before.termsVersion === after.termsVersion ? null : { before, after }
 }
+
+/**
+ * 能否对本单发起租赁争议（#710）。
+ *
+ * 判据与 service 的 `assertOrderDisputable` **同源**：服务端只要求「有履约事实」
+ * （`first_pickup_confirmed_at` 非空）。`RentalOrder` DTO 不暴露该列，但 `canCancel` 的定义
+ * 正是 `status === 'ACCEPTED' && firstPickupConfirmedAt === null`（见 `order-store.ts` 的
+ * `toOrder`），因此可等价表达为：
+ *
+ * - `canCancel === false` 且状态已进入履约阶段（`ACCEPTED` / `IN_USE` / `COMPLETED`）
+ *   → 已有履约事实；
+ * - 其余（`REQUESTED` / 终态取消 / 拒绝 / 过期）→ 没有履约事实。
+ *
+ * 原实现只看 `IN_USE / COMPLETED`，会漏掉「出租人单方确认取物、状态仍是 ACCEPTED」的单
+ * （服务端允许发起、端上却没入口），见 #710 审查 P2-6。
+ */
+export function disputeEligible(order: RentalOrder): boolean {
+  if (order.status === 'COMPLETED') return true
+  if (order.status === 'ACCEPTED') return !order.canCancel
+  return order.status === 'IN_USE'
+}

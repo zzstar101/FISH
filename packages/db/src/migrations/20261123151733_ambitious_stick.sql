@@ -18,6 +18,7 @@ CREATE TABLE "rental_dispute_attachments" (
 	"object_removed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rental_dispute_attachments_size_positive" CHECK ("rental_dispute_attachments"."size_bytes" > 0),
+	CONSTRAINT "rental_dispute_attachments_size_max" CHECK ("rental_dispute_attachments"."size_bytes" <= 5242880),
 	CONSTRAINT "rental_dispute_attachments_dimensions_positive" CHECK ("rental_dispute_attachments"."width" > 0 AND "rental_dispute_attachments"."height" > 0),
 	CONSTRAINT "rental_dispute_attachments_key_prefix" CHECK ("rental_dispute_attachments"."object_key" LIKE 'rental-dispute-media/%'),
 	CONSTRAINT "rental_dispute_attachments_digest_sha256" CHECK ("rental_dispute_attachments"."content_digest" ~ '^[0-9a-f]{64}$'),

@@ -7,6 +7,7 @@ import {
   type NotificationUnreadCount,
   notificationAccountSubjectSchema,
   notificationDisputeEventSchema,
+  notificationDisputeScopeSchema,
   notificationDtoSchema,
   notificationOutcomeSchema,
   notificationTxEventSchema,
@@ -83,6 +84,7 @@ function projectPayload(raw: unknown): NotificationPayload | null {
   // 会把整行判成不可投影，通知凭空消失 —— 与「单个脏引用只影响对应字段」同一口径。
   const event = notificationTxEventSchema.safeParse(value.event)
   const disputeEvent = notificationDisputeEventSchema.safeParse(value.disputeEvent)
+  const disputeScope = notificationDisputeScopeSchema.safeParse(value.disputeScope)
   const outcome = notificationOutcomeSchema.safeParse(value.outcome)
   const resolution = DisputeResolutionSchema.safeParse(value.resolution)
   const subject = notificationAccountSubjectSchema.safeParse(value.subject)
@@ -99,6 +101,7 @@ function projectPayload(raw: unknown): NotificationPayload | null {
     ...(rentalReminder.success ? { rentalReminder: rentalReminder.data } : {}),
     ...(event.success ? { event: event.data } : {}),
     ...(disputeEvent.success ? { disputeEvent: disputeEvent.data } : {}),
+    ...(disputeScope.success ? { disputeScope: disputeScope.data } : {}),
     ...(outcome.success ? { outcome: outcome.data } : {}),
     ...(resolution.success ? { resolution: resolution.data } : {}),
     ...(subject.success ? { subject: subject.data } : {}),

@@ -156,6 +156,9 @@ export const rentalDisputeAttachments = pgTable(
   (table) => [
     uniqueIndex('rental_dispute_attachments_object_key_uq').on(table.objectKey),
     check('rental_dispute_attachments_size_positive', sql`${table.sizeBytes} > 0`),
+    // 上界与 `rental_handover_evidence` 同口径（5 MB）：服务层已按 `MAX_IMAGE_BYTES` 校验，
+    // 这条是 DB 兜底 —— 绕过 service 的写路径也造不出超大行（审查 P2-7）。
+    check('rental_dispute_attachments_size_max', sql`${table.sizeBytes} <= 5242880`),
     check(
       'rental_dispute_attachments_dimensions_positive',
       sql`${table.width} > 0 AND ${table.height} > 0`,

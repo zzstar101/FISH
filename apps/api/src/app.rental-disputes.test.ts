@@ -13,8 +13,10 @@ import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { adminAuditLogs } from '@fish/db/schema/admin'
 import { conversations } from '@fish/db/schema/conversations'
+import { userRestrictions } from '@fish/db/schema/governance'
 import { listings } from '@fish/db/schema/listings'
 import { messages } from '@fish/db/schema/messages'
+import { notifications } from '@fish/db/schema/notifications'
 import { rentalDisputeAttachments, rentalDisputes } from '@fish/db/schema/rental-disputes'
 import { rentalOrders } from '@fish/db/schema/rental-orders'
 import { rentalTerms } from '@fish/db/schema/rentals'
@@ -105,6 +107,7 @@ async function seedOrder(
     status?: 'IN_USE' | 'COMPLETED'
     returned?: boolean
     renterActor?: TestUserSession
+    ownerActor?: TestUserSession
   } = {},
 ) {
   const pickedUp = options.pickedUp ?? true
@@ -112,7 +115,7 @@ async function seedOrder(
   await db.insert(listings).values({
     id: listingId,
     listingNo: await reserveTestListingNo(db, listingId),
-    sellerId: owner.userId,
+    sellerId: (options.ownerActor ?? owner).userId,
     title: '争议用投影仪',
     description: '争议测试',
     priceCents: 2500,
@@ -132,7 +135,7 @@ async function seedOrder(
   await db.insert(rentalOrders).values({
     id: orderId,
     listingId,
-    ownerId: owner.userId,
+    ownerId: (options.ownerActor ?? owner).userId,
     renterId: (options.renterActor ?? renter).userId,
     clientRequestId: crypto.randomUUID(),
     requestedTermsVersion: 1,
@@ -803,6 +806,26 @@ test('管理员出结论：争议终态 + 审计行 + 双方各一条通知', as
   )
   expect(audit).toBe(1)
 
+  // 结论通知双方各一条，且带 `disputeScope: 'RENTAL'`（端上据此选租赁文案与落点）。
+  const resolvedNotifications = await db
+    .select({ userId: notifications.userId, payload: notifications.payload })
+    .from(notifications)
+    .where(and(eq(notifications.type, 'DISPUTE'), eq(notifications.userId, renter.userId)))
+  const resolved = resolvedNotifications.find(
+    (row) => (row.payload as { disputeEvent?: string }).disputeEvent === 'RESOLVED',
+  )
+  expect(resolved?.payload).toMatchObject({
+    disputeScope: 'RENTAL',
+    disputeEvent: 'RESOLVED',
+    resolution: 'UPHELD',
+    rentalDisputeId: decodeRentalDisputeId(dispute.id),
+  })
+  const ownerResolved = await db.$count(
+    notifications,
+    and(eq(notifications.type, 'DISPUTE'), eq(notifications.userId, owner.userId)),
+  )
+  expect(ownerResolved).toBeGreaterThanOrEqual(1)
+
   // 票面：争议不改变履约事实 —— 订单状态与快照在结论后仍不变。
   const [orderRow] = await db
     .select({ status: rentalOrders.status, rentCents: rentalOrders.rentCents })
@@ -1094,3 +1117,96 @@ test('我的争议列表包含我发起的与我被诉的，且按时间倒序�
 function decodeRentalDisputeId(publicId: string): string {
   return decodePublicId(PUBLIC_ID_PREFIX.rentalDispute, publicId)
 }
+
+// ---------------------------------------------------------------------------
+// 审查补充：封禁用户仍可申诉（#704 M0「受控收尾」）/ 摘要不符拒发 / 并发首次审计
+// ---------------------------------------------------------------------------
+
+test('被封禁的账号仍可发起与撤回争议（受控申诉）', async () => {
+  const order = await seedOrder()
+  // 给承租人挂一条生效中的 BAN。
+  const bannedAt = new Date()
+  await db.insert(userRestrictions).values({
+    id: newId(),
+    userId: renter.userId,
+    type: 'BAN',
+    reason: '测试封禁',
+    status: 'ACTIVE',
+    // `actor_user_id` 必填且不能等于被限制者（`user_restrictions_no_self_restrict`）。
+    actorUserId: adminUser.userId,
+    createdAt: bannedAt,
+  })
+
+  // 发争议不被 guard.write 拦（受控归还/申诉必须仍可走）。
+  const created = await post(routes.base, renter, {
+    orderId: order.publicId,
+    type: 'ITEM_DAMAGE',
+    detailText: '封禁后仍要能申诉',
+  })
+  expect(created.status).toBe(201)
+  const { dispute } = RentalDisputeCreateResponseSchema.parse(await created.json())
+
+  // 撤回同样可用。
+  const withdrawn = await post(routes.withdraw(dispute.id), renter)
+  expect(withdrawn.status).toBe(200)
+})
+
+test('证据对象字节被替换后读代理拒发（摘要校验，审查 P2-7）', async () => {
+  /*
+   * 用一对**独立**用户：前面「封禁用户仍可申诉」的用例给 `renter` 挂了生效中的 BAN，
+   * 而附件上传走 `guard.write`（会被 403）。这条用例只关心摘要校验，不该受前面用例的
+   * 封禁状态影响。
+   */
+  const freshOwner = await createTestUser(db, { authStatus: 'VERIFIED' })
+  const freshRenter = await createTestUser(db, { authStatus: 'VERIFIED' })
+  const order = await seedOrder({ ownerActor: freshOwner, renterActor: freshRenter })
+  const { dispute } = await createDispute(order.publicId, freshRenter)
+  const presign = await post(routes.attachmentPresign(dispute.id), freshRenter, {
+    contentType: 'image/png',
+  })
+  expect(presign.status).toBe(200)
+  const presignBody = (await presign.json()) as { objectKey?: string }
+  expect(presignBody.objectKey).toBeTruthy()
+  const objectKey = presignBody.objectKey as string
+  const s3 = await putObject(objectKey, png)
+  try {
+    const confirmed = await post(routes.attachments(dispute.id), freshRenter, { objectKey })
+    expect(confirmed.status).toBe(201)
+    const detail = RentalDisputeDetailSchema.parse(
+      await (await get(routes.detail(dispute.id), freshRenter)).json(),
+    )
+    const token = new URL(detail.attachments[0]?.url as string).pathname.split('/').pop() as string
+
+    // 正常：能取回同一份字节。
+    const ok = await app.request(`/uploads/rental-dispute-media/${token}`)
+    expect(ok.status).toBe(200)
+
+    // 覆盖对象字节（换一张不同内容的图），令牌里的 digest 已对不上 → 拒发 404。
+    const tampered = Uint8Array.from(png)
+    tampered[tampered.length - 1] = (tampered[tampered.length - 1] ?? 0) ^ 0xff
+    await s3.write(objectKey, tampered, { type: 'image/png' })
+    const rejected = await app.request(`/uploads/rental-dispute-media/${token}`)
+    expect(rejected.status).toBe(404)
+  } finally {
+    await s3.delete(objectKey)
+  }
+})
+
+test('并发查看同一争议只写一条「首次查看」审计（审查 P2-8）', async () => {
+  const order = await seedOrder()
+  const { dispute } = await createDispute(order.publicId, renter)
+  await Promise.all([
+    get(`/admin/rental-disputes/${dispute.id}`, adminUser),
+    get(`/admin/rental-disputes/${dispute.id}`, adminUser),
+    get(`/admin/rental-disputes/${dispute.id}`, adminUser),
+  ])
+  const count = await db.$count(
+    adminAuditLogs,
+    and(
+      eq(adminAuditLogs.action, 'RENTAL_EVIDENCE_VIEWED'),
+      eq(adminAuditLogs.actorUserId, adminUser.userId),
+      eq(adminAuditLogs.targetId, decodeRentalDisputeId(dispute.id)),
+    ),
+  )
+  expect(count).toBe(1)
+})

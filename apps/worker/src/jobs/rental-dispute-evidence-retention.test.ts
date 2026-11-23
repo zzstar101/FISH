@@ -223,11 +223,12 @@ describe('租赁争议证据 90 天保留期回收（#710）', () => {
     expect(second.deleted).not.toContain(objectKey)
   })
 
-  test('对象删除失败：记 failed、行仍是已清态（不反复认领）', async () => {
+  test('对象删除失败：记 failed 并放开认领，下一轮重试成功（审查 P2-9）', async () => {
     const closedAt = new Date(NOW.getTime() - RETENTION_MS - DAY_MS)
-    const { attachmentId } = await seedDisputeAttachment({ closedAt })
+    const { attachmentId, objectKey } = await seedDisputeAttachment({ closedAt })
 
-    const result = await expireRentalDisputeEvidence({
+    // 第一轮：存储故障 → 失败，且必须把 `object_removed_at` 放回 null（否则永不重试）。
+    const first = await expireRentalDisputeEvidence({
       db,
       storage: {
         deleteObject: async () => {
@@ -236,8 +237,18 @@ describe('租赁争议证据 90 天保留期回收（#710）', () => {
       },
       now: NOW,
     })
+    expect(first.failed).toBeGreaterThanOrEqual(1)
+    expect(await removedAt(attachmentId)).toBeNull()
 
-    expect(result.failed).toBeGreaterThanOrEqual(1)
+    // 第二轮：存储恢复 → 同一行被重新处理并成功删除。
+    const second = fakeStorage()
+    const result = await expireRentalDisputeEvidence({
+      db,
+      storage: second.storage,
+      now: NOW,
+    })
+    expect(second.deleted).toContain(objectKey)
+    expect(result.removed).toBeGreaterThanOrEqual(1)
     expect(await removedAt(attachmentId)).not.toBeNull()
   })
 })

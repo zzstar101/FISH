@@ -167,3 +167,61 @@ describe('RENTAL 到期提醒（#711）', () => {
     expect(accepted?.title).toBe('租赁预约已接受')
   })
 })
+
+/**
+ * #710 审查 P1-1：租赁争议通知必须显示成「租赁争议」并落到租赁争议详情。
+ *
+ * 两种争议复用同一 `DISPUTE` 通知类型；原实现只读 `disputeId`，于是租赁争议的通知
+ * 显示成「交易争议有更新」且 `target` 为 null（点不动）。
+ */
+describe('DISPUTE 通知 · 租赁争议域（#710）', () => {
+  const rentalDisputeId = encodePublicId(PUBLIC_ID_PREFIX.rentalDispute, otherUuid)
+
+  test('disputeScope=RENTAL → 租赁文案 + 租赁争议落点', () => {
+    const [item] = decorateNotifications(
+      [
+        dto({
+          type: 'DISPUTE',
+          payload: {
+            disputeScope: 'RENTAL',
+            rentalDisputeId,
+            disputeEvent: 'FILED',
+          },
+        }),
+      ],
+      null,
+    )
+    expect(item?.title).toBe('租赁争议有更新')
+    expect(item?.description).toContain('这件租赁')
+    expect(item?.target).toEqual({ kind: 'rentalDispute', rentalDisputeId })
+  })
+
+  test('RESOLVED 仍是 mint；缺 rentalDisputeId 时不给死入口', () => {
+    const [resolved] = decorateNotifications(
+      [
+        dto({
+          type: 'DISPUTE',
+          payload: { disputeScope: 'RENTAL', rentalDisputeId, disputeEvent: 'RESOLVED' },
+        }),
+      ],
+      null,
+    )
+    expect(resolved?.tone).toBe('mint')
+    expect(resolved?.title).toBe('租赁争议有更新')
+
+    const [orphan] = decorateNotifications(
+      [dto({ type: 'DISPUTE', payload: { disputeScope: 'RENTAL', disputeEvent: 'FILED' } })],
+      null,
+    )
+    expect(orphan?.target).toBeNull()
+  })
+
+  test('未带 disputeScope（历史行）仍走交易争议文案', () => {
+    const [item] = decorateNotifications(
+      [dto({ type: 'DISPUTE', payload: { disputeId, transactionId, disputeEvent: 'FILED' } })],
+      null,
+    )
+    expect(item?.title).toBe('交易争议有更新')
+    expect(item?.target).toEqual({ kind: 'dispute', disputeId })
+  })
+})

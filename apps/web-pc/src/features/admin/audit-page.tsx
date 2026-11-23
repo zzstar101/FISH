@@ -70,7 +70,7 @@ const AUDIT_ID_FILTERS: Record<'actorId' | 'targetId', PublicIdSpec> = {
   actorId: { label: '操作者 ID', prefix: 'usr_', schema: UserIdSchema },
   targetId: {
     label: '目标 ID',
-    prefix: 'usr_ / lst_ / mdr_ / cmr_ / wmr_ / pmr_ / rpt_ / dsp_ / fbk_ / rst_',
+    prefix: 'usr_ / lst_ / mdr_ / cmr_ / wmr_ / pmr_ / rpt_ / dsp_ / rdp_ / fbk_ / rst_',
     schema: AdminAuditTargetIdSchema,
   },
 }

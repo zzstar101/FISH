@@ -1218,6 +1218,8 @@ export function createApp(
         payload: {
           rentalDisputeId: input.disputeId,
           rentalOrderId: input.rentalOrderId,
+          // 端上据此选租赁文案与 `/rental-disputes/:id` 落点（否则会显示成「交易争议」）。
+          disputeScope: 'RENTAL',
           disputeEvent: input.event,
           ...(input.resolution ? { resolution: input.resolution } : {}),
         },

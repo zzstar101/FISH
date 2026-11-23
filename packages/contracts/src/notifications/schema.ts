@@ -78,6 +78,16 @@ export type NotificationAccountSubject = z.infer<typeof notificationAccountSubje
  * 两边都需要知道结论）。
  */
 export const notificationDisputeEventSchema = z.enum(['FILED', 'WITHDRAWN', 'RESOLVED'])
+
+/**
+ * 争议通知所属的域：#465 交易争议（`dsp_`）/ #710 租赁争议（`rdp_`）。
+ *
+ * 两者复用同一个 `DISPUTE` 通知类型与同值域的事件，但**文案与落点完全不同**
+ * （「这笔交易」vs「这件租赁」，`/disputes/:id` vs `/rental-disputes/:id`）。
+ * 端上必须能区分，否则租赁争议会显示成「交易争议有更新」且点不动（#710 审查 P1-1）。
+ * 缺省（历史行）按交易争议处理 —— 那时只有 #465 这一种。
+ */
+export const notificationDisputeScopeSchema = z.enum(['TRANSACTION', 'RENTAL'])
 export type NotificationDisputeEvent = z.infer<typeof notificationDisputeEventSchema>
 
 /**
@@ -128,6 +138,8 @@ export const notificationPayloadSchema = z.object({
   rentalDisputeId: RentalDisputeIdSchema.transform((id): string => id).optional(),
   event: notificationTxEventSchema.optional(),
   disputeEvent: notificationDisputeEventSchema.optional(),
+  /** 争议所属域；缺省 = TRANSACTION（历史行只有 #465）。 */
+  disputeScope: notificationDisputeScopeSchema.optional(),
   rentalOrderId: RentalOrderIdSchema.optional(),
   rentalEvent: rentalMessagingEventSchema.optional(),
   /**

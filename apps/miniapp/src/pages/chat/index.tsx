@@ -922,6 +922,13 @@ export default function Chat() {
       })
       return
     }
+    // 租赁争议（#710）：与交易争议分开，落到 pkg-rental 的争议详情。
+    if (item.target?.kind === 'rentalDispute') {
+      void Taro.navigateTo({
+        url: `/pkg-rental/pages/rental-dispute/index?id=${encodeURIComponent(item.target.rentalDisputeId)}`,
+      })
+      return
+    }
     if (item.target?.kind === 'rentalOrder') {
       void Taro.navigateTo({ url: rentalOrderPageUrl(item.target.orderId) })
       return

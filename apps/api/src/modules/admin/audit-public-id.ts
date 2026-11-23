@@ -91,6 +91,10 @@ export async function projectAuditSnapshot(
     // 争议处理快照（#465）里带的是参与方与交易，逐字段投影成公开 ID 再返回。
     ['disputeId', PUBLIC_ID_PREFIX.dispute, 'disputes'],
     ['transactionId', PUBLIC_ID_PREFIX.transaction, 'transactions'],
+    // #710 租赁争议：订单引用（audit 的 after 里叫 `rentalOrderId`）。
+    ['rentalOrderId', PUBLIC_ID_PREFIX.rentalOrder, 'rental_orders'],
+    // 租赁争议自身（#710）：与交易争议的 `disputeId`（`dsp_`）分开投影。
+    ['rentalDisputeId', PUBLIC_ID_PREFIX.rentalDispute, 'rental_disputes'],
     ['initiatorId', PUBLIC_ID_PREFIX.user, 'users'],
     ['respondentId', PUBLIC_ID_PREFIX.user, 'users'],
     // 反馈处理快照（#463）只带提交人。

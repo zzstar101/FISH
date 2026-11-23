@@ -137,8 +137,28 @@ function decorateNotification(
     }
   }
   if (item.type === 'DISPUTE') {
-    // 争议进展（#465 通知 / #497 用户侧页面）：FILED / WITHDRAWN / RESOLVED 三个事件
-    // 都落到同一条争议详情（`/pkg-trade/pages/dispute-detail`），文案只负责说清「发生了什么」。
+    /*
+     * 争议进展（#465 交易争议 / #710 租赁争议）：两者复用同一 `DISPUTE` 类型与事件值域，
+     * 但**文案与落点不同**。`disputeScope === 'RENTAL'` 时走租赁分支 —— 否则租赁争议会
+     * 显示成「交易争议有更新」且 `target` 为 null（点不动），这是 #710 审查 P1-1。
+     */
+    if (item.payload.disputeScope === 'RENTAL') {
+      const rentalDisputeId = item.payload.rentalDisputeId
+      return {
+        ...item,
+        title: '租赁争议有更新',
+        description:
+          item.payload.disputeEvent === 'FILED'
+            ? '对方就这件租赁发起了争议'
+            : item.payload.disputeEvent === 'WITHDRAWN'
+              ? '对方撤回了这件租赁的争议'
+              : item.payload.disputeEvent === 'RESOLVED'
+                ? '租赁争议已处理，该结论为最终结论'
+                : '这件租赁的争议状态有变化',
+        tone: item.payload.disputeEvent === 'RESOLVED' ? 'mint' : 'warn',
+        target: rentalDisputeId === undefined ? null : { kind: 'rentalDispute', rentalDisputeId },
+      }
+    }
     // `disputeId` 缺失（历史通知或契约可选）时不给 target：点不动的入口比没有入口更糟。
     const disputeId = item.payload.disputeId
     return {

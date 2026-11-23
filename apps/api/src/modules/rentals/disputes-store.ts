@@ -774,7 +774,9 @@ export function createSqlRentalDisputeStore(
           after: jsonParam({
             status: 'RESOLVED',
             resolution: input.resolution,
-            orderId: String(row.order_id),
+            // 键名用 `rentalOrderId` 而不是 `orderId`：审计快照的公开 ID 投影按**键名**白名单
+            // （`admin/audit-public-id.ts`），用没投影的名字会让管理端看到 36 位裸 UUID。
+            rentalOrderId: String(row.order_id),
             initiatorId: String(row.initiator_id),
             respondentId: String(row.respondent_id),
           }),
@@ -796,29 +798,41 @@ export function createSqlRentalDisputeStore(
     },
 
     async recordEvidenceViewed(adminId, disputeId) {
-      // 「同一管理员 + 同一争议只记一次」由 `exists` 判定，而不是靠唯一索引：
-      // `admin_audit_logs` 是只增表、没有 (actor, target, action) 唯一约束（其它动作允许重复）。
-      const existing = await db.execute(sql`
-        SELECT 1 FROM admin_audit_logs
-        WHERE action = 'RENTAL_EVIDENCE_VIEWED'
-          AND actor_user_id = ${adminId}
-          AND target_type = 'RENTAL_DISPUTE'
-          AND target_id = ${disputeId}
-        LIMIT 1
-      `)
-      if (rowsOf(existing).length > 0) return false
-      await db.insert(adminAuditLogs).values({
-        id: newId(),
-        actorUserId: adminId,
-        action: 'RENTAL_EVIDENCE_VIEWED' satisfies AdminAuditAction,
-        targetType: 'RENTAL_DISPUTE' satisfies AdminAuditTargetType,
-        targetId: disputeId,
-        // 只记争议 id 与「看过」，**不记文件内容**（#704 M0 第 7 条）。
-        before: null,
-        after: jsonParam({ viewed: 'EVIDENCE' }),
-        reason: null,
+      /*
+       * 「同一管理员 + 同一争议只记首次」必须**原子**完成（#710 审查 P2-8）。
+       *
+       * 先 `SELECT` 再 `INSERT` 会让两个并发详情请求各自读到空集、各写一行，审计里出现重复
+       * 「首次查看」。`admin_audit_logs` 是只增表、没有 (actor, action, target) 唯一约束
+       * （其它动作本就允许重复），所以用 `INSERT ... SELECT ... WHERE NOT EXISTS` 把判据与
+       * 写入压成一条条件插入：只有真正插入成功的那一次返回 `true`。
+       */
+      return db.transaction(async (tx) => {
+        /*
+         * 先取一把**事务级 advisory lock**（键 = 管理员 + 争议），把「判重 + 插入」串行化。
+         *
+         * 光靠 `INSERT ... WHERE NOT EXISTS` 在 READ COMMITTED 下不够：两个并发事务各自
+         * 的快照里都还没有对方的行，于是都通过 NOT EXISTS、都插入（实测 3 个并发请求写 2 行）。
+         * 拿锁后第二个事务会等第一个提交，再求值 NOT EXISTS 就能看到已存在的行。
+         */
+        await tx.execute(sql`
+          SELECT pg_advisory_xact_lock(hashtextextended(${`rental-evidence-view:${adminId}:${disputeId}`}, 0))
+        `)
+        const inserted = await tx.execute(sql`
+          INSERT INTO admin_audit_logs
+            (id, actor_user_id, action, target_type, target_id, after, reason)
+          SELECT ${newId()}, ${adminId}, 'RENTAL_EVIDENCE_VIEWED', 'RENTAL_DISPUTE', ${disputeId},
+                 ${jsonParam({ viewed: 'EVIDENCE' })}::jsonb, NULL
+          WHERE NOT EXISTS (
+            SELECT 1 FROM admin_audit_logs
+            WHERE action = 'RENTAL_EVIDENCE_VIEWED'
+              AND actor_user_id = ${adminId}
+              AND target_type = 'RENTAL_DISPUTE'
+              AND target_id = ${disputeId}
+          )
+          RETURNING id
+        `)
+        return rowsOf(inserted).length > 0
       })
-      return true
     },
   }
   return store

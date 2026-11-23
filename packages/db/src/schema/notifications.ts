@@ -29,6 +29,8 @@ export type NotificationPayload = {
   /** 租赁争议（#710）：`rdp_` 前缀，与交易争议的 `disputeId` 分开，跳转目标不同。 */
   rentalDisputeId?: string
   disputeEvent?: 'FILED' | 'WITHDRAWN' | 'RESOLVED'
+  /** 争议所属域：`TRANSACTION`（#465，缺省）或 `RENTAL`（#710）。 */
+  disputeScope?: 'TRANSACTION' | 'RENTAL'
   resolution?: 'UPHELD' | 'DISMISSED' | 'INCONCLUSIVE'
   /** MODERATION / ACCOUNT：结论 */
   outcome?: 'APPROVED' | 'REJECTED'

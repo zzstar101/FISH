@@ -99,8 +99,19 @@ export async function expireRentalDisputeEvidence(input: {
     try {
       await storage.deleteObject(row.object_key)
     } catch {
-      // 认领已落、对象没删掉：行不会再进候选（`object_removed_at` 非空），属于需要人工看的
-      // 异常态（否则会被同一轮反复认领）。计为失败并继续下一行。
+      /*
+       * 删对象失败**要放开认领**，下一轮重试 —— 与 `rental-evidence-cleanup` 同口径。
+       *
+       * 若保留认领（`object_removed_at` 非空），该行就永远出候选，而读侧已按
+       * `objectRemovedAt !== null` 返回 `expired:true / url:null` —— 于是「状态说已回收、
+       * 对象还在桶里」永久不一致，且没有任何自动补偿（审查 P2-9）。一次瞬时的 S3 故障
+       * 不该让对象永久变孤儿。
+       */
+      await db
+        .update(rentalDisputeAttachments)
+        .set({ objectRemovedAt: null })
+        .where(eq(rentalDisputeAttachments.id, row.id))
+        .catch(() => undefined)
       result.failed += 1
       continue
     }

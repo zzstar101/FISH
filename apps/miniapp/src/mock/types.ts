@@ -457,7 +457,8 @@ export type MockNotification = NotificationDto & {
    * 跳转目标；`null` = 这条通知没有可跳的地方（只标记已读）。
    * `conversation` = 会话详情（TX 进展都在会话里）、`mylist` = 我的发布（审核结果；
    * TX `PROPOSED` 带 `segment: 'pending'` 直落待确认段，#520）、
-   * `verify` = 校园认证页（认证结果）、`dispute` = 交易争议详情（#497）。
+   * `verify` = 校园认证页（认证结果）、`dispute` = 交易争议详情（#497）、
+   * `rentalDispute` = 租赁争议详情（#710）。
    */
   target:
     | { kind: 'listing'; listingId: string }
@@ -466,6 +467,8 @@ export type MockNotification = NotificationDto & {
     | { kind: 'mylist'; segment?: 'pending' }
     | { kind: 'verify' }
     | { kind: 'dispute'; disputeId: string }
+    /** 租赁争议详情（#710）：与交易争议分开，落点不同。 */
+    | { kind: 'rentalDispute'; rentalDisputeId: string }
     | { kind: 'rentalOrder'; orderId: string }
     | null
   /** 视觉语气：命中成功 / 需要留意 */

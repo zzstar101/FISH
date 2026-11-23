@@ -18,6 +18,7 @@ import { formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
 import {
   applyRentalHandoverStatus,
+  disputeEligible,
   RENTAL_ACTION_LABELS,
   rentalOrderActions,
   rentalStatusLabel,
@@ -172,10 +173,12 @@ function OrderDetail({ id }: { id: string }) {
       ) : null}
       {/*
         #710 RNT-06：订单内申诉入口。
-        只在「已开始履约」的单上出现 —— 与 service 的资格判据（`firstPickupConfirmedAt`）同口径，
-        否则用户会点进一个必然 409 的入口。已完成的单仍然可以发起（票面验收第 1 条）。
+        判据必须与 service 的 `assertOrderDisputable` **逐字一致**：只要有履约事实
+        （`firstPickupConfirmedAt` 非空）就可发起，**不看 status**（审查 P2-6）。
+        只看 `IN_USE / COMPLETED` 会漏掉「出租人单方确认取物、状态仍是 ACCEPTED」的单 ——
+        那种单服务端允许发起，端上却没有入口。已完成的单同样可以发起（票面验收第 1 条）。
       */}
-      {['IN_USE', 'COMPLETED'].includes(order.status) ? (
+      {disputeEligible(order) ? (
         <View className="rental-order__card">
           <Text className="rental-order__title">租赁争议</Text>
           <Text className="rental-order__muted">

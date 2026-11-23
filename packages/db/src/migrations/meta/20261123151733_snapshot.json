@@ -1,5 +1,5 @@
 {
-  "id": "3405b833-eadf-4ca1-871b-425b81cbce13",
+  "id": "7ce9cb8e-928e-4e45-a164-967400feafcb",
   "prevId": "c9478a4c-23c8-4845-b3cc-38ca7b6cd8bb",
   "version": "7",
   "dialect": "postgresql",
@@ -9238,6 +9238,10 @@
         "rental_dispute_attachments_size_positive": {
           "name": "rental_dispute_attachments_size_positive",
           "value": "\"rental_dispute_attachments\".\"size_bytes\" > 0"
+        },
+        "rental_dispute_attachments_size_max": {
+          "name": "rental_dispute_attachments_size_max",
+          "value": "\"rental_dispute_attachments\".\"size_bytes\" <= 5242880"
         },
         "rental_dispute_attachments_dimensions_positive": {
           "name": "rental_dispute_attachments_dimensions_positive",

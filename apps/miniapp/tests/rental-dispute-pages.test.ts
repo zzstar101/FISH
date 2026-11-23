@@ -7,6 +7,7 @@ import {
   RENTAL_DISPUTE_TYPE_META,
   RENTAL_DISPUTE_TYPE_ORDER,
 } from '../src/features/rental/disputes-meta'
+import { disputeEligible } from '../src/pkg-rental/order-view'
 
 /**
  * 租赁争议端上守卫（#710）。
@@ -54,20 +55,57 @@ describe('争议类型枚举', () => {
 })
 
 describe('订单内申诉入口', () => {
-  test('入口只在已开始履约的单上出现（IN_USE / COMPLETED），与 service 资格同口径', () => {
-    /*
-     * 判据取「争议入口那一段源码」而不是整页：同页还有交接面板
-     * `['ACCEPTED', 'IN_USE', 'COMPLETED', 'CANCELLED']`（#708 的既有代码），
-     * 对整页断言白名单会命中那一行，测的就变成了别的东西。
-     */
+  /*
+   * 判据必须与 service 的 `assertOrderDisputable` 同源（只看履约事实 `canCancel === false`），
+   * 不能只看状态白名单 —— 那会漏掉「出租人单方确认取物、状态仍是 ACCEPTED」的单
+   * （服务端允许发起、端上却没入口），见 #710 审查 P2-6。
+   */
+  test('入口调用 shared 的 disputeEligible()，而不是页面内自写状态白名单', () => {
+    expect(orderPage).toContain('disputeEligible(order)')
     const start = orderPage.indexOf('rental-dispute-create/index?orderId=')
-    expect(start).toBeGreaterThan(-1)
-    // 往前取 1200 字符覆盖入口容器的条件数组。
     const block = orderPage.slice(Math.max(0, start - 1200), start)
-    expect(block).toContain("['IN_USE', 'COMPLETED']")
-    // 不能放宽到 REQUESTED / ACCEPTED（那两种状态没有履约事实，服务端会 409）。
-    expect(block).not.toContain("'REQUESTED'")
-    expect(block).not.toContain("'ACCEPTED'")
+    expect(block).toContain('disputeEligible(order)')
+    // 不能退回「只认 IN_USE / COMPLETED」的写法。
+    expect(block).not.toContain("['IN_USE', 'COMPLETED'].includes")
+  })
+
+  test('disputeEligible 的判据：有履约事实即可，含单方取物的 ACCEPTED', () => {
+    const base = {
+      id: 'rno_x',
+      listingId: 'lst_x',
+      title: 't',
+      ownerId: 'usr_a',
+      renterId: 'usr_b',
+      role: 'renter' as const,
+      startDate: '2026-12-01',
+      endDateExclusive: '2026-12-03',
+      rentCents: 100,
+      terms: {
+        termsVersion: 1,
+        dailyPriceCents: 100,
+        depositCents: 0,
+        rules: null,
+        minDays: 1,
+        maxDays: 30,
+      },
+      currentTerms: null,
+      expiresAt: '2026-12-01T00:00:00.000Z',
+      requestExpired: false,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      acceptedAt: '2026-11-30T00:00:00.000Z',
+      canCancel: false,
+    }
+    // 已完成 / 租用中 → 可以发起
+    expect(disputeEligible({ ...base, status: 'COMPLETED' })).toBe(true)
+    expect(disputeEligible({ ...base, status: 'IN_USE' })).toBe(true)
+    // 已接单且**已开始取物确认**（canCancel === false）→ 可以发起（P2-6 的关键场景）
+    expect(disputeEligible({ ...base, status: 'ACCEPTED', canCancel: false })).toBe(true)
+    // 已接单但还没取物（canCancel === true）→ 没有履约事实
+    expect(disputeEligible({ ...base, status: 'ACCEPTED', canCancel: true })).toBe(false)
+    // 未接单 / 其他终态 → 不可以
+    expect(disputeEligible({ ...base, status: 'REQUESTED', canCancel: false })).toBe(false)
+    expect(disputeEligible({ ...base, status: 'CANCELLED', canCancel: false })).toBe(false)
+    expect(disputeEligible({ ...base, status: 'EXPIRED', canCancel: false })).toBe(false)
   })
 
   test('租赁订单列表有「我的租赁争议」入口', () => {
