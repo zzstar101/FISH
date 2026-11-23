@@ -14,7 +14,8 @@ const PRODUCT_TYPES = [
   {
     value: 'computer',
     label: '电脑平板',
-    match: /电脑|笔记本|台式机|平板|macbook|ipad|thinkpad|(?:mate|magic)\s*(?:pad|book)|surface\s*(pro|go)/i,
+    match:
+      /电脑|笔记本|台式机|平板|macbook|ipad|thinkpad|(?:mate|magic)\s*(?:pad|book)|surface\s*(pro|go)/i,
   },
   {
     value: 'gaming',
