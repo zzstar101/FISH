@@ -12,6 +12,7 @@ import {
   notificationTxEventSchema,
 } from '@fish/contracts/notifications/schema'
 import { rentalMessagingEventSchema } from '@fish/contracts/rentals/messaging'
+import { rentalReminderKindSchema } from '@fish/contracts/rentals/reminders'
 import {
   decodePublicId,
   encodePublicId,
@@ -73,6 +74,8 @@ function projectPayload(raw: unknown): NotificationPayload | null {
   const conversationId = publicPayloadField(PUBLIC_ID_PREFIX.conversation, value.conversationId)
   const rentalOrderId = publicPayloadField(PUBLIC_ID_PREFIX.rentalOrder, value.rentalOrderId)
   const rentalEvent = rentalMessagingEventSchema.safeParse(value.rentalEvent)
+  // #711：到期提醒与订单里程碑是两个字段，各自独立投影；脏值只丢这一个字段。
+  const rentalReminder = rentalReminderKindSchema.safeParse(value.rentalReminder)
   const disputeId = publicPayloadField(PUBLIC_ID_PREFIX.dispute, value.disputeId)
   // 非枚举值的 event/outcome/subject 只丢字段不丢行：脏值若原样透传，zod safeParse
   // 会把整行判成不可投影，通知凭空消失 —— 与「单个脏引用只影响对应字段」同一口径。
@@ -90,6 +93,7 @@ function projectPayload(raw: unknown): NotificationPayload | null {
     ...(disputeId ? { disputeId } : {}),
     ...(rentalOrderId ? { rentalOrderId } : {}),
     ...(rentalEvent.success ? { rentalEvent: rentalEvent.data } : {}),
+    ...(rentalReminder.success ? { rentalReminder: rentalReminder.data } : {}),
     ...(event.success ? { event: event.data } : {}),
     ...(disputeEvent.success ? { disputeEvent: disputeEvent.data } : {}),
     ...(outcome.success ? { outcome: outcome.data } : {}),

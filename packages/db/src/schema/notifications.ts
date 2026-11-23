@@ -20,6 +20,11 @@ export type NotificationPayload = {
   /** DISPUTE（#465）：争议进展。`RESOLVED` 时同时带 `resolution`。 */
   rentalOrderId?: string
   rentalEvent?: (typeof rentalOrderEventType.enumValues)[number]
+  /**
+   * RENTAL 到期提醒（#711 RNT-07）。与 `rentalEvent` 分开：提醒不改订单状态、不进聊天卡，
+   * 端上据它渲染「今天是归还日 / 已逾期」。
+   */
+  rentalReminder?: 'RETURN_DUE' | 'RETURN_OVERDUE'
   disputeId?: string
   disputeEvent?: 'FILED' | 'WITHDRAWN' | 'RESOLVED'
   resolution?: 'UPHELD' | 'DISMISSED' | 'INCONCLUSIVE'

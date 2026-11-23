@@ -28,6 +28,7 @@ import { createModerationModelClient } from './jobs/moderation/model-client'
 import { createJobQueue } from './jobs/queue'
 import { cleanupExpiredRecommendationData } from './jobs/recommendation/cleanup'
 import { cleanupPendingRentalEvidence } from './jobs/rental-evidence-cleanup'
+import { expireStaleRentalRequests, sendDueRentalReminders } from './jobs/rental-expiry'
 import { cleanupExpiredViewHistory } from './jobs/view-history/cleanup'
 import { createVisualBackfillRunner } from './jobs/visual-embedding/backfill'
 import { cleanupExpiredVisualQueryImages } from './jobs/visual-embedding/cleanup'
@@ -36,7 +37,7 @@ import {
   VisualSourceImageError,
 } from './jobs/visual-embedding/handlers'
 import { createVisualMaintenance } from './jobs/visual-embedding/maintenance'
-import { elapsedMs, logErrorEvent, logEvent } from './log'
+import { elapsedMs, errorMessage, logErrorEvent, logEvent } from './log'
 import { createWorkerMediaStorage } from './media-storage'
 
 const POLL_INTERVAL_MS = 1000
@@ -81,6 +82,15 @@ const RENTAL_EVIDENCE_CLEANUP_INTERVAL_MS = 3_600_000
  * 都要等满一个 `intervalMs`（既有实现的注释与行为不符，已在本 PR 中作为范围外问题报告）。
  */
 const ACCOUNT_DELETION_PURGE_INTERVAL_MS = 60_000
+
+/**
+ * 租赁申请过期补扫与到期提醒（#711 RNT-07）的间隔。
+ *
+ * 过期本身由 API 在写路径上判定（规则独立于 Worker），这里只是「没人碰的僵尸申请」的补扫；
+ * 一条过期申请多占一分钟档期，对用户没有实质差别，一分钟一轮已经远快于申请 2 小时的 TTL 量级。
+ * 到期提醒按上海自然日去重，一天之内多扫几轮只会命中台账、不会重复推送。
+ */
+const RENTAL_EXPIRY_INTERVAL_MS = 60_000
 
 const env = loadServerEnv()
 const db = createDb(env.DATABASE_URL)
@@ -289,6 +299,48 @@ async function runRentalEvidenceCleanup(now: Date): Promise<void> {
   }
 }
 
+/**
+ * 租赁申请过期补扫 + 到期 / 逾期提醒（#711 RNT-07）。
+ *
+ * 两项都是「扫表上到点的行」，不需要 `jobs` 队列的逐条登记与退避（与注销执行、足迹清理同形状）。
+ *
+ * 顺序：**先过期、后提醒**。过期只动 `REQUESTED`，提醒只动「已取物未归还」，两组集合天然不相交，
+ * 顺序不影响正确性；这样排是为了让日志先出现「清理僵尸申请」再出现「催还」，符合运营阅读习惯。
+ *
+ * 日志分两行、各有计数：逾期提醒的重复率是票面点名的观测项，`skipped` 长期等于 `reminded`
+ * 之外的量说明台账判据在生效；`skipped` 持续为 0 而 `reminded` 每轮都大于 0 才是异常。
+ */
+async function runRentalExpiryAndReminders(): Promise<void> {
+  try {
+    const expiry = await expireStaleRentalRequests({ db })
+    if (expiry.expired > 0 || expiry.skipped > 0) {
+      logEvent({
+        event: 'rental.expiry',
+        expired: expiry.expired,
+        skipped: expiry.skipped,
+      })
+    }
+  } catch (error) {
+    // `errorMessage` 而不是 `error.message`：drizzle 的 message 里带 `Failed query: … params: …`
+    // （参数含真实订单 UUID 与昵称），仓库的脱敏约定见 `log.ts`。
+    logErrorEvent({ event: 'rental.expiry', failed: true, reason: errorMessage(error) })
+  }
+
+  try {
+    const reminders = await sendDueRentalReminders({ db })
+    if (reminders.reminded > 0 || reminders.skipped > 0) {
+      logEvent({
+        event: 'rental.reminder',
+        reminded: reminders.reminded,
+        skipped: reminders.skipped,
+      })
+    }
+  } catch (error) {
+    // 提醒失败不回滚订单任何状态，下一轮自然重试（台账唯一约束保证不重复推送）。
+    logErrorEvent({ event: 'rental.reminder', failed: true, reason: errorMessage(error) })
+  }
+}
+
 /** 周期性保留期清理（#323 R6）：删 90 天前的推荐上下文与 180 天前的埋点。 */
 async function runRecommendationCleanup(now: Date): Promise<void> {
   try {
@@ -362,6 +414,12 @@ const SCHEDULES: MaintenanceSchedule[] = [
     intervalMs: RENTAL_EVIDENCE_CLEANUP_INTERVAL_MS,
     lastRunAt: 0,
     run: runRentalEvidenceCleanup,
+  },
+  // #711：过期申请补扫 + 到期 / 逾期提醒（分钟级；API 独立判定过期，这里只补没人碰的单）。
+  {
+    intervalMs: RENTAL_EXPIRY_INTERVAL_MS,
+    lastRunAt: 0,
+    run: runRentalExpiryAndReminders,
   },
   // #464：账号注销冷静期到期（7 天）后执行去标识化。低频、单调、可重复执行。
   {

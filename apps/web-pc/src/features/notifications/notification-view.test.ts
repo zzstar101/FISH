@@ -166,3 +166,54 @@ describe('notification view', () => {
     )
   })
 })
+
+/**
+ * #711 RNT-07：租赁到期 / 逾期提醒。
+ *
+ * 提醒与订单里程碑共用 `type = 'RENTAL'` 但没有 `rentalEvent`；PC 侧租赁订单页由 RNT-08 交付，
+ * 所以这里**只断言文案**，不硬凑一个尚不存在的路由（指向不存在的页 = 必然 404 的死入口）。
+ */
+describe('RENTAL 到期提醒（#711）', () => {
+  test('RETURN_DUE / RETURN_OVERDUE 各有专属文案，不落进「订单有更新」', () => {
+    expect(
+      notificationCopy(
+        item(
+          { rentalOrderId: 'rno_00000000000000000000000000', rentalReminder: 'RETURN_DUE' },
+          'RENTAL',
+        ),
+      ).title,
+    ).toBe('今天是归还日')
+    expect(
+      notificationCopy(
+        item(
+          { rentalOrderId: 'rno_00000000000000000000000000', rentalReminder: 'RETURN_OVERDUE' },
+          'RENTAL',
+        ),
+      ).title,
+    ).toBe('租赁已逾期，请尽快归还')
+  })
+
+  test('里程碑文案不受影响', () => {
+    expect(
+      notificationCopy(
+        item(
+          { rentalOrderId: 'rno_00000000000000000000000000', rentalEvent: 'ACCEPTED' },
+          'RENTAL',
+        ),
+      ).title,
+    ).toBe('租赁预约已接受')
+  })
+
+  test('PC 侧租赁通知当前不给跳转目标（订单页尚未交付）', () => {
+    expect(
+      notificationTarget(
+        item(
+          { rentalOrderId: 'rno_00000000000000000000000000', rentalReminder: 'RETURN_DUE' },
+          'RENTAL',
+        ),
+      ),
+    ).toEqual({
+      kind: 'none',
+    })
+  })
+})

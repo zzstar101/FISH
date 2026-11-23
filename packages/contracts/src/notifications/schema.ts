@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { DisputeResolutionSchema } from '../disputes/schema'
 import { rentalMessagingEventSchema } from '../rentals/messaging'
+import { rentalReminderKindSchema } from '../rentals/reminders'
 import {
   ConversationIdSchema,
   DisputeIdSchema,
@@ -99,7 +100,8 @@ export type NotificationDisputeEvent = z.infer<typeof notificationDisputeEventSc
  * - `MODERATION`：`{ listingId, outcome }`；
  * - `ACCOUNT`：`{ subject, outcome }`；
  * - `DISPUTE`：`{ disputeId, transactionId, disputeEvent, resolution? }`（`resolution` 仅 `RESOLVED` 时有）。
- * - `RENTAL`：`{ rentalOrderId, rentalEvent }`。
+ * - `RENTAL`：`{ rentalOrderId, rentalEvent }` 为订单里程碑；
+ *   `{ rentalOrderId, rentalReminder }` 为到期 / 逾期提醒（#711，非状态迁移）。
  *
  * DISPUTE 的字段名是 **`disputeEvent`**（与 `TX` 的 `event` 区分）；本 schema 不是 strict，
  *   写错字段名不会报错、只会被静默剥离。
@@ -122,6 +124,11 @@ export const notificationPayloadSchema = z.object({
   disputeEvent: notificationDisputeEventSchema.optional(),
   rentalOrderId: RentalOrderIdSchema.optional(),
   rentalEvent: rentalMessagingEventSchema.optional(),
+  /**
+   * RENTAL 到期 / 逾期提醒（#711 RNT-07）。与 `rentalEvent` 互斥：提醒不代表订单状态迁移，
+   * 端上据此渲染「今天是归还日 / 已逾期」而不复用里程碑文案。
+   */
+  rentalReminder: rentalReminderKindSchema.optional(),
   outcome: notificationOutcomeSchema.optional(),
   resolution: DisputeResolutionSchema.optional(),
   subject: notificationAccountSubjectSchema.optional(),
