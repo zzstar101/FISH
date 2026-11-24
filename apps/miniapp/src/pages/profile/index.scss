@@ -165,6 +165,7 @@
 .profile__info {
   flex: 1 1 auto;
   min-width: 0;
+  padding-top: 12px;
 }
 
 .profile__name-row {
@@ -192,11 +193,24 @@
   height: 24px;
 }
 
-/* 认证胶囊：白玻璃底 + 品牌字，整颗是入口（进校园认证页）；未认证时占昵称下方一行 */
+/* 主页和扫码并排，认证入口居于其下。 */
+.profile__actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile__action-row {
+  display: flex;
+  align-self: flex-end;
+  gap: 14px;
+}
+
+/* 认证胶囊：白玻璃底 + 品牌字，整颗是入口（进校园认证页）。 */
 .profile__auth {
   flex: 0 0 auto;
-  /* 与 `.profile__auth-badge` 同档：两种认证态切换时昵称下方的节奏不该跳（#534） */
-  margin-top: 10px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -218,13 +232,12 @@
   white-space: nowrap;
 }
 
-/* 已认证徽章（#534）：设计稿「认证」3D 徽章整图，**昵称下方单独一行**。
-   设计稿比例 3:1，按 102×34 显示。 */
+/* 已认证徽章（#534）：保留设计稿 3:1 的原图比例。 */
 .profile__auth-badge {
   display: block;
-  width: 102px;
-  height: 34px;
-  margin-top: 10px;
+  flex: 0 0 auto;
+  width: 132px;
+  height: 44px;
 }
 
 .profile__auth-arrow {
@@ -257,15 +270,11 @@
   flex: 0 0 auto;
 }
 
-/* UID 行（#703）：昵称 / 认证徽章下方的一行人类可读标识，整行可点复制。
-   文字样式与签名行同一档（见下 `.profile__sig-txt` 的分组选择器），只补一行的高度与
-   按压反馈；触摸高度 88rpx（44px）与签名行同口径，不额外制造颜色。 */
+/* UID（#703）：紧跟昵称，整行可点复制。 */
 .profile__uid {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
   max-width: 100%;
-  margin-top: 6px;
   min-height: 44px;
   box-sizing: border-box;
 
