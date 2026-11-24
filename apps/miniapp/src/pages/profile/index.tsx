@@ -692,7 +692,7 @@ export default function Profile() {
         className={`profile__body ${tabContentClass}`}
         style={{ paddingTop: `${navHeight + 8}px` }}
       >
-        {/* 个人头部：头像 / 昵称 + 认证胶囊 / 签名 / 扫码（与头像同行对齐）。
+        {/* 个人头部：头像 / 昵称、UID、签名 / 主页、扫码和认证入口。
             头像与昵称都是「编辑资料」入口（#86 B）：微信不开放读取头像昵称，
             只能由用户在编辑页主动选，所以这里既没有单独的「编辑」行也不显示假头像 */}
         <View className="profile__panel profile__identity">
@@ -716,32 +716,7 @@ export default function Profile() {
                   onClick={openEditProfile}
                 />
               </View>
-              {/* 认证状态本身就是入口：已认证进认证页看状态，未认证去认证（#534）。
-                Owner 选型：已认证用设计稿的「认证」3D 徽章整图，**放在昵称下方单独一行**
-                （`profile__info` 是纵向块布局，所以这里不放进 `profile__name-row`）；
-                未认证仍是文字胶囊引导。 */}
-              {verified ? (
-                <Image
-                  className="profile__auth-badge"
-                  src={BADGE.verified}
-                  mode="aspectFit"
-                  onClick={openVerify}
-                />
-              ) : (
-                <View className="profile__auth" onClick={openVerify}>
-                  <Text className="profile__auth-txt">未认证，前往认证</Text>
-                  <Image
-                    className="profile__auth-arrow"
-                    src={ICONS.chevronRightMuted}
-                    mode="aspectFit"
-                  />
-                </View>
-              )}
-              {/* UID（#703）：人类可读标识，格式严格 `UID 1234567890`（前缀 + 一个空格 +
-                10 位、不分组），整行可点复制。位置在**昵称 / 认证徽章之后**：#534 定的
-                「徽章紧贴昵称下方」不动，与「他人主页」的「昵称（含徽章）→ UID」层级一致。
-                数据来自 `Me.uid`（`useAuth()` 的 authUser / `loadProfile()` 同源），
-                字号与颜色沿用本页次级文本（同签名行那一档 token）。 */}
+              {/* UID（#703）：格式严格 `UID 1234567890`，整行可点复制。 */}
               <View
                 className="profile__uid"
                 aria-role="button"
@@ -763,22 +738,38 @@ export default function Profile() {
                 </Text>
               </View>
             </View>
-            {/* 主页（#578）：进自己的公开主页（`pkg-browse/pages/user?id=<自己>`）。
-              与头像 / 昵称的「编辑资料」语义不重叠（那两处仍是 #86 B 的编辑入口），
-              所以这里是**并列的一枚独立按钮**；图标用 `userFg`（人形 = 个人主页），
-              刻意不用 house 字形 —— TabBar 的「首页」就是这个字形，摆在头部会被读成
-              「回首页」。 */}
-            <View className="profile__homebtn" onClick={openMyProfile}>
-              <Image className="profile__homebtn-ic" src={ICONS.userFg} mode="aspectFit" />
-              <Text>主页</Text>
-            </View>
-            {/* 扫码：与头像同一行对齐（撑满头像高度让图标与头像同心），直通扫码页 */}
-            <View
-              className="profile__scanbtn"
-              onClick={() => void Taro.navigateTo({ url: scanPageUrl('scan') })}
-            >
-              <Image className="profile__scanbtn-ic" src={ICONS.scanBrand} mode="aspectFit" />
-              <Text>扫码</Text>
+            <View className="profile__actions">
+              <View className="profile__action-row">
+                {/* 主页（#578）：进自己的公开主页（`pkg-browse/pages/user?id=<自己>`）。 */}
+                <View className="profile__homebtn" onClick={openMyProfile}>
+                  <Image className="profile__homebtn-ic" src={ICONS.userFg} mode="aspectFit" />
+                  <Text>主页</Text>
+                </View>
+                <View
+                  className="profile__scanbtn"
+                  onClick={() => void Taro.navigateTo({ url: scanPageUrl('scan') })}
+                >
+                  <Image className="profile__scanbtn-ic" src={ICONS.scanBrand} mode="aspectFit" />
+                  <Text>扫码</Text>
+                </View>
+              </View>
+              {verified ? (
+                <Image
+                  className="profile__auth-badge"
+                  src={BADGE.verified}
+                  mode="aspectFit"
+                  onClick={openVerify}
+                />
+              ) : (
+                <View className="profile__auth" onClick={openVerify}>
+                  <Text className="profile__auth-txt">未认证，前往认证</Text>
+                  <Image
+                    className="profile__auth-arrow"
+                    src={ICONS.chevronRightMuted}
+                    mode="aspectFit"
+                  />
+                </View>
+              )}
             </View>
           </View>
           {/* 资料与四项数字同卡；保留原有真实数据和跳转。 */}

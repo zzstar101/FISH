@@ -143,7 +143,7 @@ const BADGE_SHA256 = 'f655afe6f32022ace04be040e1549224f306fc15b8e0d3747741980330
 const BADGE_DESIGN = { width: 153, height: 51 }
 
 /**
- * 大徽章的消费点：容器 scss 类名 → 设计尺寸（高度压在昵称字号之下）；新增必须登记。
+ * 大徽章的消费点：容器 scss 类名 → 设计尺寸；新增必须登记。
  *
  * `places` 是**该 tsx 里 `<Image>` 的个数**（同一文件两处共用一套尺寸时合并成一条，
  * 例如 TA 主页的导航标题与页头昵称行）。按 tsx 汇总后与源码里 `BADGE.verified` 的
@@ -154,8 +154,8 @@ const BADGE_DISPLAY = [
     tsx: 'pages/profile/index.tsx',
     scss: 'pages/profile/index.scss',
     cls: 'profile__auth-badge',
-    width: 102,
-    height: 34,
+    width: 132,
+    height: 44,
     places: 1,
   },
   {
@@ -337,14 +337,15 @@ describe('认证标识形态契约（#563 起：列表 / 卡片一律大徽章�
     expect(unverified).toContain('onClick={openVerify}')
   })
 
-  test('「我的」页：徽章在昵称行之外（昵称下方单独一行）', async () => {
+  test('「我的」页：认证入口位于主页和扫码按钮下方', async () => {
     const text = await source('pages/profile/index.tsx')
-    // 取 name-row（到其后**第一个** `</View>` 为止；当前 name-row 内只有自闭合的 <Image/>，
-    // 所以第一个 `</View>` 就是它自己的；若将来 name-row 里出现嵌套 View，这里会变窄，需改正向断言）
-    const nameRow = slice(text, 'className="profile__name-row"', '</View>')
-    expect(nameRow).not.toBe('')
-    expect(nameRow).not.toContain('{verified ? (')
-    expect(nameRow).not.toContain('profile__auth-badge')
+    const actions = slice(text, 'className="profile__actions"', 'className="profile__panel--stats"')
+    const buttons = slice(actions, 'className="profile__action-row"', '{verified ? (')
+    expect(buttons).toContain('className="profile__homebtn"')
+    expect(buttons).toContain('className="profile__scanbtn"')
+    const auth = slice(actions, '{verified ? (', ')}')
+    expect(auth).toContain('className="profile__auth-badge"')
+    expect(auth).toContain('className="profile__auth"')
   })
 
   test('商品详情卖家位：已验证用设计稿徽章，不再用灰勾 checkMuted', async () => {
