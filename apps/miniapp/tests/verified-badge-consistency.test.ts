@@ -339,7 +339,10 @@ describe('认证标识形态契约（#563 起：列表 / 卡片一律大徽章�
 
   test('「我的」页：认证入口位于主页和扫码按钮下方', async () => {
     const text = await source('pages/profile/index.tsx')
-    const actions = slice(text, 'className="profile__actions"', 'className="profile__panel--stats"')
+    // 同缩进闭标签是右栏边界，移到右栏外的认证入口不能被算进去。
+    const actionsPattern =
+      /^([ \t]*)<View\b[^>]*\bclassName="profile__actions"[^>]*>([\s\S]*?)^\1<\/View>/m
+    const actions = actionsPattern.exec(text)?.[2] ?? ''
     const buttons = slice(actions, 'className="profile__action-row"', '{verified ? (')
     expect(buttons).toContain('className="profile__homebtn"')
     expect(buttons).toContain('className="profile__scanbtn"')
