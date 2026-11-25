@@ -256,6 +256,21 @@ describe('他人主页接线（#581）', () => {
     expect(skeleton).toContain('{[0, 1].map((i) => (')
   })
 
+  test('骨架占位用水平 shimmer，只动背景位置，不缩放占位块', async () => {
+    const scss = await style
+    const rule = slice(
+      scss,
+      '.uhome__skel-disc,\n.uhome__follow-skel,\n.uhome__skel-bar,\n.uhome__skel-img {',
+      '}',
+    )
+    expect(rule).toContain('background-size: 200% 100%;')
+    expect(rule).toContain('animation: uhome-skeleton-shimmer 1.8s ease-in-out infinite;')
+    expect(rule).not.toContain('transform')
+    expect(scss).toContain('@keyframes uhome-skeleton-shimmer')
+    expect(scss).toContain('background-position: 100% 0;')
+    expect(scss).toContain('background-position: 0% 0;')
+  })
+
   test('开拉与失败都把三态写全，不留旧值', async () => {
     const code = await page
     const body = slice(code, 'const loadSegment = useCallback(', 'const items = page.items')
