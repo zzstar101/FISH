@@ -263,7 +263,10 @@ describe('他人主页接线（#581）', () => {
       '.uhome__skel-disc,\n.uhome__follow-skel,\n.uhome__skel-bar,\n.uhome__skel-img {',
       '}',
     )
+    expect(rule).toContain('background-color: transparent;')
+    expect(rule).toContain('background-image: linear-gradient(')
     expect(rule).toContain('background-size: 200% 100%;')
+    expect(rule).not.toContain('background: linear-gradient(')
     expect(rule).toContain('animation: uhome-skeleton-shimmer 1.8s ease-in-out infinite;')
     expect(rule).not.toContain('transform')
     expect(scss).toContain('@keyframes uhome-skeleton-shimmer')
