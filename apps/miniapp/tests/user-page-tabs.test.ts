@@ -245,6 +245,17 @@ describe('他人主页接线（#581）', () => {
     expect(flat).toContain("loadState === 'loading' || (!page.loaded && !page.failed) ?")
   })
 
+  test('骨架占位走真实列表的两列容器，不能塌成四根窄条', async () => {
+    const skeleton = slice(
+      await page,
+      "loadState === 'loading' || (!page.loaded && !page.failed) ?",
+      ') : page.failed && items.length === 0 ?',
+    )
+    expect(skeleton).toContain('className="uhome__col"')
+    expect(skeleton).toContain('{[0, 1].map((col) => (')
+    expect(skeleton).toContain('{[0, 1].map((i) => (')
+  })
+
   test('开拉与失败都把三态写全，不留旧值', async () => {
     const code = await page
     const body = slice(code, 'const loadSegment = useCallback(', 'const items = page.items')
