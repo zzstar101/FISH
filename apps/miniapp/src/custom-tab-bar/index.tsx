@@ -37,12 +37,13 @@ import {
   NOTIFY_PREFS_EVENT,
   readNotifyPrefsFromStorage,
 } from '@/features/settings/unread-badge'
-import { TAB_SLOT_RPX, TAB_TRANSITION_MS } from '@/lib/tab-transition'
+import { TAB_SLOT_RPX, TAB_TRANSITION_MS, type TabTransitionStart } from '@/lib/tab-transition'
 import {
   currentTabRoute as currentRoute,
-  readTabTransition,
+  readTabTransitionStart,
   switchTabWithTransition,
   TABBAR_ROUTE_EVENT,
+  type TabbarRouteChange,
 } from '@/lib/tabbar-sync'
 import './index.scss'
 
@@ -124,28 +125,17 @@ const TAB_ITEMS: TabItem[] = [
   },
 ]
 
-function capsuleMotion() {
-  const motion = readTabTransition()
-  if (!motion) return null
-  return {
-    id: motion.id,
-    style: {
-      '--tab-capsule-from': `${motion.from}rpx`,
-      '--tab-capsule-to': `${motion.to}rpx`,
-      animationName: 'tab-capsule-enter',
-      animationDuration: `${TAB_TRANSITION_MS}ms`,
-      // 新实例挂载较晚时接上同一时间线，而不是从头多播一次。
-      animationDelay: `${Math.min(0, motion.startedAt - Date.now())}ms`,
-    },
-  }
+/** TabKey 对应的槽位横坐标（rpx）；5 等分槽宽 × 槽索引。 */
+function slotX(key: TabKey): number {
+  return TAB_ITEMS.findIndex((item) => item.key === key) * TAB_SLOT_RPX
 }
 
-function currentTabKey(): TabKey {
-  const route = currentRoute()
+/** 由 route 片段反查它属于哪个普通 Tab；非 Tab route 返回 null。 */
+function tabKeyForRoute(route: string): TabKey | null {
   for (const item of TAB_ITEMS) {
     if (isTabSlot(item) && route.includes(item.route)) return item.key
   }
-  return 'home'
+  return null
 }
 
 /**
@@ -163,8 +153,29 @@ function currentTabKey(): TabKey {
  */
 
 export default function CustomTabBar() {
-  const [active, setActive] = useState<TabKey>(() => currentTabKey())
-  const [motion, setMotion] = useState(capsuleMotion)
+  /**
+   * 首帧种子只求值一次：目标页底栏首次挂载时，`readTabTransitionStart()` 会给出
+   * 「这次从哪来、此刻在哪、还剩多久」。后续 onShow 广播携带实际 route，不再重读页面栈。
+   */
+  const [initialStart] = useState<TabTransitionStart | null>(() => readTabTransitionStart())
+  const [active, setActive] = useState<TabKey>(
+    () => tabKeyForRoute(initialStart?.route ?? currentRoute()) ?? 'home',
+  )
+  /**
+   * 胶囊横向位置（rpx）。正常与 `active` 同步；**目标页首次挂载或复用实例收到广播时**，
+   * 起点取「这次从哪来」的当前位置（可能是上一段动画的半程分数位置，#736）——
+   * 让首帧就画在起点，再用剩余时长滑到终点，而不是先画到终点、再被重播一遍
+   * （A→B→A→B 回弹）。图标/文字始终按 `active`（目标页）立即高亮。
+   */
+  const [capsuleX, setCapsuleX] = useState<number>(() => initialStart?.x ?? slotX(active))
+  /** 本次过渡时长；首帧先以 0ms 画在起点，effect 里再切到剩余时长滑向终点。 */
+  const [capsuleMs, setCapsuleMs] = useState(0)
+  /** 每次 onShow 广播换一个新对象，驱动「先画起点、再滑到终点」的两阶段渲染（含复用实例）。 */
+  const [syncTarget, setSyncTarget] = useState(() => ({
+    ms: initialStart?.remainingMs ?? TAB_TRANSITION_MS,
+  }))
+  /** 首帧种子已消费的动效 id：同一段动效的 onShow 广播不能把胶囊再拉回起点重播一遍。 */
+  const lastMotionIdRef = useRef<number | null>(initialStart?.id ?? null)
   /**
    * 动作钮的连点锁：`Taro.navigateTo` 是异步的，第二次点击可能在第一次跳转生效前就进来，
    * 于是压出两个出物页（返回一次还停在出物页）。上锁到 promise 落定为止。
@@ -290,20 +301,39 @@ export default function CustomTabBar() {
     )
   }, [authStatus, userId, unread, demoUnread, notifyPrefs, badge])
 
-  // 选中态同步：挂载时同步一次 + 监听 Tab 页 onShow 广播（lib/tabbar-sync）。
-  // 复用实例不重新渲染，靠广播是它唯一能感知「我又被显示」的机会。
+  // 两阶段提交：首帧先按共享动效的当前位置画（复用实例也一样，不依赖隐藏 WebView 上一帧），
+  // 下一帧再以剩余时长滑到 `active` 槽。元素不重建，CSS 从当前计算值继续。
   useEffect(() => {
-    const sync = () => {
-      setActive(currentTabKey())
-      const next = capsuleMotion()
-      setMotion((previous) => (previous?.id === next?.id ? previous : next))
+    setCapsuleX(slotX(active))
+    setCapsuleMs(syncTarget.ms)
+  }, [active, syncTarget])
+
+  // 选中态同步：监听 Tab 页 onShow 广播（lib/tabbar-sync）。复用实例不重新渲染，靠广播感知「我又被显示」。
+  // 广播携带实际 route 与 arrive() 的动效快照，各实例不再各自重读页面栈。
+  useEffect(() => {
+    const sync = (change?: TabbarRouteChange) => {
+      const route = change?.route ?? currentRoute()
+      const nextActive = tabKeyForRoute(route) ?? 'home'
+      const motion = change?.motion
+      // 同一段动效可能已经在挂载首帧消费过；onShow 广播只同步选中项，不再重播起点。
+      if (motion && motion.id === lastMotionIdRef.current) {
+        setActive(nextActive)
+        return
+      }
+      lastMotionIdRef.current = motion?.id ?? null
+      // 广播带的是「此刻」的位置：延迟 onShow 时不能跳回 motion.from（那是挂载瞬间的起点）。
+      setCapsuleX(change?.x ?? slotX(nextActive))
+      setCapsuleMs(0)
+      setSyncTarget({ ms: TAB_TRANSITION_MS })
+      setActive(nextActive)
     }
-    sync()
+    // 没有首帧种子时（首次进入/直接显示），挂载后主动同步一次，避免 onShow 早于 effect 订阅时丢事件。
+    if (!initialStart) sync()
     Taro.eventCenter.on(TABBAR_ROUTE_EVENT, sync)
     return () => {
       Taro.eventCenter.off(TABBAR_ROUTE_EVENT, sync)
     }
-  }, [])
+  }, [initialStart])
 
   const go = (item: TabItem) => {
     // 中间动作钮：用 navigateTo 压栈打开出物页 —— 它已经不是 Tab 页，switchTab 打不开它。
@@ -327,23 +357,15 @@ export default function CustomTabBar() {
     <View className="tabbar">
       {/*
         选中胶囊：半透明高光层（#686 起不再带实时背景模糊，原因见 index.scss 该规则块注释），
-        位置由 `active`（当前页面路径）直接派生，无有效意图时直接落位；
-        仅装饰层按意图重播，不重建页面或列表。坐标保持显式 rpx。
+        位置由 `capsuleX`（当前页面路径，首次切入的实例从上一页当前位置起）驱动，
+        靠 CSS transform transition 平滑滑动 —— **不再用 key 重建节点 + keyframe 重播**
+        （#736：那会让新建节点先画终点、再被动画从起点回放，出现 A→B→A→B 回弹）。
         是 .tabbar 的第一个子元素 → 图标/文字（后面的兄弟）天然盖在它上面；
-        `pointer-events: none` 让点击穿透到 tab。
+        `pointer-events: none` 让点击穿透到 tab。坐标保持显式 rpx。
       */}
       <View
-        key={motion?.id ?? 0}
-        className="tabbar__capsule"
-        style={{
-          ...motion?.style,
-          transform: `translateX(${
-            Math.max(
-              0,
-              TAB_ITEMS.findIndex((item) => item.key === active),
-            ) * TAB_SLOT_RPX
-          }rpx)`,
-        }}
+        className={`tabbar__capsule tabbar__capsule--${active}`}
+        style={{ transform: `translateX(${capsuleX}rpx)`, transitionDuration: `${capsuleMs}ms` }}
       />
       {TAB_ITEMS.map((item) => {
         const on = item.kind === 'tab' && item.key === active
