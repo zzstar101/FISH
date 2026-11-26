@@ -123,9 +123,171 @@
   background: var(--ice);
 }
 
+.rdp__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.rdp__card-count {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.rdp__inline-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 16px;
+}
+
 .rdp__button.is-ghost {
   @include btn-ghost;
   @include rental.native-button;
+}
+
+.rdp__button.is-sec {
+  @include rental.native-button;
+  min-height: var(--btn-h-md);
+  padding: 0 var(--btn-px-md);
+  border-radius: var(--r-pill);
+  border: 2px solid var(--border);
+  background: var(--ice);
+  color: var(--brand-deep);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.rdp__note {
+  display: block;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ── 选聊天证据底部弹层 ── */
+.rdp__sheetanchor {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.rdp__scrim {
+  @include scrim(rgba(23, 35, 61, 0.42));
+
+  position: absolute;
+  inset: 0;
+}
+
+.rdp__sheet {
+  @include sheet;
+
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 40px calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.rdp__sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.rdp__sheet-title {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.rdp__sheet-close {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.rdp__sheet-note {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.rdp__sheet-hint {
+  display: block;
+  padding: 24px 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.rdp__sheet-fail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 16px;
+}
+
+.rdp__sheet-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.rdp__sheet-more {
+  margin-top: 16px;
+}
+
+.rdp__cand {
+  @include pressable;
+
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--ice);
+  margin-bottom: 12px;
+
+  &.is-busy {
+    opacity: 0.6;
+  }
+}
+
+.rdp__cand-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.rdp__cand-sender {
+  font-size: var(--fs-xs);
+  color: var(--muted-2);
+  font-weight: 600;
+}
+
+.rdp__cand-time {
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+
+.rdp__cand-text {
+  display: block;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--fg);
+  @include clamp(3);
+}
+
+.rdp__cand-busy {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--brand-deep);
 }
 
 .rdp__error {
