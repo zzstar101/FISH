@@ -32,7 +32,11 @@
  *    「读不到」当成「没有提案」，否则在等的商品会被显示成在售。
  */
 import type { ConversationDto, MessageDto } from '@fish/contracts/chat/schema'
-import { lastTxSignalOf, type TxSignal, txEventOfContent } from '@/features/transaction/tx-signal'
+import {
+  lastTxMessageSignalOf,
+  type TxMessageSignal,
+  txMessageEventOfContent,
+} from '@/features/transaction/tx-signal'
 
 /** 会话列表最多翻几页（4 × 50 = 200 条会话）；防游标异常死循环，与 `fetchMyListings` 同一用途 */
 const MAX_CONVERSATION_PAGES = 4
@@ -64,7 +68,7 @@ export type PendingIndex = {
 }
 
 /** 交易事件的解析与「最后一个事件」的扫描在 `@/features/transaction/tx-signal`（与消息页胶囊同源） */
-export { lastTxSignalOf }
+export { lastTxMessageSignalOf }
 
 /**
  * 会话行自带的 `lastMessage` 已经够用时的**短路**（省掉一次消息页请求）：
@@ -80,12 +84,12 @@ export { lastTxSignalOf }
  */
 function signalFromLastMessage(item: {
   lastMessage: ConversationDto['lastMessage']
-}): TxSignal | null | undefined {
+}): TxMessageSignal | null | undefined {
   const last = item.lastMessage
   // 空会话：确实没有交易事件可言
   if (!last) return null
   if (last.type !== 'SYSTEM') return undefined
-  const event = txEventOfContent(last.content)
+  const event = txMessageEventOfContent(last.content)
   /*
    * 是 SYSTEM 但不是 `tx.*`（例如 seed 里的「买家发起了交易确认。」这类纯文案）：
    * 同样**不能**断定没有提案 —— 它上面可能还压着一条更早的 `tx.proposal`。
@@ -188,7 +192,7 @@ export async function loadPendingIndex(
     const shortcut = signalFromLastMessage(item)
     if (shortcut !== undefined) {
       // 最后一条消息就是交易事件：无需再拉消息页
-      if (shortcut?.event.type === 'tx.proposal') {
+      if (shortcut?.event.type === 'tx.proposal' && shortcut.event.amountCents !== undefined) {
         proposals.set(item.listingId, {
           conversationId: item.id,
           buyerName: item.buyerName,
@@ -200,15 +204,15 @@ export async function loadPendingIndex(
     }
 
     scanned += 1
-    let signal: TxSignal | null
+    let signal: TxMessageSignal | null
     try {
-      signal = lastTxSignalOf((await fetchMessagePage(item.id)).items)
+      signal = lastTxMessageSignalOf((await fetchMessagePage(item.id)).items)
     } catch {
       // 单条会话读不到：整体降级为不完整，但不把「读不到」当成「这件商品没有申请」
       complete = false
       continue
     }
-    if (signal?.event.type !== 'tx.proposal') continue
+    if (signal?.event.type !== 'tx.proposal' || signal.event.amountCents === undefined) continue
     proposals.set(item.listingId, {
       conversationId: item.id,
       buyerName: item.buyerName,

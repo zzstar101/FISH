@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { TX_ACCEPTED_UNRESOLVED_TEXT } from '@fish/contracts/transactions/schema'
 import { createDb } from '@fish/db/client'
 import { newId as newUuid } from '@fish/db/ids'
 import { idRekeys } from '@fish/db/schema/id-rekeys'
@@ -30,6 +31,18 @@ test('旧交易系统消息只在公开出口重映射；其他消息不改写',
     }),
   ).toBe(stored)
   expect(await projectSystemContent('SYSTEM', stored, async () => null)).not.toContain(oldId)
+})
+
+test('老 tx.accepted 缺 transactionId 时投影为固定文案，端上仍可识别为 accepted', async () => {
+  const stored = JSON.stringify({ type: 'tx.accepted', amountCents: 15000 })
+  await expect(
+    projectSystemContent('SYSTEM', stored, async () => {
+      throw new Error('不应查库')
+    }),
+  ).resolves.toBe(TX_ACCEPTED_UNRESOLVED_TEXT)
+  expect(await projectSystemContent('SYSTEM', stored, async () => null)).toBe(
+    TX_ACCEPTED_UNRESOLVED_TEXT,
+  )
 })
 
 test('历史交易 ID 在真实映射表中查询，公开消息指向新的订单且不修改存储内容', async () => {
