@@ -69,12 +69,15 @@ export function createTabTransition() {
       pending = null
       const previous = motion
       motion = null
-      if (!intent || intent.to !== route || now - intent.at > INTENT_TTL_MS || now < intent.at) {
+      if (!intent || intent.to !== route) {
         return null
       }
       const to = position(route)
       let from = intent.visualX ?? position(intent.from)
       if (from === undefined || to === undefined) return null
+      // TTL 必须按「真正开始绘制」计时：底栏挂载早、onShow 晚时不能用点击时刻误判过期。
+      const since = intent.visualAt ?? intent.at
+      if (now - since > INTENT_TTL_MS || now < intent.at) return null
       // 底栏已经挂载过：动画时钟从挂载时刻起算，而不是从页面 onShow 起算。
       if (intent.visualX === undefined && previous?.route === intent.from) {
         // Sample at arrival, not at click time: the previous visual keeps moving during navigation.

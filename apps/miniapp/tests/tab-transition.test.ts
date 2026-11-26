@@ -117,6 +117,22 @@ describe('Tab 过渡意图', () => {
     expect(transition.startX(wish, 200)?.remainingMs).toBe(60)
   })
 
+  test('TTL 按底栏实际挂载计时：点击后超过 750ms 才 onShow 也能接上已开始的动画', () => {
+    const transition = createTabTransition()
+    transition.begin(home, wish, 0)
+    // 底栏 700ms 才挂载（点击仍在 750ms 意图窗口内），CSS 已从 0 起跑。
+    expect(transition.startX(wish, 700)).toEqual({
+      id: 1,
+      route: wish,
+      x: 0,
+      remainingMs: 160,
+    })
+    // onShow 在 1000ms 才到：按点击时刻已超 750ms，但按挂载时刻只过了 300ms，必须接上。
+    const motion = transition.arrive(wish, 1000)
+    expect(motion?.startedAt).toBe(700)
+    expect(motion?.from).toBe(0)
+  })
+
   test('首帧种子：无在途切换、目标不符、过期意图都返回 null（直接落位，不回跳）', () => {
     const transition = createTabTransition()
     expect(transition.startX(wish, 0)).toBeNull()
