@@ -348,7 +348,9 @@ export default function CustomTabBar() {
         })
       return
     }
-    if (item.key === active) return
+    // 用实际页面栈判断「已在该 Tab」，不用可能滞后的 active：快速 B→A 时 active 仍停在 A，
+    // 会让 A 点击被误吞，页面停在 B。
+    if (item.key === tabKeyForRoute(currentRoute())) return
     // 立即导航；只有实际到达的普通 Tab 会消费动效意图。
     switchTabWithTransition(item.path)
   }
