@@ -1,4 +1,5 @@
 import { RENTAL_MESSAGING_TITLES, rentalMessageSchema } from '@fish/contracts/rentals/messaging'
+import { TX_ACCEPTED_UNRESOLVED_TEXT } from '@fish/contracts/transactions/schema'
 import type { Db } from '@fish/db/client'
 import { encodePublicId, isPublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { sql } from 'drizzle-orm'
@@ -45,7 +46,7 @@ export async function projectSystemContent(
     !Number.isSafeInteger(amountCents) ||
     amountCents < 0
   ) {
-    return '历史交易消息无法定位订单'
+    return TX_ACCEPTED_UNRESOLVED_TEXT
   }
   if (isPublicId(PUBLIC_ID_PREFIX.transaction, transactionId)) return content
   const resolved = UUID_V7.test(transactionId)
@@ -53,7 +54,7 @@ export async function projectSystemContent(
     : UUID.test(transactionId)
       ? await resolveOldTransaction(transactionId)
       : null
-  if (!resolved || !UUID_V7.test(resolved)) return '历史交易消息无法定位订单'
+  if (!resolved || !UUID_V7.test(resolved)) return TX_ACCEPTED_UNRESOLVED_TEXT
   return JSON.stringify({
     type: 'tx.accepted',
     transactionId: encodePublicId(PUBLIC_ID_PREFIX.transaction, resolved),

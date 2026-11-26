@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { ConversationDto, MessageDto } from '@fish/contracts/chat/schema'
-import { lastTxSignalOf, loadPendingIndex } from '../src/pkg-browse/pages/mylist/pending'
+import { TX_ACCEPTED_UNRESOLVED_TEXT } from '@fish/contracts/transactions/schema'
+import { lastTxSignalOf } from '../src/features/transaction/tx-signal'
+import { loadPendingIndex } from '../src/pkg-browse/pages/mylist/pending'
 
 /**
  * 「我的发布 · 待确认」的推导：谁在等我点头。
@@ -275,6 +277,61 @@ describe('loadPendingIndex —— 卖家侧会话', () => {
     )
     expect(index.proposals.size).toBe(0)
     expect(index.conversationIds.get(LISTING)).toBe('c1')
+  })
+
+  test('老 tx.accepted 缺 transactionId：仍算最后一个事件，不把更早的 proposal 当待确认', async () => {
+    /*
+     * #538：历史 `tx.accepted` 没有 transactionId。服务端投影后只下发固定文案
+     * `TX_ACCEPTED_UNRESOLVED_TEXT`；端上必须仍把它识别为 accepted，否则最后一个交易
+     * 事件会退回更早的 `tx.proposal`，旧提案又被摆回「待确认」。
+     */
+    const legacyAccepted = TX_ACCEPTED_UNRESOLVED_TEXT
+    const index = await loadPendingIndex(
+      new Set([LISTING]),
+      pages([
+        conversation({
+          lastMessage: {
+            type: 'TEXT',
+            content: '在吗',
+            senderId: 'u-buyer',
+            createdAt: '2026-09-24T09:30:00.000Z',
+          },
+        }),
+      ]),
+      () =>
+        Promise.resolve({
+          items: [
+            systemMessage(proposal),
+            systemMessage(legacyAccepted, '2026-09-24T09:00:00.000Z'),
+          ],
+          nextCursor: null,
+        }),
+    )
+    expect(index.proposals.size).toBe(0)
+    expect(index.conversationIds.get(LISTING)).toBe('c1')
+  })
+
+  test('会话最后一条本身就是缺 transactionId 的老 accepted：短路判掉，不拉消息页', async () => {
+    let messageCalls = 0
+    const index = await loadPendingIndex(
+      new Set([LISTING]),
+      pages([
+        conversation({
+          lastMessage: {
+            type: 'SYSTEM',
+            content: TX_ACCEPTED_UNRESOLVED_TEXT,
+            senderId: null,
+            createdAt: '2026-09-24T09:00:00.000Z',
+          },
+        }),
+      ]),
+      () => {
+        messageCalls += 1
+        return Promise.resolve({ items: [systemMessage(proposal)], nextCursor: null })
+      },
+    )
+    expect(messageCalls).toBe(0)
+    expect(index.proposals.size).toBe(0)
   })
 
   test('会话列表拉不到：failed 为 true、complete 为 false，且不抛错', async () => {
