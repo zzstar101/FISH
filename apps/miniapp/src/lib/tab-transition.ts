@@ -104,7 +104,7 @@ export function createTabTransition() {
         pending &&
         pending.to === route &&
         now >= pending.at &&
-        now - pending.at <= INTENT_TTL_MS
+        now - (pending.visualAt ?? pending.at) <= INTENT_TTL_MS
       ) {
         const from =
           motion && motion.route === pending.from

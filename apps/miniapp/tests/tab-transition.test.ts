@@ -133,6 +133,15 @@ describe('Tab 过渡意图', () => {
     expect(motion?.from).toBe(0)
   })
 
+  test('挂载后二次读取沿用同一视觉时钟，不按点击时刻误判过期', () => {
+    const transition = createTabTransition()
+    transition.begin(home, wish, 0)
+    expect(transition.startX(wish, 700)).toMatchObject({ x: 0, remainingMs: 160 })
+    // 800ms 距点击已超 750ms，但距挂载只过 100ms；目标页再次读取仍必须拿到同一段动画。
+    expect(transition.startX(wish, 800)).toMatchObject({ x: 0, remainingMs: 60 })
+    expect(transition.arrive(wish, 1000)?.startedAt).toBe(700)
+  })
+
   test('首帧种子：无在途切换、目标不符、过期意图都返回 null（直接落位，不回跳）', () => {
     const transition = createTabTransition()
     expect(transition.startX(wish, 0)).toBeNull()
