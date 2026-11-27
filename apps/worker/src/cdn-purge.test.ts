@@ -97,6 +97,36 @@ describe('createEdgeOnePurger（#509）', () => {
     expect(calls).toBe(0)
   })
 
+  test('FailedList 的 target 对不上时整批按失败返回，不丢重试', async () => {
+    const originalError = console.error
+    console.error = () => {}
+    try {
+      const purger = createEdgeOnePurger({
+        zoneId: 'zone-1',
+        publicBaseUrl: 'https://s3.example.com/fish',
+        client: {
+          async CreatePurgeTask() {
+            return {
+              FailedList: [
+                {
+                  Reason: '未知 target',
+                  Targets: ['https://cdn.example.com/fish/listings/usr_a/med_1.jpg?x=1'],
+                },
+              ],
+            }
+          },
+        },
+      })
+      const failedKeys = await purger.purgeKeys([
+        'listings/usr_a/med_1.jpg',
+        'listings/usr_b/med_2.png',
+      ])
+      expect(failedKeys).toEqual(['listings/usr_a/med_1.jpg', 'listings/usr_b/med_2.png'])
+    } finally {
+      console.error = originalError
+    }
+  })
+
   test('部分失败返回失败键并写日志，不抛给删除路径', async () => {
     const lines: string[] = []
     const originalError = console.error

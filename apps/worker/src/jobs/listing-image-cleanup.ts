@@ -47,6 +47,10 @@ export const CDN_PURGE_RETRY_DELAY_MS = 15 * 60 * 1000
 /** 每轮最多补刷多少个已到期的刷新重试键（#509）。 */
 export const CDN_PURGE_RETRY_BATCH_SIZE = 20
 
+/**
+ * `failed` 只统计对象删除 / 引用复核 / 台账维护失败；CDN 刷新失败不进 `failed`，
+ * 失败键通过 `next_attempt_at` 进入独立重试队列（#509，不算对象删除失败）。
+ */
 export type ListingImageCleanupResult = { scanned: number; deleted: number; failed: number }
 
 export async function cleanupRemovedListingImages(input: {

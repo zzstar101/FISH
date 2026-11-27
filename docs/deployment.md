@@ -316,7 +316,8 @@ TENCENT_CLOUD_SECRET_KEY=...
 ```
 
 默认 `none`：不发任何外部请求，本地 / CI 与未接 EdgeOne 的部署行为不变。`edgeone` 时每轮清理把本批
-成功删除的公开键合并成**一次** `CreatePurgeTask`（`Type=purge_url`，URL 为 `S3_PUBLIC_URL/<key>`）；
+成功删除的公开键合并成**一次** `CreatePurgeTask`（`Type=purge_url`，URL 为 `S3_PUBLIC_URL/<key>`；
+同一轮还会单独补刷到期重试键，最坏情况是两次请求，同一批 URL 仍只发一次）；
 刷新失败只写日志、不回滚对象删除：失败键从对象删除队列移到**独立的刷新重试队列**
 （`listing_image_deletions.next_attempt_at`），到期只补刷新、不再重删对象，因此不会占住后续对象删除的批次头部
 （节点缓存最多 1 小时后自然过期；`FailedList` 部分失败也只把失败 URL 对应的键移入重试队列，其余行照常删台账）。
@@ -385,8 +386,8 @@ S3_PUBLIC_URL=https://s3.fish.example.com/fish
 下面这几项**只有 API 需要**（邮件、面交码、AI 润色、订阅消息模板），统一放
 `/etc/fish/api-mail.env`（`root:root`、`chmod 600`，由 §5.1 的 `EnvironmentFile` 注入）。
 文件名里的 `mail` 是历史遗留：自 #70 起它承载**大部分** API 专属密钥。
-**腾讯云密钥是例外**：`TENCENT_CLOUD_SECRET_ID/KEY` 自 #509 起 API（内容审核）与 worker（EdgeOne 缓存
-刷新）都要用，单独放 `/etc/fish/tencent-cloud.env`（同样 `root:root`、600），由 §5.1 / §5.2 两个 unit
+**腾讯云密钥是例外**：`TENCENT_CLOUD_SECRET_ID/KEY` 由 API（内容审核）与 worker（EdgeOne 缓存
+刷新）共用，单独放 `/etc/fish/tencent-cloud.env`（同样 `root:root`、600），由 §5.1 / §5.2 两个 unit
 各自 `EnvironmentFile` 注入；升级时把 `api-mail.env` 里旧的 `TENCENT_CLOUD_*` 行删掉，避免两处各一份。
 `tencent-cloud.env` 是**可选文件**：未接腾讯云（`CDN_PURGE_TRANSPORT=none`、`CONTENT_MODERATION_TRANSPORT=local`）
 时可以不存在，unit 里用 `EnvironmentFile=-` 前缀；接入 EdgeOne / 腾讯云审核时必须存在并纳入 fish-ops 的配置备份（§10）。
