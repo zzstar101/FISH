@@ -1,3 +1,4 @@
+import { isPublicListingKey } from '@fish/shared/media-keys'
 import { encodePublicId, isPublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import {
   DISPUTE_MEDIA_URL_TTL_SECONDS,
@@ -192,14 +193,11 @@ export function isSafeObjectKey(key: string): boolean {
   return key.split('/').every((segment) => segment !== '.' && segment !== '..')
 }
 
-export function isPublicListingKey(key: string): boolean {
-  const match = /^listings\/([^/]+)\/([^/.]+)\.(?:jpg|png|webp)$/.exec(key)
-  return Boolean(
-    match &&
-      isPublicId(PUBLIC_ID_PREFIX.user, match[1]) &&
-      isPublicId(PUBLIC_ID_PREFIX.media, match[2]),
-  )
-}
+/**
+ * 公开商品图键的判定已移到 `@fish/shared/media-keys`：worker 的 CDN 刷新（#509）也要用同一把尺子，
+ * 而 worker 不 import API 模块。这里保留 re-export，API 内的既有调用点不用改。
+ */
+export { isPublicListingKey }
 
 /** Seed illustrations have stable non-resource slugs, never a user/listing UUID. */
 const SEED_LISTING_KEY = /^listings\/seed-[a-z0-9-]+\/[0-9]+\.(?:jpg|png|webp)$/

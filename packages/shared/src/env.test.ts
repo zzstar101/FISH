@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   DEFAULT_TENCENT_CLOUD_REGION,
   loadAiPolishEnv,
+  loadCdnPurgeEnv,
   loadContentModerationEnv,
   loadEmbeddingEnv,
   loadMailTransportEnv,
@@ -605,5 +606,57 @@ describe('loadRecommendationRateLimitEnv（#643 IP 档覆盖）', () => {
     }
     expect(message).toContain('RECOMMENDATION_FEED_IP_RATE_LIMIT_CAPACITY')
     expect(message).not.toContain('0')
+  })
+})
+
+describe('loadCdnPurgeEnv（#509 CDN 缓存刷新）', () => {
+  test('未配置 / 空串等价于 none：删除后不发外部请求', () => {
+    expect(loadCdnPurgeEnv({})).toEqual({ transport: 'none' })
+    expect(loadCdnPurgeEnv({ CDN_PURGE_TRANSPORT: '  ' })).toEqual({ transport: 'none' })
+  })
+
+  test('edgeone 三项齐全时返回 zoneId 与密钥（值两侧空白被 trim）', () => {
+    expect(
+      loadCdnPurgeEnv({
+        CDN_PURGE_TRANSPORT: 'edgeone',
+        EDGEONE_ZONE_ID: ' zone-3wwbkh30yyhh ',
+        TENCENT_CLOUD_SECRET_ID: ' id ',
+        TENCENT_CLOUD_SECRET_KEY: ' key ',
+      }),
+    ).toEqual({
+      transport: 'edgeone',
+      zoneId: 'zone-3wwbkh30yyhh',
+      secretId: 'id',
+      secretKey: 'key',
+    })
+  })
+
+  test('edgeone 缺任一项都启动失败，错误只报变量名、不回显密钥', () => {
+    const complete = {
+      CDN_PURGE_TRANSPORT: 'edgeone',
+      EDGEONE_ZONE_ID: 'zone-3wwbkh30yyhh',
+      TENCENT_CLOUD_SECRET_ID: 'secret-id-value',
+      TENCENT_CLOUD_SECRET_KEY: 'secret-key-value',
+    }
+    for (const key of [
+      'EDGEONE_ZONE_ID',
+      'TENCENT_CLOUD_SECRET_ID',
+      'TENCENT_CLOUD_SECRET_KEY',
+    ] as const) {
+      expect(() => loadCdnPurgeEnv({ ...complete, [key]: undefined })).toThrow(new RegExp(key))
+    }
+    let message = ''
+    try {
+      loadCdnPurgeEnv({ CDN_PURGE_TRANSPORT: 'edgeone' })
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+    expect(message).toContain('EDGEONE_ZONE_ID')
+    expect(message).not.toContain(complete.TENCENT_CLOUD_SECRET_ID)
+    expect(message).not.toContain(complete.TENCENT_CLOUD_SECRET_KEY)
+  })
+
+  test('写错取值显式失败，不静默退化为 none', () => {
+    expect(() => loadCdnPurgeEnv({ CDN_PURGE_TRANSPORT: 'EdgeOne' })).toThrow(/CDN_PURGE_TRANSPORT/)
   })
 })

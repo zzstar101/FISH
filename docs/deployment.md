@@ -289,6 +289,30 @@ mc admin policy attach local fish-app-rw --user fish-app
 - 匿名读与生命周期规则不走本仓的 `infra/minio-*.json`：在 COS 控制台配置（轻量对象存储为 role mode，
   桶策略 / CORS / 生命周期 API 均返回 `AccessDenied`），或保持桶私有、由反代只放行 `listings/*` 的 GET。
 
+**腾讯云 EdgeOne 加速与缓存刷新（#509）**：生产把 `s3.yuxiaoyingai.com` 接在 EdgeOne 后面，源站是
+COS 桶 `yxy-1495664377`（站点 ID `zone-3wwbkh30yyhh`），节点缓存 **1 小时**且**忽略 URL 参数**。
+对象键被换掉或删掉后，旧 URL 仍可能命中节点上的旧图，所以 worker 在删除公开商品图对象后要主动刷新缓存。
+
+- 接入：加速域名 `s3.yuxiaoyingai.com` 的 CNAME 指向 EdgeOne 分配的接入地址；回源就是上面那个 COS 桶
+  （虚拟主机风格、`S3_ENDPOINT` 写桶域名等结论同样适用）。
+- 缓存规则：`listings/*` 按 1 小时缓存、忽略 URL 参数；`listing-media/*`、`listing-review-media/*`、
+  `transaction-review-media/*` 等私有前缀不要缓存（它们本来就不在匿名读白名单里，见上文）。
+- 证书：改用 EdgeOne 的免费证书（在控制台为加速域名申请/托管），不要再让 §6 的 `certbot` 给这个域名续期；
+  证书切过去之后，§6 里 `s3.<域名>` 的证书段落可以删掉。
+- worker 的刷新开关（写进 §4 的 `.env`）：
+
+```bash
+CDN_PURGE_TRANSPORT=edgeone
+EDGEONE_ZONE_ID=zone-3wwbkh30yyhh
+# 复用内容审核那把腾讯云密钥（需具备 EdgeOne 刷新权限）
+TENCENT_CLOUD_SECRET_ID=...
+TENCENT_CLOUD_SECRET_KEY=...
+```
+
+默认 `none`：不发任何外部请求，本地 / CI 与未接 EdgeOne 的部署行为不变。`edgeone` 时每轮清理把本批
+成功删除的公开键合并成**一次** `CreatePurgeTask`（`Type=purge_url`，URL 为 `S3_PUBLIC_URL/<key>`）；
+刷新失败只写日志、不回滚删除——节点缓存最多 1 小时后自然过期。
+
 **staging 前缀要配生命周期过期（#483 审查响应）**：confirm 刻意不删 staging 源对象（保守
 选择，非重试安全的必要条件——final 键已存在时 confirm 幂等成功、不依赖 staging 存活），
 presign 直传也无法在签名层强制声明大小（Bun 的 presign 只签 host，

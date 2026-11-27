@@ -5,6 +5,7 @@ import { listingImageDeletions } from '@fish/db/schema/listing-image-deletions'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { users } from '@fish/db/schema/users'
 import { reserveTestListingNo } from '@fish/db/testing/listing-no'
+import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { eq, inArray, like } from 'drizzle-orm'
 import type { WorkerMediaStorage } from '../media-storage'
 import { cleanupRemovedListingImages } from './listing-image-cleanup'
@@ -36,6 +37,37 @@ let seq = 0
 
 function makeKey(label: string): string {
   return `${KEY_PREFIX}${label}-${seq++}/img.jpg`
+}
+
+/**
+ * 公开键必须满足 `isPublicListingKey`：`listings/{usr_…}/{med_…}.jpg`，两段都是规范 UUIDv7。
+ * 与 `makeKey`（非公开形状）分开，才能验证"只刷公开前缀"（#509）。
+ */
+const createdPublicKeys: string[] = []
+
+function makePublicKey(): string {
+  const key = `listings/${encodePublicId(PUBLIC_ID_PREFIX.user, newId())}/${encodePublicId(
+    PUBLIC_ID_PREFIX.media,
+    newId(),
+  )}.jpg`
+  createdPublicKeys.push(key)
+  return key
+}
+
+/** 临时收走 `console.error`：既断言"失败只记日志"，也不把预期内的错误刷进测试输出。 */
+async function captureConsoleError<T>(
+  run: () => Promise<T>,
+): Promise<{ result: T; lines: string[] }> {
+  const lines: string[] = []
+  const originalError = console.error
+  console.error = (...args: unknown[]) => {
+    lines.push(args.join(' '))
+  }
+  try {
+    return { result: await run(), lines }
+  } finally {
+    console.error = originalError
+  }
 }
 
 const createdUserIds: string[] = []
@@ -106,6 +138,12 @@ afterEach(async () => {
   await db
     .delete(listingImageDeletions)
     .where(like(listingImageDeletions.objectKey, `${KEY_PREFIX}%`))
+  if (createdPublicKeys.length > 0) {
+    await db
+      .delete(listingImageDeletions)
+      .where(inArray(listingImageDeletions.objectKey, createdPublicKeys))
+    createdPublicKeys.length = 0
+  }
   if (createdUserIds.length > 0) {
     const owned = await db
       .select({ id: listings.id })
@@ -305,5 +343,70 @@ describe('cleanupRemovedListingImages', () => {
     expect(await deletionRowCount(oldest)).toBe(0)
     expect(await deletionRowCount(middle)).toBe(0)
     expect(await deletionRowCount(newest)).toBe(1)
+  })
+
+  test('公开键删除后把整批键合并成一次 CDN 刷新（#509）', async () => {
+    const older = makePublicKey()
+    const newer = makePublicKey()
+    await registerDeletion(older, removedAt(50))
+    await registerDeletion(newer, removedAt(40))
+
+    const purges: string[][] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+        },
+      },
+    })
+
+    expect(result).toEqual({ scanned: 2, deleted: 2, failed: 0 })
+    // 一次请求、按 removed_at 升序；URL 拼接由 `cdn-purge.test.ts` 覆盖。
+    expect(purges).toEqual([[older, newer]])
+  })
+
+  test('非公开键删除后不刷 CDN（只刷公开前缀，#509）', async () => {
+    const key = makeKey('not-public')
+    await registerDeletion(key, removedAt(30))
+
+    const purges: string[][] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+        },
+      },
+    })
+
+    expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(purges).toEqual([])
+  })
+
+  test('CDN 刷新失败只记日志：对象与台账行照常删除（#509）', async () => {
+    const key = makePublicKey()
+    await registerDeletion(key, removedAt(30))
+
+    const { result, lines } = await captureConsoleError(() =>
+      cleanupRemovedListingImages({
+        db,
+        storage: recordingStorage([]),
+        now: NOW,
+        purge: {
+          async purgeKeys() {
+            throw new Error('EdgeOne 不可用')
+          },
+        },
+      }),
+    )
+
+    expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(await deletionRowCount(key)).toBe(0)
+    expect(lines.some((line) => line.includes('CDN 缓存刷新失败'))).toBe(true)
   })
 })

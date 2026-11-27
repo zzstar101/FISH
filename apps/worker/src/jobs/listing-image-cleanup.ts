@@ -5,6 +5,8 @@ import {
   isListingImageKeyReferenced,
   listReclaimableListingImageDeletions,
 } from '@fish/db/listing-image-deletions'
+import { isPublicListingKey } from '@fish/shared/media-keys'
+import type { CdnPurger } from '../cdn-purge'
 import type { WorkerMediaStorage } from '../media-storage'
 
 /**
@@ -40,6 +42,8 @@ export async function cleanupRemovedListingImages(input: {
   db: Db
   storage: WorkerMediaStorage
   now: Date
+  /** #509：删除成功后刷新 CDN；null / 缺省 = 不刷新（`CDN_PURGE_TRANSPORT=none` 的默认部署）。 */
+  purge?: CdnPurger | null
   retainMs?: number
   limit?: number
 }): Promise<ListingImageCleanupResult> {
@@ -52,6 +56,7 @@ export async function cleanupRemovedListingImages(input: {
 
   let deleted = 0
   let failed = 0
+  const deletedPublicKeys: string[] = []
   for (const row of rows) {
     // 候选集已排除"查询那一刻仍被引用"的键；删对象前再复核一次，把窗口从整批缩到单行。
     // 复核失败的行不会被下一轮重取（它此刻被引用，会被候选集过滤掉），所以不会占住批次头部。
@@ -67,6 +72,22 @@ export async function cleanupRemovedListingImages(input: {
     }
     await deleteListingImageDeletionRow(input.db, row.objectKey)
     deleted += 1
+    // 台账登记时已按 `isPublicListingKey` 过滤（见 API 的 `listings/image-cleanup.ts`）；这里再判
+    // 一次是防线：将来登记口径若放宽，私有前缀也不会被刷到 CDN 上（#509）。
+    if (isPublicListingKey(row.objectKey)) deletedPublicKeys.push(row.objectKey)
+  }
+
+  if (input.purge && deletedPublicKeys.length > 0) {
+    try {
+      // 整批只发一次请求（#509）；顺序按 `removed_at` 升序，与上面的删除顺序一致。
+      await input.purge.purgeKeys(deletedPublicKeys)
+    } catch (error) {
+      // 刷新失败不回滚：对象与台账行都已提交，节点缓存最多 1 小时后自然过期（#509）。
+      const detail = error instanceof Error ? error.message : String(error)
+      console.error(
+        `[worker] 商品图 CDN 缓存刷新失败（${deletedPublicKeys.length} 个键）：${detail}`,
+      )
+    }
   }
 
   return { scanned: rows.length, deleted, failed }

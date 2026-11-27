@@ -94,6 +94,7 @@
         "@fish/visual-embedding": "workspace:*",
         "drizzle-orm": "^0.45.2",
         "tencentcloud-sdk-nodejs-ims": "^4.1.311",
+        "tencentcloud-sdk-nodejs-teo": "^4.1.352",
       },
     },
     "packages/contracts": {
@@ -2372,6 +2373,8 @@
     "tencentcloud-sdk-nodejs-common": ["tencentcloud-sdk-nodejs-common@4.1.220", "", { "dependencies": { "form-data": "^3.0.4", "get-stream": "^6.0.0", "https-proxy-agent": "^5.0.0", "ini": "^2.0.0", "is-stream": "^2.0.0", "json-bigint": "^1.0.0", "node-fetch": "^2.2.0", "tslib": "1.13.0", "uuid": "^9.0.1" } }, "sha512-FlRJzgFYqSz1blKyN39Jhy/WdK3VuyFkn2+naKJfpwWcSpLF0F9AqSzPAtgorb5/Ezs8sLmFSCuaqFcCw+uIWw=="],
 
     "tencentcloud-sdk-nodejs-ims": ["tencentcloud-sdk-nodejs-ims@4.1.338", "", { "dependencies": { "tencentcloud-sdk-nodejs-common": "*", "tslib": "1.13.0" } }, "sha512-FBNOAXIUPz22Fe6mqVmgt5/ump4L9Pv8aVnhYM9U5qvahgnvGkQZmTB/k2MuzCx4wbBErO8mmc1D2f0cQ9L6Tg=="],
+
+    "tencentcloud-sdk-nodejs-teo": ["tencentcloud-sdk-nodejs-teo@4.1.352", "", { "dependencies": { "tencentcloud-sdk-nodejs-common": "*", "tslib": "1.13.0" } }, "sha512-X7U5ClipXVOhZvMddOqzZ5h1EI6vIjbgOd0IwtvyihxU2gnV0p1Q/Wb/a8M43e9bhELOgcNV9XitiFEcJrkWVg=="],
 
     "tencentcloud-sdk-nodejs-tms": ["tencentcloud-sdk-nodejs-tms@4.1.338", "", { "dependencies": { "tencentcloud-sdk-nodejs-common": "*", "tslib": "1.13.0" } }, "sha512-cW+G6pZEno6VucbZY2NX32uNFlmghC9Z3v9ZgjvjlRhG8iXw7Ijw/C2MDa7N6JaTUv1q2Jq2pDSeSgFnKdJe7A=="],
 
