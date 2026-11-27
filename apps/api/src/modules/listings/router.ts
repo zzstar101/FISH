@@ -197,7 +197,17 @@ export function createListingsRouter(options: ListingsRouterOptions) {
     options.guard.publish,
     async (c) => {
       // 空体或 `{}` 都合法；任何多余字段（尤其 objectKeys）按 422 拒绝。
-      const parsed = ListingRelistInputSchema.safeParse((await readJson(c)) ?? {})
+      // 注意不能把「非法 JSON」和「空体」都当成 {}，否则坏请求会被静默接受。
+      const raw = await c.req.text()
+      let body: unknown = {}
+      if (raw.trim() !== '') {
+        try {
+          body = JSON.parse(raw)
+        } catch {
+          return zodValidationFailure(c, [{ path: [], message: '请求体不是合法 JSON' }])
+        }
+      }
+      const parsed = ListingRelistInputSchema.safeParse(body)
       if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
 
       try {

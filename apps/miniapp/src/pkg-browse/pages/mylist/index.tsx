@@ -257,8 +257,8 @@ export default function MyList() {
   /** 正在处理的提案所在会话 id（拒绝 / 同意期间两个按钮都禁用，避免重复提交） */
   const [pendingBusy, setPendingBusy] = useState<string | null>(null)
   /**
-   * 正在「再次上架」的那件商品 id：这一下要先取详情再跳出物页，取的过程中按钮置灰，
-   * 避免连点两次往交接位里塞两份草稿（后一份会覆盖前一份，用户看到的是哪一件就说不准了）。
+   * 正在「再次上架」的那件商品 id：调用 relist 期间按钮置灰，避免连点；
+   * 服务端另有 5 秒幂等窗口兜底。
    */
   const [relistBusy, setRelistBusy] = useState<string | null>(null)
   const [segment, setSegment] = useState<MyListSegment>(() =>
@@ -320,6 +320,7 @@ export default function MyList() {
     setPending({ proposals: new Map(), conversationIds: new Map(), complete: true, failed: false })
     setPendingLoading(true)
     setPendingBusy(null)
+    setRelistBusy(null)
     setLoading(true)
     setFailed(false)
     /**
@@ -649,9 +650,11 @@ export default function MyList() {
       try {
         await relistListing(row.listing.id)
         if (epoch !== loadEpoch.current) return
+        setSegment('sale')
         toast('已重新上架')
         reload()
       } catch (error) {
+        if (epoch !== loadEpoch.current) return
         toast(relistErrorText(error))
       } finally {
         setRelistBusy(null)
@@ -1289,8 +1292,8 @@ export default function MyList() {
                 </Text>
               ) : (
                 <Text>
-                  下架是可恢复操作：之后在「已下架」里点「重新上架」，即可把商品信息带进出物页重新发布。
-                  已有的会话不受影响。
+                  下架是可恢复操作：之后在「已下架」里点「重新上架」，即可生成一条新的在售商品，
+                  文案与图片会自动复制。已有的会话不受影响。
                 </Text>
               )}
             </View>

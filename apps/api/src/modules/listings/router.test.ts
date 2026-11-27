@@ -359,6 +359,13 @@ describe('listings router — 写接口要求登录', () => {
       json({ objectKeys: [`listings/${SELLER_ID}/a.jpg`] }),
     )
     expect(extra.status).toBe(422)
+
+    const invalid = await app.request(`/listings/${LISTING_ID}/relist`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not-json',
+    })
+    expect(invalid.status).toBe(422)
   })
 
   test('maps service errors onto the frozen error codes and statuses', async () => {

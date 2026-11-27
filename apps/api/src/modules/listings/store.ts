@@ -589,33 +589,35 @@ async function readUpdateTarget(
 async function insertListingRecord(
   tx: ListingDbTransaction,
   record: CreateListingRecord,
-  options: { excludeListingId?: string } = {},
+  options: { excludeListingId?: string; skipDuplicateCheck?: boolean } = {},
 ): Promise<{ kind: 'created' | 'duplicate'; listingId: string }> {
   // 同一卖家的事务串行化：让"查重 → 插入"成为原子操作，并发的双击提交不会各插一行。
   // 与 #7 已合并的写法一致（apps/api/src/modules/wishes/store.ts 的 createOrGetRecent）。
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${record.sellerId}))`)
 
-  const duplicate = await tx
-    .select({ id: listings.id })
-    .from(listings)
-    .where(
-      and(
-        eq(listings.sellerId, record.sellerId),
-        eq(listings.title, record.title),
-        eq(listings.priceCents, record.priceCents),
-        eq(listings.category, record.category),
-        // #705：查重是**同一类型内部**的去重。少了这一条，一件同名的出租商品会把
-        // 一次合法的出售发布判成重复，返回一个在 `loadDetail` 里 404 的 id。
-        eq(listings.listingType, 'SALE'),
-        gt(listings.createdAt, record.duplicateWindowStart),
-        ...(options.excludeListingId ? [ne(listings.id, options.excludeListingId)] : []),
-      ),
-    )
-    .orderBy(desc(listings.createdAt))
-    .limit(1)
+  if (!options.skipDuplicateCheck) {
+    const duplicate = await tx
+      .select({ id: listings.id })
+      .from(listings)
+      .where(
+        and(
+          eq(listings.sellerId, record.sellerId),
+          eq(listings.title, record.title),
+          eq(listings.priceCents, record.priceCents),
+          eq(listings.category, record.category),
+          // #705：查重是**同一类型内部**的去重。少了这一条，一件同名的出租商品会把
+          // 一次合法的出售发布判成重复，返回一个在 `loadDetail` 里 404 的 id。
+          eq(listings.listingType, 'SALE'),
+          gt(listings.createdAt, record.duplicateWindowStart),
+          ...(options.excludeListingId ? [ne(listings.id, options.excludeListingId)] : []),
+        ),
+      )
+      .orderBy(desc(listings.createdAt))
+      .limit(1)
 
-  const existing = duplicate[0]
-  if (existing) return { kind: 'duplicate' as const, listingId: existing.id }
+    const existing = duplicate[0]
+    if (existing) return { kind: 'duplicate' as const, listingId: existing.id }
+  }
 
   // Claim before inserting the listing. A collision is resolved without aborting the
   // surrounding transaction; all later writes (images/job) roll back with the claim.
@@ -756,6 +758,44 @@ export function createSqlListingStore(db: Db): ListingStore {
           return { kind: 'conflict' as const }
         }
 
+        // #733 幂等窗口：relist 不能复用 createListing 的「标题+价格+分类」内容查重
+        // （那会把两条内容相似但实际不同的源商品判成同一条）。这里只认「完整快照一致」：
+        // 所有文案字段 + 按序图片键都相同，且创建于窗口内，才算同一次 relist 的重试。
+        const duplicateCandidates = await tx
+          .select({ id: listings.id })
+          .from(listings)
+          .where(
+            and(
+              eq(listings.sellerId, record.sellerId),
+              eq(listings.title, source.title),
+              eq(listings.description, source.description),
+              eq(listings.priceCents, source.priceCents),
+              eq(listings.category, source.category),
+              eq(listings.condition, source.condition),
+              eq(listings.urgent, source.urgent),
+              eq(listings.negotiable, source.negotiable),
+              eq(listings.free, source.free),
+              eq(listings.listingType, 'SALE'),
+              gt(listings.createdAt, record.duplicateWindowStart),
+              ne(listings.id, record.sourceId),
+            ),
+          )
+          .orderBy(desc(listings.createdAt))
+          .limit(20)
+        for (const candidate of duplicateCandidates) {
+          const candidateImages = await tx
+            .select({ objectKey: listingImages.objectKey })
+            .from(listingImages)
+            .where(eq(listingImages.listingId, candidate.id))
+            .orderBy(asc(listingImages.sortOrder))
+          if (
+            candidateImages.length === objectKeys.length &&
+            candidateImages.every((image, index) => image.objectKey === objectKeys[index])
+          ) {
+            return { kind: 'duplicate' as const, listingId: candidate.id }
+          }
+        }
+
         return insertListingRecord(
           tx,
           {
@@ -780,7 +820,7 @@ export function createSqlListingStore(db: Db): ListingStore {
               : {}),
             ...(record.moderation ? { moderation: record.moderation } : {}),
           },
-          { excludeListingId: record.sourceId },
+          { skipDuplicateCheck: true },
         )
       })
     },

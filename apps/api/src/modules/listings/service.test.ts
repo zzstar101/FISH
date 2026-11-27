@@ -1030,6 +1030,8 @@ describe('relistListing', () => {
       moderationStatus: 'APPROVED',
     })
     expect(received[0]?.duplicateWindowStart.toISOString()).toBe('2026-09-12T03:40:05.000Z')
+    // 图片键由 store 在锁内按 sortOrder 读取，service 不把客户端可伪造的 objectKeys 传下去。
+    expect(received[0]).not.toHaveProperty('objectKeys')
   })
 
   test('他人商品按 404 处理，不泄漏存在性', async () => {
