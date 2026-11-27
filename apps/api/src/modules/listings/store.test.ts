@@ -259,6 +259,7 @@ test('重新上架：复制 SOLD 源商品的字段、图片顺序与新 listing
       { objectKey: `listings/${sellerId}/a.jpg`, sortOrder: 0 },
       { objectKey: `listings/${sellerId}/b.jpg`, sortOrder: 1 },
     ])
+    expect(await matchJobsFor(input.id)).toHaveLength(1)
   })
 })
 

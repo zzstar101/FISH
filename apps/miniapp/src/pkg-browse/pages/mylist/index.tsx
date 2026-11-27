@@ -121,13 +121,10 @@ import './index.scss'
  * 已核对：演示 fixture 的 `SPECS.views`（`mock/catalog.ts`）是必填、`fetchers` 的详情分支
  * 不覆盖这两个键，所以**没有运行期路径会走到它**。
  *
- * **「再次上架」（已售出）与「重新上架」（已下架）都走「出物页新建 + 预填」**
- * （Owner 2026-09-24 拍板：这两个按钮就是「直接通往出物页，帮他填上信息」）。
- * 把原商品的文案字段（标题 / 描述 / 价格 / 分类 / 成色 / 急出 / 议价 / 0 元送）带过去，
- * 用户确认后提交才产生**新的一条**；**图片必须重选**（详情响应刻意不给 `objectKey`，
- * 存储布局不进读协议），出物页会明说这一点。
- * 代价：`POST /listings/:id/online` 在这条路径上不再被调用，原条会留在「已售出」/「已下架」里，
- * 用户要自己决定怎么处理它 —— 这是拍板接受的取舍，不是漏做。
+ * **「再次上架」（已售出）与「重新上架」（已下架）都走服务端 `POST /listings/:id/relist`**：
+ * 服务端在事务内复制原商品的文案字段与图片键，生成一条新的 `ACTIVE` 商品，原条保留在原处。
+ * 这样就不需要用户重新选图；按钮只负责调用接口、刷新列表，并按错误码给提示。
+ * 原商品仍可继续处理（删除等），不会因为重新上架而被改写。
  *
  * ## 其余保留的口径
  *
@@ -657,7 +654,7 @@ export default function MyList() {
         if (epoch !== loadEpoch.current) return
         toast(relistErrorText(error))
       } finally {
-        setRelistBusy(null)
+        setRelistBusy((current) => (current === row.listing.id ? null : current))
       }
     })()
   }

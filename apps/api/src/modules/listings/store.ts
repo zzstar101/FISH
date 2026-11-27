@@ -585,6 +585,8 @@ async function readUpdateTarget(
  * 两者都必须有「卖家串行锁 → 内容窗口查重 → 占 listing_no → listings + 审核记录 + 图片 + job」。
  *
  * `excludeListingId` 只给 relist 用：源商品可能就在 5 秒窗口内，不能再被当成自己的重复。
+ * `skipDuplicateCheck` 也只给 relist 用：relist 已在锁内按完整快照做幂等判定，不能再套一层
+ * 只比较标题/价格/分类的内容窗口，否则两个不同的源商品会被误判成同一条。
  */
 async function insertListingRecord(
   tx: ListingDbTransaction,
@@ -750,6 +752,8 @@ export function createSqlListingStore(db: Db): ListingStore {
           .where(eq(listingImages.listingId, record.sourceId))
           .orderBy(asc(listingImages.sortOrder))
         const objectKeys = images.map((image) => image.objectKey)
+        // 没有图片的旧数据不能复制成新商品：createListing 的契约要求至少 1 张图。
+        if (objectKeys.length === 0) return { kind: 'not-relistable' as const }
         // 私有审核图不能复制到一个公开商品上（#733 验收：源商品仍有 listing-review-media/ 时拒绝）。
         if (objectKeys.some(isListingReviewMediaKey)) return { kind: 'review-media' as const }
 
@@ -776,6 +780,8 @@ export function createSqlListingStore(db: Db): ListingStore {
               eq(listings.negotiable, source.negotiable),
               eq(listings.free, source.free),
               eq(listings.listingType, 'SALE'),
+              eq(listings.status, 'ACTIVE'),
+              eq(listings.moderationStatus, 'APPROVED'),
               gt(listings.createdAt, record.duplicateWindowStart),
               ne(listings.id, record.sourceId),
             ),
