@@ -22,7 +22,7 @@ import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { and, eq, inArray, like, sql } from 'drizzle-orm'
 import { legacyMediaToken } from '../uploads/legacy-url'
 import { createListingService, ListingServiceError } from './service'
-import type { CreateListingRecord, FeedCursorKey, ListingStore } from './store'
+import type { CreateListingRecord, FeedCursorKey, ListingStore, RelistListingRecord } from './store'
 import { createSqlListingStore } from './store'
 
 // 与 packages/db 的集成测试同一约定：没有 DATABASE_URL 就明确失败，而不是静默跳过。
@@ -213,6 +213,95 @@ test('发布在世界内写入商品、有序图片与 MATCH_LISTING job', async
     // 相同，所以首轮领取序 = 入队序）。反序会让首轮 MATCH 跑在向量落库之前，引擎按 M2 降级契约落
     // `ranking_version = 1`。重试/回收会推后 `run_at`，那种反转是已知边界（M4）。
     expect(queued.map((job) => job.type)).toEqual(['EMBED_LISTING', 'MATCH_LISTING'])
+  })
+})
+
+test('重新上架：复制 SOLD 源商品的字段、图片顺序与新 listing_no，生成新的 ACTIVE 商品', async () => {
+  await withSeller(async (sellerId) => {
+    const source = record(sellerId, {
+      objectKeys: [`listings/${sellerId}/a.jpg`, `listings/${sellerId}/b.jpg`],
+      moderationStatus: 'APPROVED',
+    })
+    await store.createListingAtomic(source)
+    await db.update(listings).set({ status: 'SOLD' }).where(eq(listings.id, source.id))
+    const [sourceRow] = await db.select().from(listings).where(eq(listings.id, source.id))
+    if (!sourceRow) throw new Error('源商品不存在')
+
+    const input: RelistListingRecord = {
+      id: newId(),
+      sourceId: source.id,
+      sellerId,
+      expectedUpdatedAt: sourceRow.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    }
+    const result = await store.relistListingAtomic(input)
+    expect(result).toEqual({ kind: 'created', listingId: input.id })
+
+    const [copy] = await db.select().from(listings).where(eq(listings.id, input.id))
+    expect(copy).toMatchObject({
+      status: 'ACTIVE',
+      title: sourceRow.title,
+      description: sourceRow.description,
+      priceCents: sourceRow.priceCents,
+      category: sourceRow.category,
+      condition: sourceRow.condition,
+      sellerId,
+    })
+    expect(copy?.listingNo).not.toBe(sourceRow.listingNo)
+
+    const images = await db
+      .select({ objectKey: listingImages.objectKey, sortOrder: listingImages.sortOrder })
+      .from(listingImages)
+      .where(eq(listingImages.listingId, input.id))
+      .orderBy(listingImages.sortOrder)
+    expect(images).toEqual([
+      { objectKey: `listings/${sellerId}/a.jpg`, sortOrder: 0 },
+      { objectKey: `listings/${sellerId}/b.jpg`, sortOrder: 1 },
+    ])
+  })
+})
+
+test('重新上架后编辑共享图片：源商品仍在引用，不得登记为待删（#476 回归）', async () => {
+  await withSeller(async (sellerId) => {
+    const publicKey = (name: string) =>
+      `listings/${encodePublicId(PUBLIC_ID_PREFIX.user, sellerId)}/${encodePublicId(PUBLIC_ID_PREFIX.media, newId())}.${name}`
+    const shared = publicKey('jpg')
+    const removedFromCopy = publicKey('png')
+    const source = record(sellerId, {
+      objectKeys: [shared, removedFromCopy],
+      moderationStatus: 'APPROVED',
+    })
+    await store.createListingAtomic(source)
+    await db.update(listings).set({ status: 'SOLD' }).where(eq(listings.id, source.id))
+    const [sourceRow] = await db.select().from(listings).where(eq(listings.id, source.id))
+    if (!sourceRow) throw new Error('源商品不存在')
+
+    const copyId = newId()
+    const relisted = await store.relistListingAtomic({
+      id: copyId,
+      sourceId: source.id,
+      sellerId,
+      expectedUpdatedAt: sourceRow.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    })
+    expect(relisted).toEqual({ kind: 'created', listingId: copyId })
+
+    // 编辑新商品时只保留 shared，摘掉 removedFromCopy；源商品仍引用 shared，不能进待删台账。
+    const result = await store.updateListingAtomic({
+      id: copyId,
+      sellerId,
+      objectKeys: [shared],
+      apply: () => ({ kind: 'write' as const, fields: { title: '编辑副本' } }),
+    })
+    expect(result).toEqual({ kind: 'updated' })
+
+    const pending = await db
+      .select({ objectKey: listingImageDeletions.objectKey })
+      .from(listingImageDeletions)
+      .where(inArray(listingImageDeletions.objectKey, [shared, removedFromCopy]))
+    expect(pending.map((row) => row.objectKey)).toEqual([removedFromCopy])
   })
 })
 

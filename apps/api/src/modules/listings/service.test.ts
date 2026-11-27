@@ -19,6 +19,7 @@ import type {
   ListingRow,
   ListingStore,
   ListingUpdateTarget,
+  RelistListingRecord,
   SellerRow,
   UpdateListingFields,
 } from './store'
@@ -143,6 +144,7 @@ function fakeStore(overrides: Partial<ListingStore> = {}): ListingStore {
   return {
     legacyUserIds: async () => [],
     createListingAtomic: async () => ({ kind: 'created', listingId: LISTING_ID }),
+    relistListingAtomic: async () => ({ kind: 'created', listingId: LISTING_ID }),
     enqueueMatchJob: async () => {},
     findDetail: async () => ({
       listing: listingRow(),
@@ -986,6 +988,123 @@ describe('createListing', () => {
     expect(result.created).toBe(false)
     // 去重窗口 = now - 5s（与 #7 已合并的实现同一个窗口）
     expect(received.record?.duplicateWindowStart.toISOString()).toBe('2026-09-12T03:40:05.000Z')
+    expect(enqueued).toEqual([LISTING_ID])
+  })
+})
+
+describe('relistListing', () => {
+  const imageA = `listings/${SELLER_ID}/01930000-0000-7000-8000-0000000000a1.jpg`
+  const imageB = `listings/${SELLER_ID}/01930000-0000-7000-8000-0000000000a2.jpg`
+
+  function sourceDetail(overrides: Partial<ListingRow> = {}, images = [imageRow(0, imageA)]) {
+    return {
+      listing: listingRow({ status: 'SOLD', ...overrides }),
+      seller: sellerRow(),
+      images,
+      wants: 0,
+      views: 0,
+    }
+  }
+
+  test('从 SOLD 源商品复制字段与有序图片键，返回新商品详情', async () => {
+    const received: RelistListingRecord[] = []
+    const service = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({
+        findDetail: async () => sourceDetail({}, [imageRow(1, imageB), imageRow(0, imageA)]),
+        relistListingAtomic: async (record) => {
+          received.push(record)
+          return { kind: 'created', listingId: LISTING_ID }
+        },
+      }),
+      now: () => CREATED_AT,
+    })
+
+    const result = await service.relistListing(SELLER_ID, LISTING_ID)
+
+    expect(result.created).toBe(true)
+    expect(result.detail.id).toBe(encodePublicId(PUBLIC_ID_PREFIX.listing, LISTING_ID))
+    expect(received[0]).toMatchObject({
+      sourceId: LISTING_ID,
+      sellerId: SELLER_ID,
+      moderationStatus: 'APPROVED',
+    })
+    expect(received[0]?.duplicateWindowStart.toISOString()).toBe('2026-09-12T03:40:05.000Z')
+  })
+
+  test('他人商品按 404 处理，不泄漏存在性', async () => {
+    const service = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({
+        findDetail: async () => sourceDetail({ sellerId: OTHER_ID }),
+      }),
+    })
+
+    const error = await expectServiceError(() => service.relistListing(SELLER_ID, LISTING_ID))
+    expect(error.status).toBe(404)
+    expect(error.code).toBe('LISTING_NOT_FOUND')
+  })
+
+  test('ACTIVE / 审核中的商品不能再次上架', async () => {
+    const active = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({ findDetail: async () => sourceDetail({ status: 'ACTIVE' }) }),
+    })
+    expect((await expectServiceError(() => active.relistListing(SELLER_ID, LISTING_ID))).code).toBe(
+      'LISTING_NOT_EDITABLE',
+    )
+
+    const review = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({
+        findDetail: async () => sourceDetail({ moderationStatus: 'REVIEW' }),
+      }),
+    })
+    expect((await expectServiceError(() => review.relistListing(SELLER_ID, LISTING_ID))).code).toBe(
+      'LISTING_NOT_EDITABLE',
+    )
+  })
+
+  test('治理下架的商品拒绝再次上架', async () => {
+    const service = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({
+        findDetail: async () => sourceDetail({ governanceDelistedAt: CREATED_AT }),
+      }),
+    })
+
+    const error = await expectServiceError(() => service.relistListing(SELLER_ID, LISTING_ID))
+    expect(error.status).toBe(409)
+    expect(error.code).toBe('LISTING_GOVERNANCE_BLOCKED')
+  })
+
+  test('源商品仍有未结算的私有审核图时拒绝，不复制私有键', async () => {
+    const privateKey = `listing-review-media/${encodePublicId(PUBLIC_ID_PREFIX.user, SELLER_ID)}/${encodePublicId(PUBLIC_ID_PREFIX.media, '01930000-0000-7000-8000-0000000000a3')}.jpg`
+    const service = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({ findDetail: async () => sourceDetail({}, [imageRow(0, privateKey)]) }),
+    })
+
+    const error = await expectServiceError(() => service.relistListing(SELLER_ID, LISTING_ID))
+    expect(error.status).toBe(409)
+    expect(error.code).toBe('LISTING_NOT_EDITABLE')
+  })
+
+  test('重复点击命中 5 秒窗口时返回已有商品并补投匹配 job', async () => {
+    const enqueued: string[] = []
+    const service = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({
+        findDetail: async () => sourceDetail(),
+        relistListingAtomic: async () => ({ kind: 'duplicate', listingId: LISTING_ID }),
+        enqueueMatchJob: async (listingId) => {
+          enqueued.push(listingId)
+        },
+      }),
+    })
+
+    const result = await service.relistListing(SELLER_ID, LISTING_ID)
+    expect(result.created).toBe(false)
     expect(enqueued).toEqual([LISTING_ID])
   })
 })
