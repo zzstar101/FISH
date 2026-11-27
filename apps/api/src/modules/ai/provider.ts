@@ -55,11 +55,11 @@ export type PolishProvider = {
   complete(prompt: { system: string; user: string }): Promise<PolishCompletion>
 }
 
-function isAbortError(error: unknown): boolean {
+export function isAbortError(error: unknown): boolean {
   return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
 }
 
-function readContent(payload: unknown): { content: string; finishReason: string | null } {
+export function readContent(payload: unknown): { content: string; finishReason: string | null } {
   if (typeof payload !== 'object' || payload === null) throw new AiUpstreamError('bad_payload')
   const choices = (payload as { choices?: unknown }).choices
   if (!Array.isArray(choices) || choices.length === 0) throw new AiUpstreamError('bad_payload')
@@ -90,7 +90,7 @@ function splitSegments(content: string): string[] {
   return segments.slice(0, AI_POLISH_CANDIDATE_MAX)
 }
 
-function readUsage(payload: unknown): PolishUsage {
+export function readUsage(payload: unknown): PolishUsage {
   if (typeof payload !== 'object' || payload === null) return {}
   const usage = (payload as { usage?: unknown }).usage
   if (typeof usage !== 'object' || usage === null) return {}

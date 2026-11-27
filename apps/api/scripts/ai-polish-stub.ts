@@ -1,9 +1,12 @@
 /**
- * AI 润色的假模型服务（#141）。真 HTTP 服务，不是进程内桩——所以 `stub` 与 `live`
- * 走的是同一段 provider 代码，只有 base_url 不同。
+ * AI 假模型服务（#141 润色 / #735 图片识别草稿）。真 HTTP 服务，不是进程内桩——所以
+ * `stub` 与 `live` 走的是同一段 provider 代码，只有 base_url 不同。
  *
- * **必须故意返回脏数据**：三条候选里只有第一条干净，第二条超 500 字、第三条带原文没有的新数字。
+ * **润色必须故意返回脏数据**：三条候选里只有第一条干净，第二条超 500 字、第三条带原文没有的新数字。
  * 理想格式的 stub 会让脱敏回填 / 长度 / 数字三层过滤在 CI 里从未被执行过——"全绿骗人"。
+ *
+ * **识别草稿返回四个字段 + 一个越界的 `priceCents`**：前端与契约都没有价格写回路径，
+ * stub 故意带上它，端到端测试才能证明"价格永远不会被填进去"。
  *
  * 本地联调（#142）：
  *   bun apps/api/scripts/ai-polish-stub.ts
@@ -45,12 +48,38 @@ function cleanCandidate(description: string): string {
     : description
 }
 
-export type StubChatRequest = { messages?: { role: string; content: string }[] }
+export type StubChatContentPart =
+  | { type: 'text'; text?: string }
+  | { type: 'image_url'; image_url?: { url?: string } }
+
+export type StubChatMessage = { role: string; content: string | StubChatContentPart[] }
+
+export type StubChatRequest = { messages?: StubChatMessage[] }
 
 export type AiPolishStub = {
   fetch(request: Request): Promise<Response>
-  /** 收到的请求体，测试用来断言"送上游的文本已经脱敏"。 */
+  /** 收到的请求体，测试用来断言"送上游的文本已经脱敏"与"草稿带上了图片 data URL"。 */
   received: StubChatRequest[]
+}
+
+/** 多模态消息里的文本段；测试与 stub 自身共用，避免各自解析一套形状。 */
+export function stubTextOf(message: StubChatMessage | undefined): string {
+  if (!message) return ''
+  if (typeof message.content === 'string') return message.content
+  return message.content
+    .filter((part): part is { type: 'text'; text?: string } => part.type === 'text')
+    .map((part) => part.text ?? '')
+    .join('\n')
+}
+
+/** 识别草稿的固定返回：内容与图片无关，只用于演示链路与断言"价格不写回"。 */
+const DRAFT_STUB_FIELDS = {
+  title: '无线键盘 白色 九成新',
+  description:
+    '【物品】无线键盘，白色，九成新\n【状态】外观如图，按键完整\n【规格】白色 / 含键盘本体\n【备注】瑕疵与配件以实拍为准',
+  category: 'DIGITAL',
+  condition: 'LIKE_NEW',
+  priceCents: 19900,
 }
 
 export function createAiPolishStub(): AiPolishStub {
@@ -63,7 +92,24 @@ export function createAiPolishStub(): AiPolishStub {
       const body = (await request.json().catch(() => null)) as StubChatRequest | null
       if (body) received.push(body)
 
-      const user = body?.messages?.find((message) => message.role === 'user')?.content ?? ''
+      const userMessage = body?.messages?.find((message) => message.role === 'user')
+      const isDraft =
+        Array.isArray(userMessage?.content) &&
+        userMessage.content.some((part) => part.type === 'image_url')
+
+      if (isDraft) {
+        return Response.json({
+          choices: [
+            {
+              message: { content: JSON.stringify(DRAFT_STUB_FIELDS) },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: { prompt_tokens: 320, completion_tokens: 180 },
+        })
+      }
+
+      const user = stubTextOf(userMessage)
       const description = user.split('原始描述：').at(-1)?.trim() ?? user
 
       const content = [cleanCandidate(description), LONG_CANDIDATE, INVENTED_NUMBER_CANDIDATE].join(

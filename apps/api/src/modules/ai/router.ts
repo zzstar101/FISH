@@ -1,14 +1,19 @@
 import { AI_ROUTES } from '@fish/contracts/ai/routes'
-import { AiPolishCandidatesRequestSchema } from '@fish/contracts/ai/schema'
+import {
+  AiListingDraftRequestSchema,
+  AiPolishCandidatesRequestSchema,
+} from '@fish/contracts/ai/schema'
 import { errorBody, validationDetails } from '@fish/contracts/system/error'
 import type { Context, MiddlewareHandler } from 'hono'
 import { Hono } from 'hono'
 import type { AuthVariables } from '../auth/middleware'
 import type { RestrictionGuard } from '../governance/guard'
+import { type AiListingDraftService, AiListingDraftServiceError } from './draft-service'
 import { type AiPolishService, AiPolishServiceError } from './service'
 
 export type AiPolishRouterOptions = {
   service: AiPolishService
+  draftService: AiListingDraftService
   /**
    * 端点整体要求登录（未登录 401，不给匿名者烧配额）。**不能用 `router.use('*', requireAuth)`**：
    * 本 router 挂在根路径，`use('*')` 会波及同进程其它根级路由。
@@ -36,6 +41,18 @@ function toErrorResponse(c: Context, error: unknown): Response {
       error.status,
     )
   }
+  if (error instanceof AiListingDraftServiceError) {
+    // 草稿的 422 由 service 在对象键校验时抛出，带 `field:'objectKeys'` 供客户端定位。
+    return c.json(
+      errorBody(
+        error.code,
+        error.message,
+        error.field === undefined ? undefined : [{ field: error.field, message: error.message }],
+        error.retryAfterSeconds,
+      ),
+      error.status,
+    )
+  }
   throw error
 }
 
@@ -60,6 +77,27 @@ export function createAiPolishRouter(options: AiPolishRouterOptions) {
 
     try {
       const body = await options.service.polishCandidates({
+        userId: c.get('userId'),
+        ...parsed.data,
+      })
+      return c.json(body, 200)
+    } catch (error) {
+      return toErrorResponse(c, error)
+    }
+  })
+
+  router.post(AI_ROUTES.listingDraft, options.requireAuth, options.guard.write, async (c) => {
+    // 只收 objectKeys（1~3），价格/成色等字段不在请求里：客户端没有“让模型写价格”的入口。
+    const parsed = AiListingDraftRequestSchema.safeParse(await readJson(c))
+    if (!parsed.success) {
+      return c.json(
+        errorBody('VALIDATION_FAILED', '请求参数不合法', validationDetails(parsed.error.issues)),
+        422,
+      )
+    }
+
+    try {
+      const body = await options.draftService.draft({
         userId: c.get('userId'),
         ...parsed.data,
       })

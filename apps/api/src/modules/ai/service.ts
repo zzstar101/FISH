@@ -45,14 +45,14 @@ export type AiPolishService = {
 }
 
 /** 模型名用于落表：stub 不是真模型，如实记为 `stub`，免得事后把它当成一次真实调用。 */
-function modelFor(env: AiPolishEnv): string {
+export function modelFor(env: AiPolishEnv): string {
   return env.transport === 'live' ? env.model : 'stub'
 }
 
 /**
  * 运行期兜底：正常路径在装配层启动时就失败了，这里只是不把"配置缺失"误报成上游故障。
  */
-function isConfigured(env: AiPolishEnv): boolean {
+export function isConfigured(env: AiPolishEnv): boolean {
   if (env.baseUrl.trim().length === 0) return false
   if (env.transport === 'live') {
     return env.apiKey.trim().length > 0 && env.model.trim().length > 0
@@ -116,6 +116,7 @@ export function createAiPolishService(deps: AiPolishServiceDeps): AiPolishServic
       // 2 配额占位：通过检查后立刻落占位行，"上游失败也扣配额"由这一步保证。
       const reserved = await deps.store.reserve({
         userId: input.userId,
+        kind: 'POLISH',
         inputChars: input.title.length + input.description.length,
         model: modelFor(deps.env),
         promptVersion: PROMPT_VERSION,

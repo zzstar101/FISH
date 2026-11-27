@@ -146,6 +146,8 @@ describe('出物页换号清场', () => {
       existingPhotos: [],
       editState: 'idle',
       polish: { phase: 'idle' },
+      draft: { phase: 'idle' },
+      aiFields: [],
       cooldown: null,
       fieldErrors: {},
       blockMessage: '',
@@ -622,11 +624,14 @@ describe('预填交接（再次上架 / 重新上架）的接线', () => {
     expect(branch).toContain("setEditState('idle')")
     expect(branch).toContain('resetForm()')
     // 提交走新建（`editing = editId !== null`），预填草稿不会变成 PATCH
-    expect(branch).toContain('applyDraft(handoff.draft)')
+    expect(branch).toContain('applySellDraft(handoff.draft)')
   })
 
-  test('applyDraft 只灌文字字段：一次 setPhotos 都不能有', async () => {
-    const apply = await pageSlice('const applyDraft = (draft: SellDraft) => {', 'const resetForm')
+  test('applySellDraft 只灌文字字段：一次 setPhotos 都不能有', async () => {
+    const apply = await pageSlice(
+      'const applySellDraft = (draft: SellDraft) => {',
+      'const resetForm',
+    )
     expect(apply).not.toContain('setPhotos')
     expect(apply).not.toContain('setSelectedPhotos')
     expect(apply).toContain('setTitle(draft.title)')
