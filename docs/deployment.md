@@ -317,8 +317,9 @@ TENCENT_CLOUD_SECRET_KEY=...
 
 默认 `none`：不发任何外部请求，本地 / CI 与未接 EdgeOne 的部署行为不变。`edgeone` 时每轮清理把本批
 成功删除的公开键合并成**一次** `CreatePurgeTask`（`Type=purge_url`，URL 为 `S3_PUBLIC_URL/<key>`）；
-刷新失败只写日志、不回滚对象删除，**失败键对应的台账行**保留到下一轮重试（对象删除幂等，节点缓存最多
-1 小时后自然过期；`FailedList` 部分失败也只保留失败 URL 对应的行，其余行照常删台账）。
+刷新失败只写日志、不回滚对象删除：失败键从对象删除队列移到**独立的刷新重试队列**
+（`listing_image_deletions.next_attempt_at`），到期只补刷新、不再重删对象，因此不会占住后续对象删除的批次头部
+（节点缓存最多 1 小时后自然过期；`FailedList` 部分失败也只把失败 URL 对应的键移入重试队列，其余行照常删台账）。
 
 **staging 前缀要配生命周期过期（#483 审查响应）**：confirm 刻意不删 staging 源对象（保守
 选择，非重试安全的必要条件——final 键已存在时 confirm 幂等成功、不依赖 staging 存活），

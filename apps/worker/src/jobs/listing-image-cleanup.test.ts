@@ -6,9 +6,9 @@ import { listingImages, listings } from '@fish/db/schema/listings'
 import { users } from '@fish/db/schema/users'
 import { reserveTestListingNo } from '@fish/db/testing/listing-no'
 import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
-import { eq, inArray, like } from 'drizzle-orm'
+import { and, eq, inArray, isNull, like } from 'drizzle-orm'
 import type { WorkerMediaStorage } from '../media-storage'
-import { cleanupRemovedListingImages } from './listing-image-cleanup'
+import { CDN_PURGE_RETRY_DELAY_MS, cleanupRemovedListingImages } from './listing-image-cleanup'
 
 // 与 #322 文本侧同一约定：没有 DATABASE_URL 就明确失败，而不是静默跳过。
 const databaseUrl = process.env.DATABASE_URL
@@ -459,7 +459,7 @@ describe('cleanupRemovedListingImages', () => {
     expect(lines.some((line) => line.includes('商品图台账行删除失败'))).toBe(true)
   })
 
-  test('CDN 刷新失败只记日志：对象照常删除，台账行保留到下一轮重试（#509）', async () => {
+  test('CDN 刷新失败只记日志：对象照常删除，移到刷新重试队列（#509）', async () => {
     const key = makePublicKey()
     await registerDeletion(key, removedAt(30))
 
@@ -480,12 +480,12 @@ describe('cleanupRemovedListingImages', () => {
     expect(await deletionRowCount(key)).toBe(1)
     expect(lines.some((line) => line.includes('CDN 缓存刷新失败'))).toBe(true)
 
-    // 下一轮 EdgeOne 恢复后，同一行被重新处理（对象删除幂等），刷新成功才删台账。
+    // 下一轮 EdgeOne 恢复后，到期重试只补刷新、不再走对象删除队列。
     const purges: string[][] = []
     const retried = await cleanupRemovedListingImages({
       db,
       storage: recordingStorage([]),
-      now: NOW,
+      now: new Date(NOW.getTime() + CDN_PURGE_RETRY_DELAY_MS),
       purge: {
         async purgeKeys(keys) {
           purges.push([...keys])
@@ -494,7 +494,7 @@ describe('cleanupRemovedListingImages', () => {
       },
     })
 
-    expect(retried).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(retried).toEqual({ scanned: 0, deleted: 0, failed: 0 })
     expect(purges).toEqual([[key]])
     expect(await deletionRowCount(key)).toBe(0)
   })
@@ -527,7 +527,7 @@ describe('cleanupRemovedListingImages', () => {
     const retried = await cleanupRemovedListingImages({
       db,
       storage: recordingStorage([]),
-      now: NOW,
+      now: new Date(NOW.getTime() + CDN_PURGE_RETRY_DELAY_MS),
       purge: {
         async purgeKeys(keys) {
           retriedPurges.push([...keys])
@@ -536,8 +536,62 @@ describe('cleanupRemovedListingImages', () => {
       },
     })
 
-    expect(retried).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(retried).toEqual({ scanned: 0, deleted: 0, failed: 0 })
     expect(retriedPurges).toEqual([[failedKey]])
     expect(await deletionRowCount(failedKey)).toBe(0)
+  })
+
+  test('超过批次上限的刷新失败行不阻塞后续对象删除（#509 批次饥饿）', async () => {
+    const keys = Array.from({ length: 101 }, () => makePublicKey())
+    await db
+      .insert(listingImageDeletions)
+      .values(keys.map((objectKey) => ({ objectKey, removedAt: removedAt(30) })))
+
+    const failingPurge = {
+      async purgeKeys(): Promise<readonly string[]> {
+        throw new Error('EdgeOne 持续不可用')
+      },
+    }
+    const { result } = await captureConsoleError(() =>
+      cleanupRemovedListingImages({
+        db,
+        storage: recordingStorage([]),
+        now: NOW,
+        purge: failingPurge,
+        limit: 100,
+      }),
+    )
+
+    // 首轮删前 100 个对象；100 条刷新失败的台账行全部移到 next_attempt_at，不会占住下一批头部。
+    expect(result).toEqual({ scanned: 100, deleted: 100, failed: 0 })
+    expect(
+      await db.$count(listingImageDeletions, inArray(listingImageDeletions.objectKey, keys)),
+    ).toBe(101)
+
+    const second = await captureConsoleError(() =>
+      cleanupRemovedListingImages({
+        db,
+        storage: recordingStorage([]),
+        now: new Date(NOW.getTime() + CDN_PURGE_RETRY_DELAY_MS),
+        purge: failingPurge,
+        limit: 100,
+      }),
+    )
+
+    // 第二轮对象删除队列只看到第 101 条，证明失败行没有把队列卡死（刷新重试在另一个批次里继续失败）。
+    expect(second.result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    // 101 个对象都已删除；101 条台账行都带着 next_attempt_at 留在刷新重试队列，没有一条回到对象删除队列。
+    expect(
+      await db.$count(listingImageDeletions, inArray(listingImageDeletions.objectKey, keys)),
+    ).toBe(101)
+    expect(
+      await db.$count(
+        listingImageDeletions,
+        and(
+          inArray(listingImageDeletions.objectKey, keys),
+          isNull(listingImageDeletions.nextAttemptAt),
+        ),
+      ),
+    ).toBe(0)
   })
 })
