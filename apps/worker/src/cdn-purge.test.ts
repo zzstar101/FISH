@@ -97,7 +97,7 @@ describe('createEdgeOnePurger（#509）', () => {
     expect(calls).toBe(0)
   })
 
-  test('部分失败只写日志，不抛给删除路径', async () => {
+  test('部分失败返回失败键并写日志，不抛给删除路径', async () => {
     const lines: string[] = []
     const originalError = console.error
     console.error = (...args: unknown[]) => {
@@ -120,7 +120,8 @@ describe('createEdgeOnePurger（#509）', () => {
           },
         },
       })
-      await purger.purgeKeys(['listings/usr_a/med_1.jpg'])
+      const failedKeys = await purger.purgeKeys(['listings/usr_a/med_1.jpg'])
+      expect(failedKeys).toEqual(['listings/usr_a/med_1.jpg'])
     } finally {
       console.error = originalError
     }

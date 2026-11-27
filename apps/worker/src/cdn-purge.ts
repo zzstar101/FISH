@@ -22,9 +22,10 @@ const DEFAULT_PROTOCOL = 'https:'
 export type CdnPurger = {
   /**
    * 刷新一批**已删除**公开对象键的缓存；键为空时什么都不做。
-   * 整次请求失败（网络 / 鉴权 / 配额）会抛给调用方；`FailedList` 部分失败只记日志、不抛。
+   * 返回**未能刷新**的对象键（空数组 = 全部成功）；整次请求失败（网络 / 鉴权 / 配额）会抛给调用方。
+   * 部分失败（`FailedList`）也通过返回值表达，调用方据此保留对应台账行重试。
    */
-  purgeKeys(objectKeys: readonly string[]): Promise<void>
+  purgeKeys(objectKeys: readonly string[]): Promise<readonly string[]>
 }
 
 /** 只声明本层用到的字段：SDK 模型类型不泄漏给调用方（与内容审核 provider 同一口径）。 */
@@ -48,20 +49,32 @@ export function createEdgeOnePurger(input: {
 }): CdnPurger {
   return {
     async purgeKeys(objectKeys) {
-      const targets = [...new Set(objectKeys)].map((key) =>
-        publicObjectUrl(input.publicBaseUrl, key),
-      )
-      if (targets.length === 0) return
+      const keys = [...new Set(objectKeys)]
+      const targets = keys.map((key) => publicObjectUrl(input.publicBaseUrl, key))
+      if (targets.length === 0) return []
       const response = await input.client.CreatePurgeTask({
         ZoneId: input.zoneId,
         Type: 'purge_url',
         Targets: targets,
       })
       const failed = response.FailedList ?? []
-      if (failed.length > 0) {
-        const detail = failed.map((item) => `${item.Targets.join(',')}：${item.Reason}`).join('；')
-        console.error(`[worker] EdgeOne 缓存刷新部分失败：${detail}`)
+      if (failed.length === 0) return []
+
+      const keyByTarget = new Map<string, string>()
+      keys.forEach((key, index) => {
+        const target = targets[index]
+        if (target !== undefined) keyByTarget.set(target, key)
+      })
+      const failedKeys = new Set<string>()
+      for (const item of failed) {
+        for (const target of item.Targets) {
+          const key = keyByTarget.get(target)
+          if (key) failedKeys.add(key)
+        }
       }
+      const detail = failed.map((item) => `${item.Targets.join(',')}：${item.Reason}`).join('；')
+      console.error(`[worker] EdgeOne 缓存刷新部分失败：${detail}`)
+      return [...failedKeys]
     },
   }
 }

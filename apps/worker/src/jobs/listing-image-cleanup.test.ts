@@ -359,6 +359,7 @@ describe('cleanupRemovedListingImages', () => {
       purge: {
         async purgeKeys(keys) {
           purges.push([...keys])
+          return []
         },
       },
     })
@@ -380,6 +381,7 @@ describe('cleanupRemovedListingImages', () => {
       purge: {
         async purgeKeys(keys) {
           purges.push([...keys])
+          return []
         },
       },
     })
@@ -402,6 +404,7 @@ describe('cleanupRemovedListingImages', () => {
       purge: {
         async purgeKeys(keys) {
           purges.push([...keys])
+          return []
         },
       },
     })
@@ -442,6 +445,7 @@ describe('cleanupRemovedListingImages', () => {
         purge: {
           async purgeKeys(keys) {
             purges.push([...keys])
+            return []
           },
         },
       }),
@@ -485,6 +489,7 @@ describe('cleanupRemovedListingImages', () => {
       purge: {
         async purgeKeys(keys) {
           purges.push([...keys])
+          return []
         },
       },
     })
@@ -492,5 +497,47 @@ describe('cleanupRemovedListingImages', () => {
     expect(retried).toEqual({ scanned: 1, deleted: 1, failed: 0 })
     expect(purges).toEqual([[key]])
     expect(await deletionRowCount(key)).toBe(0)
+  })
+
+  test('CDN 部分失败（FailedList）：只保留失败键的台账行并重试（#509）', async () => {
+    const okKey = makePublicKey()
+    const failedKey = makePublicKey()
+    await registerDeletion(okKey, removedAt(31))
+    await registerDeletion(failedKey, removedAt(30))
+
+    const purges: string[][] = []
+    const first = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+          return [failedKey]
+        },
+      },
+    })
+
+    expect(first).toEqual({ scanned: 2, deleted: 2, failed: 0 })
+    expect(await deletionRowCount(okKey)).toBe(0)
+    expect(await deletionRowCount(failedKey)).toBe(1)
+    expect(purges).toEqual([[okKey, failedKey]])
+
+    const retriedPurges: string[][] = []
+    const retried = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          retriedPurges.push([...keys])
+          return []
+        },
+      },
+    })
+
+    expect(retried).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(retriedPurges).toEqual([[failedKey]])
+    expect(await deletionRowCount(failedKey)).toBe(0)
   })
 })

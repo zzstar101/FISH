@@ -297,8 +297,10 @@ COS 桶 `yxy-1495664377`（站点 ID `zone-3wwbkh30yyhh`），节点缓存 **1 �
   （虚拟主机风格、`S3_ENDPOINT` 写桶域名等结论同样适用）。
 - 缓存规则：`listings/*` 按 1 小时缓存、忽略 URL 参数；`listing-media/*`、`listing-review-media/*`、
   `transaction-review-media/*` 等私有前缀不要缓存（它们本来就不在匿名读白名单里，见上文）。
+- 生产 `S3_PUBLIC_URL` 写 `https://s3.yuxiaoyingai.com`（不带 `/fish` 前缀；通用示例里的 `/fish` 是
+  自建 MinIO 的公共前缀）。刷新 URL 就是 `S3_PUBLIC_URL/<key>`，与上面的 `listings/*` 缓存规则对得上。
 - 证书：改用 EdgeOne 的免费证书（在控制台为加速域名申请/托管），不要再让 §6 的 `certbot` 给这个域名续期；
-  证书切过去之后，§6 里 `s3.<域名>` 的证书段落可以删掉。
+  若不再需要自建 MinIO 的 `s3.<域名>` 反代，可删除 §6 对应的 s3 server 块（主站证书配置不要删）。
 - worker 的刷新开关（`CDN_PURGE_TRANSPORT` / `EDGEONE_ZONE_ID` 写进 `/srv/fish/.env`；腾讯云密钥与内容
   审核共用同一把，按 §4 放 `/etc/fish/tencent-cloud.env`，由 API 与 worker 两个 unit 的
   `EnvironmentFile` 注入——不要写进 `/srv/fish/.env`）：
@@ -315,7 +317,8 @@ TENCENT_CLOUD_SECRET_KEY=...
 
 默认 `none`：不发任何外部请求，本地 / CI 与未接 EdgeOne 的部署行为不变。`edgeone` 时每轮清理把本批
 成功删除的公开键合并成**一次** `CreatePurgeTask`（`Type=purge_url`，URL 为 `S3_PUBLIC_URL/<key>`）；
-刷新失败只写日志、不回滚对象删除，台账行保留到下一轮重试（对象删除幂等，节点缓存最多 1 小时后自然过期）。
+刷新失败只写日志、不回滚对象删除，**失败键对应的台账行**保留到下一轮重试（对象删除幂等，节点缓存最多
+1 小时后自然过期；`FailedList` 部分失败也只保留失败 URL 对应的行，其余行照常删台账）。
 
 **staging 前缀要配生命周期过期（#483 审查响应）**：confirm 刻意不删 staging 源对象（保守
 选择，非重试安全的必要条件——final 键已存在时 confirm 幂等成功、不依赖 staging 存活），
@@ -384,7 +387,8 @@ S3_PUBLIC_URL=https://s3.fish.example.com/fish
 **腾讯云密钥是例外**：`TENCENT_CLOUD_SECRET_ID/KEY` 自 #509 起 API（内容审核）与 worker（EdgeOne 缓存
 刷新）都要用，单独放 `/etc/fish/tencent-cloud.env`（同样 `root:root`、600），由 §5.1 / §5.2 两个 unit
 各自 `EnvironmentFile` 注入；升级时把 `api-mail.env` 里旧的 `TENCENT_CLOUD_*` 行删掉，避免两处各一份。
-`tencent-cloud.env` 与 `api-mail.env` 一样属于换机恢复必需项，请纳入 fish-ops 的配置备份（§10）。
+`tencent-cloud.env` 是**可选文件**：未接腾讯云（`CDN_PURGE_TRANSPORT=none`、`CONTENT_MODERATION_TRANSPORT=local`）
+时可以不存在，unit 里用 `EnvironmentFile=-` 前缀；接入 EdgeOne / 腾讯云审核时必须存在并纳入 fish-ops 的配置备份（§10）。
 以上密钥都不要写进 api/worker 共用的 `/srv/fish/.env`：那个文件在应用工作目录里，是 `git add`、镜像同步、
 "随手 cat 给同事"最容易顺手带上的位置。
 （这缩小的是**误提交 / 误扩散**面，不是权限边界：unit 是 `User=fish`，同 uid 的进程能从
@@ -733,9 +737,9 @@ Type=simple
 User=fish
 Group=fish
 WorkingDirectory=/srv/fish/apps/api
-# 通用配置来自 .env；邮件与面交码密钥（§4）仅注入 API；腾讯云密钥 API 与 worker 共用。
+# 通用配置来自 .env；邮件与面交码密钥（§4）仅注入 API；腾讯云密钥 API 与 worker 共用（文件可选）。
 EnvironmentFile=/etc/fish/api-mail.env
-EnvironmentFile=/etc/fish/tencent-cloud.env
+EnvironmentFile=-/etc/fish/tencent-cloud.env
 ExecStart=/usr/local/bin/bun --env-file=/srv/fish/.env /srv/fish/apps/api/src/index.ts
 Restart=always
 RestartSec=5
@@ -762,8 +766,8 @@ Type=simple
 User=fish
 Group=fish
 WorkingDirectory=/srv/fish/apps/worker
-# 腾讯云密钥（内容审核 + #509 EdgeOne 缓存刷新）与 API 共用同一个文件。
-EnvironmentFile=/etc/fish/tencent-cloud.env
+# 腾讯云密钥（内容审核 + #509 EdgeOne 缓存刷新）与 API 共用同一个文件（未接腾讯云时可不建）。
+EnvironmentFile=-/etc/fish/tencent-cloud.env
 ExecStart=/usr/local/bin/bun --env-file=/srv/fish/.env /srv/fish/apps/worker/src/index.ts
 Restart=always
 RestartSec=5

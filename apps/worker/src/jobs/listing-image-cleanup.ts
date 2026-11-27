@@ -59,7 +59,7 @@ export async function cleanupRemovedListingImages(input: {
   let failed = 0
   const deletedPublicKeys: string[] = []
   const rowsToRemove: string[] = []
-  let purgeSucceeded = true
+  let purgeResult: { failedKeys: ReadonlySet<string> } = { failedKeys: new Set() }
   try {
     for (const row of rows) {
       // 候选集已排除"查询那一刻仍被引用"的键；删对象前再复核一次，把窗口从整批缩到单行。
@@ -82,15 +82,14 @@ export async function cleanupRemovedListingImages(input: {
       if (isPublicListingKey(row.objectKey)) deletedPublicKeys.push(row.objectKey)
     }
   } finally {
-    // 循环中途抛错（如引用复核抛错）也要刷新已经删掉对象的公开键：这些行的台账已经消失，
-    // 下一轮不会再被捡起来，漏掉的刷新没有补偿机会（#509 审查）。
-    purgeSucceeded = await purgeDeletedPublicKeys(input.purge, deletedPublicKeys)
+    // 循环中途抛错（如引用复核抛错）也要刷新已经删掉对象的公开键：对象已删除，不刷新就没有补偿机会。
+    purgeResult = await purgeDeletedPublicKeys(input.purge, deletedPublicKeys)
   }
 
-  // 刷新失败时保留台账行：下一轮会再次走到这里（对象删除幂等），直到刷新成功为止（#509 可重试）。
-  if (!purgeSucceeded) return { scanned: rows.length, deleted, failed }
-
+  // 刷新失败（整次异常或 FailedList 部分失败）的公开键保留台账行：下一轮会再次走到这里
+  // （对象删除幂等），直到刷新成功为止；其余行照常删台账（#509 可重试）。
   for (const objectKey of rowsToRemove) {
+    if (purgeResult.failedKeys.has(objectKey)) continue
     try {
       await deleteListingImageDeletionRow(input.db, objectKey)
     } catch (error) {
@@ -107,21 +106,26 @@ export async function cleanupRemovedListingImages(input: {
 /**
  * 整批只发一次刷新请求（#509）；顺序按 `removed_at` 升序，与上面的删除顺序一致。
  *
- * 刷新失败不回滚对象删除：台账行会保留，下一轮重新尝试删除对象（幂等）并再次刷新；节点缓存
- * 最多 1 小时后自然过期。因为本函数在 `finally` 里调用，这里必须吞掉异常，否则会盖掉循环里的
- * 原始错误。返回是否成功，供调用方决定是否删除台账行。
+ * 刷新失败不回滚对象删除：返回失败的键，调用方保留对应台账行，下一轮重新尝试删除对象（幂等）
+ * 并再次刷新；节点缓存最多 1 小时后自然过期。因为本函数在 `finally` 里调用，这里必须吞掉异常，
+ * 否则会盖掉循环里的原始错误。
  */
 async function purgeDeletedPublicKeys(
   purge: CdnPurger | null | undefined,
   objectKeys: readonly string[],
-): Promise<boolean> {
-  if (!purge || objectKeys.length === 0) return true
+): Promise<{ failedKeys: ReadonlySet<string> }> {
+  if (!purge || objectKeys.length === 0) return { failedKeys: new Set() }
   try {
-    await purge.purgeKeys(objectKeys)
-    return true
+    const failedKeys = await purge.purgeKeys(objectKeys)
+    if (failedKeys.length > 0) {
+      console.error(
+        `[worker] 商品图 CDN 缓存刷新部分失败（${failedKeys.length}/${objectKeys.length} 个键），保留台账行重试`,
+      )
+    }
+    return { failedKeys: new Set(failedKeys) }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     console.error(`[worker] 商品图 CDN 缓存刷新失败（${objectKeys.length} 个键）：${detail}`)
-    return false
+    return { failedKeys: new Set(objectKeys) }
   }
 }
