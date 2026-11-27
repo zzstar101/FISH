@@ -384,6 +384,7 @@ S3_PUBLIC_URL=https://s3.fish.example.com/fish
 **腾讯云密钥是例外**：`TENCENT_CLOUD_SECRET_ID/KEY` 自 #509 起 API（内容审核）与 worker（EdgeOne 缓存
 刷新）都要用，单独放 `/etc/fish/tencent-cloud.env`（同样 `root:root`、600），由 §5.1 / §5.2 两个 unit
 各自 `EnvironmentFile` 注入；升级时把 `api-mail.env` 里旧的 `TENCENT_CLOUD_*` 行删掉，避免两处各一份。
+`tencent-cloud.env` 与 `api-mail.env` 一样属于换机恢复必需项，请纳入 fish-ops 的配置备份（§10）。
 以上密钥都不要写进 api/worker 共用的 `/srv/fish/.env`：那个文件在应用工作目录里，是 `git add`、镜像同步、
 "随手 cat 给同事"最容易顺手带上的位置。
 （这缩小的是**误提交 / 误扩散**面，不是权限边界：unit 是 `User=fish`，同 uid 的进程能从
