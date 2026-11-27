@@ -299,12 +299,16 @@ COS 桶 `yxy-1495664377`（站点 ID `zone-3wwbkh30yyhh`），节点缓存 **1 �
   `transaction-review-media/*` 等私有前缀不要缓存（它们本来就不在匿名读白名单里，见上文）。
 - 证书：改用 EdgeOne 的免费证书（在控制台为加速域名申请/托管），不要再让 §6 的 `certbot` 给这个域名续期；
   证书切过去之后，§6 里 `s3.<域名>` 的证书段落可以删掉。
-- worker 的刷新开关（写进 §4 的 `.env`）：
+- worker 的刷新开关（`CDN_PURGE_TRANSPORT` / `EDGEONE_ZONE_ID` 写进 `/srv/fish/.env`；腾讯云密钥与内容
+  审核共用同一把，按 §4 放 `/etc/fish/tencent-cloud.env`，由 API 与 worker 两个 unit 的
+  `EnvironmentFile` 注入——不要写进 `/srv/fish/.env`）：
 
 ```bash
+# /srv/fish/.env
 CDN_PURGE_TRANSPORT=edgeone
 EDGEONE_ZONE_ID=zone-3wwbkh30yyhh
-# 复用内容审核那把腾讯云密钥（需具备 EdgeOne 刷新权限）
+
+# /etc/fish/tencent-cloud.env（root:root、chmod 600；需具备 EdgeOne 刷新权限）
 TENCENT_CLOUD_SECRET_ID=...
 TENCENT_CLOUD_SECRET_KEY=...
 ```
@@ -374,10 +378,13 @@ S3_PUBLIC_URL=https://s3.fish.example.com/fish
 `S3_*` 即使 worker 用不到也必须存在；其中 8 项无默认值，`API_PORT` 有默认），
 缺一项进程直接启动失败——这是刻意的 fail-fast。
 
-下面这几项**只有 API 需要**（worker 只加载 `loadServerEnv`，见 `apps/worker/src/index.ts:2,9`），统一放
+下面这几项**只有 API 需要**（邮件、面交码、AI 润色、订阅消息模板），统一放
 `/etc/fish/api-mail.env`（`root:root`、`chmod 600`，由 §5.1 的 `EnvironmentFile` 注入）。
-文件名里的 `mail` 是历史遗留：自 #70 起它承载**全部** API 专属密钥。不要把它们写进
-api/worker 共用的 `/srv/fish/.env`：那个文件在应用工作目录里，是 `git add`、镜像同步、
+文件名里的 `mail` 是历史遗留：自 #70 起它承载**大部分** API 专属密钥。
+**腾讯云密钥是例外**：`TENCENT_CLOUD_SECRET_ID/KEY` 自 #509 起 API（内容审核）与 worker（EdgeOne 缓存
+刷新）都要用，单独放 `/etc/fish/tencent-cloud.env`（同样 `root:root`、600），由 §5.1 / §5.2 两个 unit
+各自 `EnvironmentFile` 注入；升级时把 `api-mail.env` 里旧的 `TENCENT_CLOUD_*` 行删掉，避免两处各一份。
+以上密钥都不要写进 api/worker 共用的 `/srv/fish/.env`：那个文件在应用工作目录里，是 `git add`、镜像同步、
 "随手 cat 给同事"最容易顺手带上的位置。
 （这缩小的是**误提交 / 误扩散**面，不是权限边界：unit 是 `User=fish`，同 uid 的进程能从
 `/proc/<pid>/environ` 读到注入后的值，所以应用代码被攻破时两种放法等价。此为 Linux 语义，
@@ -559,12 +566,13 @@ read -r  -p 'IMS（公开 UGC 图片）BizType: ' TENCENT_IMS_UGC_BIZ_TYPE
   printf 'TENCENT_TMS_UGC_BIZ_TYPE=%s\n' "$TENCENT_TMS_UGC_BIZ_TYPE"
   printf 'TENCENT_IMS_CHAT_BIZ_TYPE=%s\n' "$TENCENT_IMS_CHAT_BIZ_TYPE"
   printf 'TENCENT_IMS_UGC_BIZ_TYPE=%s\n' "$TENCENT_IMS_UGC_BIZ_TYPE"
-} | sudo tee -a /etc/fish/api-mail.env >/dev/null
+} | sudo tee -a /etc/fish/tencent-cloud.env >/dev/null
+sudo chown root:root /etc/fish/tencent-cloud.env && sudo chmod 600 /etc/fish/tencent-cloud.env
 unset TENCENT_CLOUD_SECRET_ID TENCENT_CLOUD_SECRET_KEY
 ```
 
-- 八项缺一即启动失败；SecretId / SecretKey 与其它密钥同处 `/etc/fish/api-mail.env`（`root:root`、
-  600），轮换后重启 API 生效，不影响存量数据。
+- 八项缺一即启动失败；SecretId / SecretKey 与其它腾讯云配置同处 `/etc/fish/tencent-cloud.env`
+  （`root:root`、600；API 与 worker 共用，见 §4），轮换后重启 API 与 worker 生效，不影响存量数据。
 - `TENCENT_CLOUD_REGION` 可选，默认 `ap-guangzhou`；应与存储/会话所在地域一致，跨境调用会明显变慢。
 - `TENCENT_TMS_BIZ_TYPE` / `TENCENT_IMS_BIZ_TYPE` 是腾讯云控制台按业务创建的两个策略号（文本、图片
   各一），会作为审核结果的 `policyVersion` 记录，便于事后按策略回溯。
@@ -579,7 +587,7 @@ unset TENCENT_CLOUD_SECRET_ID TENCENT_CLOUD_SECRET_KEY
   {
     printf 'TENCENT_TMS_CHAT_BIZ_TYPE=%s\n' "$TENCENT_TMS_CHAT_BIZ_TYPE"
     printf 'TENCENT_IMS_CHAT_BIZ_TYPE=%s\n' "$TENCENT_IMS_CHAT_BIZ_TYPE"
-  } | sudo tee -a /etc/fish/api-mail.env >/dev/null
+  } | sudo tee -a /etc/fish/tencent-cloud.env >/dev/null
   sudo systemctl restart fish-api
   journalctl -u fish-api --since '2 minutes ago'   # 有「环境变量校验失败」就是没补齐或复用了商品策略号
   ```
@@ -724,8 +732,9 @@ Type=simple
 User=fish
 Group=fish
 WorkingDirectory=/srv/fish/apps/api
-# 通用配置来自 .env；邮件与面交码密钥（§4）仅注入 API，不传给 worker。
+# 通用配置来自 .env；邮件与面交码密钥（§4）仅注入 API；腾讯云密钥 API 与 worker 共用。
 EnvironmentFile=/etc/fish/api-mail.env
+EnvironmentFile=/etc/fish/tencent-cloud.env
 ExecStart=/usr/local/bin/bun --env-file=/srv/fish/.env /srv/fish/apps/api/src/index.ts
 Restart=always
 RestartSec=5
@@ -752,6 +761,8 @@ Type=simple
 User=fish
 Group=fish
 WorkingDirectory=/srv/fish/apps/worker
+# 腾讯云密钥（内容审核 + #509 EdgeOne 缓存刷新）与 API 共用同一个文件。
+EnvironmentFile=/etc/fish/tencent-cloud.env
 ExecStart=/usr/local/bin/bun --env-file=/srv/fish/.env /srv/fish/apps/worker/src/index.ts
 Restart=always
 RestartSec=5
@@ -1330,7 +1341,7 @@ journalctl -u fish-api --since '24 hours ago' | grep -cF '[chat-moderation] 图�
 
 | 现象                                | 先看哪里                                                                                                                                                                                                                                               |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| api 起不来，日志 `环境变量校验失败` | 看冒号后半句判断是哪一份配置：`…（参考 .env.example）` = `/srv/fish/.env` 少项（worker 也需要 `S3_*` 与 `WEB_ORIGIN`）；`… MAIL_TRANSPORT …` / `… MEETUP_TOKEN_SECRET …` / `… AI_POLISH_TRANSPORT …` = `/etc/fish/api-mail.env` 少项或还是占位值（§4） |
+| api 起不来，日志 `环境变量校验失败` | 看冒号后半句判断是哪一份配置：`…（参考 .env.example）` = `/srv/fish/.env` 少项（worker 也需要 `S3_*` 与 `WEB_ORIGIN`）；`… MAIL_TRANSPORT …` / `… MEETUP_TOKEN_SECRET …` / `… AI_POLISH_TRANSPORT …` = `/etc/fish/api-mail.env` 少项或还是占位值（§4）；`… TENCENT_CLOUD_ …` / `… TENCENT_TMS_ …` = `/etc/fish/tencent-cloud.env` 少项（§4） |
 | 页面能开但接口 404                  | 反代没剥 `/api` 前缀（§9 第 2 条）                                                                                                                                                                                                                     |
 | 图片 403                            | bucket 没设匿名读（§3 的 `mc anonymous set download`）                                                                                                                                                                                                 |
 | 图片地址不可达 / 上传失败           | `S3_ENDPOINT` / `S3_PUBLIC_URL` 写成了**只有服务器**能访问的地址（`127.0.0.1` / 容器名），见 §9 第 4 条                                                                                                                                                |

@@ -388,6 +388,70 @@ describe('cleanupRemovedListingImages', () => {
     expect(purges).toEqual([])
   })
 
+  test('同一批公开键与私有键混排：只把公开键交给刷新（#509）', async () => {
+    const publicKey = makePublicKey()
+    const privateKey = makeKey('mixed-private')
+    await registerDeletion(publicKey, removedAt(50))
+    await registerDeletion(privateKey, removedAt(40))
+
+    const purges: string[][] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+        },
+      },
+    })
+
+    expect(result).toEqual({ scanned: 2, deleted: 2, failed: 0 })
+    expect(purges).toEqual([[publicKey]])
+  })
+
+  test('台账行删除中途失败时，已删对象的公开键仍会刷新（#509）', async () => {
+    const firstKey = makePublicKey()
+    const secondKey = makePublicKey()
+    // 按 removed_at 升序处理：firstKey 先删完（对象 + 台账行），secondKey 删台账行时失败。
+    await registerDeletion(firstKey, removedAt(31))
+    await registerDeletion(secondKey, removedAt(30))
+
+    const purges: string[][] = []
+    let deleteCalls = 0
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'delete') {
+          return (...args: unknown[]) => {
+            deleteCalls += 1
+            if (deleteCalls === 2) throw new Error('注入的台账删除失败')
+            const deleteFn = Reflect.get(target, 'delete') as (...a: unknown[]) => unknown
+            return deleteFn.apply(target, args)
+          }
+        }
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+
+    await expect(
+      cleanupRemovedListingImages({
+        db: failingDb,
+        storage: recordingStorage([]),
+        now: NOW,
+        purge: {
+          async purgeKeys(keys) {
+            purges.push([...keys])
+          },
+        },
+      }),
+    ).rejects.toThrow('注入的台账删除失败')
+
+    // 第一行的对象与台账行都已删，必须刷新；第二行台账还在（下一轮重试），对象也已删。
+    expect(await deletionRowCount(firstKey)).toBe(0)
+    expect(await deletionRowCount(secondKey)).toBe(1)
+    expect(purges).toEqual([[firstKey]])
+  })
+
   test('CDN 刷新失败只记日志：对象与台账行照常删除（#509）', async () => {
     const key = makePublicKey()
     await registerDeletion(key, removedAt(30))

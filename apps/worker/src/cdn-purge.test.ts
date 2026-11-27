@@ -16,6 +16,19 @@ describe('createCdnPurger', () => {
   test('transport=none 时不建 client（返回 null，调用方因此不会发请求）', () => {
     expect(createCdnPurger({ transport: 'none' }, 'https://s3.example.com/fish')).toBeNull()
   })
+
+  test('transport=edgeone 时建好 purger（构造期不发请求）', () => {
+    const purger = createCdnPurger(
+      {
+        transport: 'edgeone',
+        zoneId: 'zone-3wwbkh30yyhh',
+        secretId: 'secret-id',
+        secretKey: 'secret-key',
+      },
+      'https://s3.example.com/fish',
+    )
+    expect(purger).not.toBeNull()
+  })
 })
 
 describe('createEdgeOnePurger（#509）', () => {

@@ -20,7 +20,10 @@ const EDGEONE_ENDPOINT = 'teo.tencentcloudapi.com'
 const DEFAULT_PROTOCOL = 'https:'
 
 export type CdnPurger = {
-  /** 刷新一批**已删除**公开对象键的缓存；键为空时什么都不做，失败直接抛。 */
+  /**
+   * 刷新一批**已删除**公开对象键的缓存；键为空时什么都不做。
+   * 整次请求失败（网络 / 鉴权 / 配额）会抛给调用方；`FailedList` 部分失败只记日志、不抛。
+   */
   purgeKeys(objectKeys: readonly string[]): Promise<void>
 }
 
