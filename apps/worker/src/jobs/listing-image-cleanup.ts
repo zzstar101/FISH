@@ -19,8 +19,9 @@ import type { WorkerMediaStorage } from '../media-storage'
  *
  * 两处刻意的取舍：
  *
- * - **先删对象再删行**（与 `visual-embedding/cleanup.ts` 的到期查询图清理同一顺序）：反过来的话，
- *   删对象失败就再也查不到该删哪个键了。删对象失败**按行处理**（记日志、不删行、继续处理本批其余行）：
+ * - **先删对象、刷新成功后再删行**（`visual-embedding/cleanup.ts` 的到期图清理也是先删对象再删行）：
+ *   反过来的话，删对象失败就再也查不到该删哪个键了；刷新失败时保留台账行，下一轮对象删除幂等重试，
+ *   直到缓存刷新成功。删对象失败**按行处理**（记日志、不删行、继续处理本批其余行）：
  *   若让异常冒出去中止本轮，这个"最早摘除"的行会永远排在 `ORDER BY removed_at` 的批次头部，把它后面
  *   所有可回收的对象一起挡住；按行吞掉后，失败行下一轮仍会被重试，其余行照常回收。
  * - **误删防线分两层**：候选集查询（`listReclaimableListingImageDeletions` 的相关 `NOT EXISTS`）先
@@ -57,6 +58,8 @@ export async function cleanupRemovedListingImages(input: {
   let deleted = 0
   let failed = 0
   const deletedPublicKeys: string[] = []
+  const rowsToRemove: string[] = []
+  let purgeSucceeded = true
   try {
     for (const row of rows) {
       // 候选集已排除"查询那一刻仍被引用"的键；删对象前再复核一次，把窗口从整批缩到单行。
@@ -71,16 +74,31 @@ export async function cleanupRemovedListingImages(input: {
         console.error(`[worker] 商品图对象删除失败（${row.objectKey}）：${detail}`)
         continue
       }
-      await deleteListingImageDeletionRow(input.db, row.objectKey)
       deleted += 1
+      // 对象已经删除，先把键登记下来：即使后面台账删除失败/循环中途抛错，finally 也会刷新（#509 审查）。
+      rowsToRemove.push(row.objectKey)
       // 台账登记时已按 `isPublicListingKey` 过滤（见 API 的 `listings/image-cleanup.ts`）；这里再判
       // 一次是防线：将来登记口径若放宽，私有前缀也不会被刷到 CDN 上（#509）。
       if (isPublicListingKey(row.objectKey)) deletedPublicKeys.push(row.objectKey)
     }
   } finally {
-    // 循环中途抛错（如台账行删除失败）也要刷新已经删掉对象的公开键：这些行的台账已经消失，
+    // 循环中途抛错（如引用复核抛错）也要刷新已经删掉对象的公开键：这些行的台账已经消失，
     // 下一轮不会再被捡起来，漏掉的刷新没有补偿机会（#509 审查）。
-    await purgeDeletedPublicKeys(input.purge, deletedPublicKeys)
+    purgeSucceeded = await purgeDeletedPublicKeys(input.purge, deletedPublicKeys)
+  }
+
+  // 刷新失败时保留台账行：下一轮会再次走到这里（对象删除幂等），直到刷新成功为止（#509 可重试）。
+  if (!purgeSucceeded) return { scanned: rows.length, deleted, failed }
+
+  for (const objectKey of rowsToRemove) {
+    try {
+      await deleteListingImageDeletionRow(input.db, objectKey)
+    } catch (error) {
+      // 单行台账删不掉不阻断其它行：下一轮会重新处理（对象删除是幂等的）。
+      failed += 1
+      const detail = error instanceof Error ? error.message : String(error)
+      console.error(`[worker] 商品图台账行删除失败（${objectKey}）：${detail}`)
+    }
   }
 
   return { scanned: rows.length, deleted, failed }
@@ -89,18 +107,21 @@ export async function cleanupRemovedListingImages(input: {
 /**
  * 整批只发一次刷新请求（#509）；顺序按 `removed_at` 升序，与上面的删除顺序一致。
  *
- * 刷新失败不回滚：对象与台账行都已提交，节点缓存最多 1 小时后自然过期。因为本函数在 `finally`
- * 里调用，这里必须吞掉异常，否则会盖掉循环里的原始错误。
+ * 刷新失败不回滚对象删除：台账行会保留，下一轮重新尝试删除对象（幂等）并再次刷新；节点缓存
+ * 最多 1 小时后自然过期。因为本函数在 `finally` 里调用，这里必须吞掉异常，否则会盖掉循环里的
+ * 原始错误。返回是否成功，供调用方决定是否删除台账行。
  */
 async function purgeDeletedPublicKeys(
   purge: CdnPurger | null | undefined,
   objectKeys: readonly string[],
-): Promise<void> {
-  if (!purge || objectKeys.length === 0) return
+): Promise<boolean> {
+  if (!purge || objectKeys.length === 0) return true
   try {
     await purge.purgeKeys(objectKeys)
+    return true
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     console.error(`[worker] 商品图 CDN 缓存刷新失败（${objectKeys.length} 个键）：${detail}`)
+    return false
   }
 }

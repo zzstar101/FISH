@@ -17,7 +17,8 @@ describe('createCdnPurger', () => {
     expect(createCdnPurger({ transport: 'none' }, 'https://s3.example.com/fish')).toBeNull()
   })
 
-  test('transport=edgeone 时建好 purger（构造期不发请求）', () => {
+  test('transport=edgeone 时把 zoneId 与公开 URL 接到 CreatePurgeTask', async () => {
+    const requests: Array<{ ZoneId: string; Type: string; Targets: string[] }> = []
     const purger = createCdnPurger(
       {
         transport: 'edgeone',
@@ -26,8 +27,23 @@ describe('createCdnPurger', () => {
         secretKey: 'secret-key',
       },
       'https://s3.example.com/fish',
+      {
+        async CreatePurgeTask(request) {
+          requests.push(request)
+          return {}
+        },
+      },
     )
+
     expect(purger).not.toBeNull()
+    await purger?.purgeKeys(['listings/usr_a/med_1.jpg'])
+    expect(requests).toEqual([
+      {
+        ZoneId: 'zone-3wwbkh30yyhh',
+        Type: 'purge_url',
+        Targets: ['https://s3.example.com/fish/listings/usr_a/med_1.jpg'],
+      },
+    ])
   })
 })
 

@@ -315,7 +315,7 @@ TENCENT_CLOUD_SECRET_KEY=...
 
 默认 `none`：不发任何外部请求，本地 / CI 与未接 EdgeOne 的部署行为不变。`edgeone` 时每轮清理把本批
 成功删除的公开键合并成**一次** `CreatePurgeTask`（`Type=purge_url`，URL 为 `S3_PUBLIC_URL/<key>`）；
-刷新失败只写日志、不回滚删除——节点缓存最多 1 小时后自然过期。
+刷新失败只写日志、不回滚对象删除，台账行保留到下一轮重试（对象删除幂等，节点缓存最多 1 小时后自然过期）。
 
 **staging 前缀要配生命周期过期（#483 审查响应）**：confirm 刻意不删 staging 源对象（保守
 选择，非重试安全的必要条件——final 键已存在时 confirm 幂等成功、不依赖 staging 存活），
@@ -847,7 +847,7 @@ fish.example.com {
 	}
 }
 
-# 对象存储单独域名，仅透传。
+# 对象存储单独域名，仅透传（仅自建 MinIO；生产 COS + EdgeOne 见 §3，不需要这段反代）。
 # 必须原样保留 Host：预签名 URL 由 Bun.S3Client 按 S3_ENDPOINT 的 host 签名
 #（apps/api/src/modules/uploads/storage.ts 的 presignPut），浏览器拿着它直传；
 # Host 被改写成 127.0.0.1 会让 SigV4 校验失败（403）。
@@ -923,7 +923,8 @@ server {
 }
 ```
 
-证书用 `certbot --nginx`；`/etc/letsencrypt` 要纳入备份（续期失败会导致整站不可用）。
+证书用 `certbot --nginx`（仅自建 MinIO 反代；COS + EdgeOne 用 EdgeOne 免费证书，见 §3）；
+`/etc/letsencrypt` 要纳入备份（续期失败会导致整站不可用）。
 </details>
 
 ## 7. 迁移、构建、发布

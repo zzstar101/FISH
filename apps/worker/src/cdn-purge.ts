@@ -6,14 +6,14 @@ import { teo } from 'tencentcloud-sdk-nodejs-teo'
  *
  * 生产把 `s3.yuxiaoyingai.com` 接在腾讯云 EdgeOne 后面，节点按 **1 小时**缓存且忽略 URL 参数
  * （见 `docs/deployment.md` §3）。商品图对象删掉后，旧 URL 仍可能在节点上命中旧图，所以 worker
- * 在**对象与台账行都删成功之后**主动提交一次刷新。
+ * 在**对象删除成功之后**主动提交一次刷新；刷新失败时台账行保留，下一轮重试。
  *
  * 三条纪律：
  * 1. **只刷公开键**：私有前缀（`listing-media/` / `listing-review-media/` 等）从不匿名可读，
  *    也不该出现在 CDN 上；判定与 API 共用 `isPublicListingKey`。
  * 2. **合并成一次请求**：调用方把整批成功删除的键一次交进来，这里去重后只发一个 `CreatePurgeTask`。
- * 3. **失败不抛给删除路径**：调用方只记日志（对象与台账行已提交，缓存最多 1 小时后自然过期）。
- *    部分失败（`FailedList`）连日志都在本层写完，不制造"整批失败"的假象。
+ * 3. **失败不抛给删除路径**：调用方只记日志并保留台账行待下一轮重试（对象已删，缓存最多 1 小时后
+ *    自然过期）。部分失败（`FailedList`）连日志都在本层写完，不制造"整批失败"的假象。
  */
 const DEFAULT_TIMEOUT_MS = 8000
 const EDGEONE_ENDPOINT = 'teo.tencentcloudapi.com'
@@ -66,9 +66,23 @@ export function createEdgeOnePurger(input: {
   }
 }
 
-export function createCdnPurger(env: CdnPurgeEnv, publicBaseUrl: string): CdnPurger | null {
+export function createCdnPurger(
+  env: CdnPurgeEnv,
+  publicBaseUrl: string,
+  client?: EdgeOnePurgeClient,
+): CdnPurger | null {
   if (env.transport === 'none') return null
-  const client = new teo.v20220901.Client({
+  return createEdgeOnePurger({
+    zoneId: env.zoneId,
+    publicBaseUrl,
+    client: client ?? createEdgeOneClient(env),
+  })
+}
+
+function createEdgeOneClient(
+  env: Extract<CdnPurgeEnv, { transport: 'edgeone' }>,
+): EdgeOnePurgeClient {
+  return new teo.v20220901.Client({
     credential: { secretId: env.secretId, secretKey: env.secretKey },
     // EdgeOne 没有地域概念：SDK 在 region 为空时不发 `X-TC-Region`，也不把它放进签名串。
     region: '',
@@ -82,5 +96,4 @@ export function createCdnPurger(env: CdnPurgeEnv, publicBaseUrl: string): CdnPur
       },
     },
   })
-  return createEdgeOnePurger({ zoneId: env.zoneId, publicBaseUrl, client })
 }

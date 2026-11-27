@@ -413,7 +413,8 @@ describe('cleanupRemovedListingImages', () => {
   test('台账行删除中途失败时，已删对象的公开键仍会刷新（#509）', async () => {
     const firstKey = makePublicKey()
     const secondKey = makePublicKey()
-    // 按 removed_at 升序处理：firstKey 先删完（对象 + 台账行），secondKey 删台账行时失败。
+    // 按 removed_at 升序处理：firstKey(31 小时前) 先、secondKey(30 小时前) 后；两行对象都删掉、
+    // 整批刷新完成后再逐行删台账，删 secondKey 的台账行时失败。
     await registerDeletion(firstKey, removedAt(31))
     await registerDeletion(secondKey, removedAt(30))
 
@@ -433,7 +434,7 @@ describe('cleanupRemovedListingImages', () => {
       },
     })
 
-    await expect(
+    const { result, lines } = await captureConsoleError(() =>
       cleanupRemovedListingImages({
         db: failingDb,
         storage: recordingStorage([]),
@@ -444,15 +445,17 @@ describe('cleanupRemovedListingImages', () => {
           },
         },
       }),
-    ).rejects.toThrow('注入的台账删除失败')
+    )
 
-    // 第一行的对象与台账行都已删，必须刷新；第二行台账还在（下一轮重试），对象也已删。
+    // 两个对象都已删除，都必须刷新；firstKey 的台账删掉，secondKey 的台账保留（下一轮重试）。
+    expect(result).toEqual({ scanned: 2, deleted: 2, failed: 1 })
     expect(await deletionRowCount(firstKey)).toBe(0)
     expect(await deletionRowCount(secondKey)).toBe(1)
-    expect(purges).toEqual([[firstKey]])
+    expect(purges).toEqual([[firstKey, secondKey]])
+    expect(lines.some((line) => line.includes('商品图台账行删除失败'))).toBe(true)
   })
 
-  test('CDN 刷新失败只记日志：对象与台账行照常删除（#509）', async () => {
+  test('CDN 刷新失败只记日志：对象照常删除，台账行保留到下一轮重试（#509）', async () => {
     const key = makePublicKey()
     await registerDeletion(key, removedAt(30))
 
@@ -470,7 +473,24 @@ describe('cleanupRemovedListingImages', () => {
     )
 
     expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
-    expect(await deletionRowCount(key)).toBe(0)
+    expect(await deletionRowCount(key)).toBe(1)
     expect(lines.some((line) => line.includes('CDN 缓存刷新失败'))).toBe(true)
+
+    // 下一轮 EdgeOne 恢复后，同一行被重新处理（对象删除幂等），刷新成功才删台账。
+    const purges: string[][] = []
+    const retried = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+        },
+      },
+    })
+
+    expect(retried).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(purges).toEqual([[key]])
+    expect(await deletionRowCount(key)).toBe(0)
   })
 })
