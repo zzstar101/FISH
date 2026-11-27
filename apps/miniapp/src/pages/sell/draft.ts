@@ -55,15 +55,6 @@ export function applyDraft(state: DraftFormState, fields: AiListingDraftFields):
 }
 
 /**
- * 标题行「自动识别」按钮的状态与文案。
- *
- * 禁用条件（#735 验收）：
- * - 识别中：文案「识别中…」；
- * - 没有一张上传完成（`status === 'done'`）的图；
- * - 还有图片在上传 / 正在提交；
- * - 与 AI 润色共享的 429 冷却中（文案复用 `PolishCooldown` 骨架）。
- */
-/**
  * 第二次识别只返回部分字段时，上一轮 AI 写入且仍保留的字段要保留角标；
  * 用户手动改过的字段已经在 `clearAiField` 里移除，不在这里重新加回来。
  */
@@ -74,6 +65,15 @@ export function mergeAiFields(
   return [...new Set([...previous, ...next])]
 }
 
+/**
+ * 标题行「自动识别」按钮的状态与文案。
+ *
+ * 禁用条件（#735 验收）：
+ * - 识别中：文案「识别中…」；
+ * - 没有一张上传完成（`status === 'done'`）的图；
+ * - 还有图片在上传 / 正在提交；
+ * - 与 AI 润色共享的 429 冷却中（文案复用 `PolishCooldown` 骨架）。
+ */
 export function draftButtonState(input: {
   donePhotoCount: number
   pendingPhoto: boolean
