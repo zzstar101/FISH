@@ -19,6 +19,8 @@ describe('出物页的出售 / 出租模式', () => {
     expect(page).toContain('resolveSellMode(router.params.mode, RENTAL_ENTRY_ENABLED)')
     expect(page).toContain('RentalPublishForm')
     expect(page).toContain('const showModeTabs = RENTAL_ENTRY_ENABLED && !editing')
+    expect(page).toContain('const modeSwitchLocked = submitting || rentSubmitting')
+    expect(page).toContain('{RENTAL_ENTRY_ENABLED ? (')
   })
 
   test('租赁广场与我的出租空态都打开出物页的出租分段', async () => {

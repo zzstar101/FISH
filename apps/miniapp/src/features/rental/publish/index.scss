@@ -1,5 +1,5 @@
 @use "@/styles/mixins" as *;
-@use "../../../pkg-rental/rental-theme" as rental;
+@use "../rental-theme" as rental;
 
 .rp {
   @include rental.page;

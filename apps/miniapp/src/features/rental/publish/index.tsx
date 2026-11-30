@@ -14,6 +14,7 @@ import { ICONS } from '@/assets/lib-icons'
 import TopBar from '@/components/top-bar'
 import { createRental } from '@/features/rental/api'
 import { type PickResult, pickPhotos, uploadListingImage } from '@/features/upload/api'
+import { goBackOrHome } from '@/lib/nav-back'
 import {
   fieldErrorsFromDetails,
   isRentalEligibilityError,
@@ -56,9 +57,13 @@ import './index.scss'
  */
 type RentalPublishFormProps = {
   embedded?: boolean
+  onSubmittingChange?: (submitting: boolean) => void
 }
 
-export default function RentalPublishForm({ embedded = false }: RentalPublishFormProps) {
+export default function RentalPublishForm({
+  embedded = false,
+  onSubmittingChange,
+}: RentalPublishFormProps) {
   const [title, setTitle] = useState<string>(RENTAL_FORM_DEFAULTS.title)
   const [description, setDescription] = useState<string>(RENTAL_FORM_DEFAULTS.description)
   const [dailyPrice, setDailyPrice] = useState<string>(RENTAL_FORM_DEFAULTS.dailyPrice)
@@ -84,10 +89,13 @@ export default function RentalPublishForm({ embedded = false }: RentalPublishFor
    * （与出物页同一手法，见 `features/upload/active.ts`）。
    */
   const aliveRef = useRef(true)
+  const mountedRef = useRef(true)
   useEffect(() => {
     aliveRef.current = true
+    mountedRef.current = true
     return () => {
       aliveRef.current = false
+      mountedRef.current = false
     }
   }, [])
   useDidShow(() => {
@@ -186,9 +194,11 @@ export default function RentalPublishForm({ embedded = false }: RentalPublishFor
     }
 
     setSubmitting(true)
+    onSubmittingChange?.(true)
     setFieldErrors({})
     try {
       const detail = await createRental(input)
+      if (!aliveRef.current) return
       // REVIEW 时商品是 OFFLINE 且不公开：文案要说「已提交审核」而不是「已发布」。
       const pending = detail.status !== 'ACTIVE'
       await Taro.showToast({
@@ -208,9 +218,10 @@ export default function RentalPublishForm({ embedded = false }: RentalPublishFor
             : `/pkg-rental/pages/rental-detail/index?id=${detail.id}`,
         })
       } catch {
-        await Taro.navigateBack({ delta: 1 }).catch(() => undefined)
+        goBackOrHome()
       }
     } catch (error) {
+      if (!aliveRef.current) return
       if (isRentalEligibilityError(error)) {
         // 资格门：引导去认证页，而不是让用户对着一个改不动的表单反复提交。
         const { confirm } = await Taro.showModal({
@@ -226,11 +237,15 @@ export default function RentalPublishForm({ embedded = false }: RentalPublishFor
       setFieldErrors(fieldErrorsFromDetails(details))
       await Taro.showToast({ title: rentalPublishErrorText(error), icon: 'none' })
     } finally {
-      if (aliveRef.current) setSubmitting(false)
+      if (mountedRef.current) {
+        setSubmitting(false)
+        onSubmittingChange?.(false)
+      }
     }
   }, [
     submitting,
     uploading,
+    onSubmittingChange,
     dailyPrice,
     deposit,
     minDays,

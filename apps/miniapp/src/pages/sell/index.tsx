@@ -27,7 +27,6 @@ import { cancellable } from '@/lib/cancellable'
 import { categoryLabel } from '@/lib/listing-labels'
 import { goBackOrHome } from '@/lib/nav-back'
 import { isApiError } from '@/lib/request'
-
 import {
   parsePriceToCents,
   type SellFieldErrors,
@@ -38,6 +37,7 @@ import {
   validateSellForm,
 } from './form'
 import { resolveSellMode, type SellMode } from './mode'
+import SellModeTabs from './mode-tabs'
 import {
   nextPolishIndex,
   POLISH_FIELD_ERROR_TOAST,
@@ -204,6 +204,14 @@ export default function Sell() {
   /** 页头提示条：只在服务端明确拒绝时出现 */
   const [blockMessage, setBlockMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  /** 出租表单自己的提交锁：让出售表单和模式分段也知道它正在飞。 */
+  const [rentSubmitting, setRentSubmitting] = useState(false)
+  const modeSwitchLocked = submitting || rentSubmitting
+  const changeSellMode = (mode: SellMode) => {
+    if (mode === sellMode) return
+    setSellMode(mode)
+    void Taro.pageScrollTo({ scrollTop: 0, duration: 0 }).catch(() => undefined)
+  }
   /** 审核中的商品 id：非 null 时整页换成结果视图 */
   const [pendingReviewId, setPendingReviewId] = useState<string | null>(null)
   /**
@@ -255,6 +263,7 @@ export default function Sell() {
     setFieldErrors(cleared.fieldErrors)
     setBlockMessage(cleared.blockMessage)
     setSubmitting(cleared.submitting)
+    setRentSubmitting(false)
     setPendingReviewId(cleared.pendingReviewId)
     // 「发布成功」留下的商品 id 同样是账号作用域的：A 的商品不能挂在 B 的页面上
     setPublishedId(null)
@@ -652,7 +661,7 @@ export default function Sell() {
   }
 
   const submit = () => {
-    if (submitting) return
+    if (submitting || rentSubmitting) return
     // 选中即上传：还有没传完 / 传失败的图就先别提交，否则 create / 编辑都会缺图
     if (photos.some((photo) => photo.status === 'failed')) {
       toast('有图片上传失败，点缩略图上的「重传」')
@@ -1051,7 +1060,7 @@ export default function Sell() {
   }
 
   return (
-    <View className="sell">
+    <View className={`sell${activeMode === 'rent' ? ' sell--rent' : ''}`}>
       <View className="sell__hero-bg" />
       {/* 本页是二级页（#629）：左上返回钮 + 系统左滑都回上一页，栈深 1 时兜底回首页 */}
       {/* 页名大字跟其它页面顶栏同款：前段黑 + 尾段品牌蓝，跟在返回钮右边不居中 */}
@@ -1059,25 +1068,16 @@ export default function Sell() {
         back
         variant="glass"
         spacer
-        title={editing ? '编' : '发'}
+        title={activeMode === 'rent' ? '发布' : editing ? '编' : '发'}
         titleEm={activeMode === 'rent' ? '出租' : '闲置'}
         below={
           showModeTabs ? (
             <View className="sell__modewrap">
-              <View className="sell__mode">
-                <View
-                  className={`sell__mode-item${activeMode === 'sell' ? ' is-on' : ''}`}
-                  onClick={() => setSellMode('sell')}
-                >
-                  <Text>出售</Text>
-                </View>
-                <View
-                  className={`sell__mode-item${activeMode === 'rent' ? ' is-on' : ''}`}
-                  onClick={() => setSellMode('rent')}
-                >
-                  <Text>出租</Text>
-                </View>
-              </View>
+              <SellModeTabs
+                value={activeMode}
+                locked={modeSwitchLocked}
+                onChange={changeSellMode}
+              />
             </View>
           ) : undefined
         }
@@ -1447,13 +1447,19 @@ export default function Sell() {
         </View>
       </View>
 
-      {/* 出租表单与出售表单同时挂载，切换分段时保留各自已填内容。 */}
-      <View
-        className="sell__rentpane"
-        style={{ display: activeMode === 'rent' ? 'block' : 'none' }}
-      >
-        <RentalPublishForm key={userId ?? 'anonymous'} embedded />
-      </View>
+      {/* 出租表单与出售表单同时挂载，切换分段时保留各自已填内容；开关关闭时不挂载。 */}
+      {RENTAL_ENTRY_ENABLED ? (
+        <View
+          className="sell__rentpane"
+          style={{ display: activeMode === 'rent' ? 'block' : 'none' }}
+        >
+          <RentalPublishForm
+            key={userId ?? 'anonymous'}
+            embedded
+            onSubmittingChange={setRentSubmitting}
+          />
+        </View>
+      ) : null}
 
       {/*
         提交（create / PATCH）期间盖住整页：`submit` 在点击那一刻就捕获了表单快照，
