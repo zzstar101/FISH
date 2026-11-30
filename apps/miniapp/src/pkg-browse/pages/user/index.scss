@@ -604,12 +604,21 @@
 
 /* ---------------------------------------------------------------- 骨架屏 */
 
+@keyframes uhome-skeleton-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: 0% 0;
+  }
+}
+
 /* 页头骨架：头像盘 + 昵称条（稿 04 帧的页头骨架，无关注钮占位） */
 .uhome__skel-disc {
   width: 152px;
   height: 152px;
   border-radius: 50%;
-  background: var(--accent-faint);
   flex: 0 0 auto;
 }
 
@@ -645,6 +654,30 @@
   flex-direction: column;
   gap: 12px;
   padding: 18px 20px 20px;
+}
+
+/*
+ * 骨架占位统一走水平 shimmer：一条柔光从左往右扫过灰色块。
+ * 只动 `background-position`，不改宽高/transform，占位块本身不缩放、不抖动。
+ * 本组规则必须排在 `.uhome__skel-bar` / `.uhome__skel-img` 之后；`@mixin skeleton`
+ * 用 `background` 简写铺静态渐变，这里必须用 `background-image` 长写覆盖它。
+ */
+.uhome__skel-disc,
+.uhome__follow-skel,
+.uhome__skel-bar,
+.uhome__skel-img {
+  background-color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--ice) 0%,
+    var(--accent-faint) 42%,
+    rgba(255, 255, 255, 0.82) 50%,
+    var(--accent-faint) 58%,
+    var(--ice) 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: uhome-skeleton-shimmer 1.8s ease-in-out infinite;
 }
 
 /* ------------------------------------------------------------ 举报入口 */

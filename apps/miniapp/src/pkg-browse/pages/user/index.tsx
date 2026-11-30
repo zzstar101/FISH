@@ -1236,13 +1236,17 @@ export default function UserHome() {
               />
             ) : loadState === 'loading' || (!page.loaded && !page.failed) ? (
               <View className="uhome__grid">
-                {[0, 1, 2, 3].map((i) => (
-                  <View key={`sk-${i}`} className="uhome__skel">
-                    <View className="uhome__skel-img" />
-                    <View className="uhome__skel-lines">
-                      <View className="uhome__skel-bar" />
-                      <View className="uhome__skel-bar" style={{ width: '56%' }} />
-                    </View>
+                {[0, 1].map((col) => (
+                  <View key={`skcol-${col}`} className="uhome__col">
+                    {[0, 1].map((i) => (
+                      <View key={`sk-${col}-${i}`} className="uhome__skel">
+                        <View className="uhome__skel-img" />
+                        <View className="uhome__skel-lines">
+                          <View className="uhome__skel-bar" />
+                          <View className="uhome__skel-bar" style={{ width: '56%' }} />
+                        </View>
+                      </View>
+                    ))}
                   </View>
                 ))}
               </View>
