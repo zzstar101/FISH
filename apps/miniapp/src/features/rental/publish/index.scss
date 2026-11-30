@@ -1,5 +1,5 @@
 @use "@/styles/mixins" as *;
-@use "../../rental-theme" as rental;
+@use "../../../pkg-rental/rental-theme" as rental;
 
 .rp {
   @include rental.page;
@@ -212,4 +212,14 @@
   @include btn-brand;
   @include rental.native-button;
   width: 100%;
+}
+
+/* 嵌在出物页「出租」分段里：页面背景与顶栏由出物页统一提供，表单只负责自己的内容区。 */
+.rp--embedded {
+  min-height: 0;
+  background: transparent;
+}
+
+.rp--embedded .rp__body {
+  padding: 28px 32px 0;
 }

@@ -19,6 +19,8 @@ import { useAuth } from '@/features/auth/store'
 import { usePhoneBind } from '@/features/auth/use-phone-bind'
 import { createListing, fetchListingDetail, updateListing } from '@/features/listing/api'
 import { type SellDraft, takeSellHandoff } from '@/features/listing/edit-target'
+import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
+import RentalPublishForm from '@/features/rental/publish'
 import { requestSubscribe } from '@/features/subscribe/request'
 import { pickPhotos, uploadListingImage } from '@/features/upload/api'
 import { cancellable } from '@/lib/cancellable'
@@ -35,6 +37,7 @@ import {
   sellSubmitOutcome,
   validateSellForm,
 } from './form'
+import { resolveSellMode, type SellMode } from './mode'
 import {
   nextPolishIndex,
   POLISH_FIELD_ERROR_TOAST,
@@ -135,8 +138,14 @@ export default function Sell() {
   const router = useRouter()
   /** URL 上的 `?id=`（开发者工具演示 / reLaunch 等带参进入）；我的发布页走 `edit-target` 交接 */
   const routeId = router.params.id ?? null
+  const [sellMode, setSellMode] = useState<SellMode>(() =>
+    resolveSellMode(router.params.mode, RENTAL_ENTRY_ENABLED),
+  )
   const [editId, setEditId] = useState<string | null>(routeId)
   const editing = editId !== null
+  /** 编辑态只能是出售；出租分段只在新建时出现。 */
+  const activeMode: SellMode = editing ? 'sell' : sellMode
+  const showModeTabs = RENTAL_ENTRY_ENABLED && !editing
   /**
    * 当前页面实例处于哪种模式：`null` = 新建。用它判断「这次回到出物页是不是该清掉编辑态」。
    *
@@ -429,6 +438,7 @@ export default function Sell() {
       resetForm()
       setEditId(null)
       setEditState('idle')
+      setSellMode('sell')
       applyDraft(handoff.draft)
       // 图片是空的，说一句为什么 —— 否则用户会以为原图没带过来是丢图
       toast('已带入原商品的文字信息 · 图片需要重新选择')
@@ -454,6 +464,7 @@ export default function Sell() {
     }
     pendingEditRef.current = null
     modeRef.current = target
+    setSellMode('sell')
     setEditId(target)
     loadForEdit(target)
   }
@@ -473,6 +484,7 @@ export default function Sell() {
     if (target === null) return
     pendingEditRef.current = null
     modeRef.current = target
+    setSellMode('sell')
     setEditId(target)
     loadForEditRef.current(target)
   }, [authStatus, userId])
@@ -1043,9 +1055,37 @@ export default function Sell() {
       <View className="sell__hero-bg" />
       {/* 本页是二级页（#629）：左上返回钮 + 系统左滑都回上一页，栈深 1 时兜底回首页 */}
       {/* 页名大字跟其它页面顶栏同款：前段黑 + 尾段品牌蓝，跟在返回钮右边不居中 */}
-      <TopBar back variant="glass" spacer title={editing ? '编' : '发'} titleEm="闲置" />
+      <TopBar
+        back
+        variant="glass"
+        spacer
+        title={editing ? '编' : '发'}
+        titleEm={activeMode === 'rent' ? '出租' : '闲置'}
+        below={
+          showModeTabs ? (
+            <View className="sell__modewrap">
+              <View className="sell__mode">
+                <View
+                  className={`sell__mode-item${activeMode === 'sell' ? ' is-on' : ''}`}
+                  onClick={() => setSellMode('sell')}
+                >
+                  <Text>出售</Text>
+                </View>
+                <View
+                  className={`sell__mode-item${activeMode === 'rent' ? ' is-on' : ''}`}
+                  onClick={() => setSellMode('rent')}
+                >
+                  <Text>出租</Text>
+                </View>
+              </View>
+            </View>
+          ) : undefined
+        }
+      />
+      {/* TopBar 的 spacer 只算主行；分段是 below 副行，需要页面自己补足高度。 */}
+      {showModeTabs ? <View className="sell__tabs-gap" /> : null}
 
-      <View className="sell__body">
+      <View className="sell__body" style={{ display: activeMode === 'sell' ? 'flex' : 'none' }}>
         <View className="sell__head">
           <Text className="sell__kicker num">{editing ? '编辑闲置' : '闲置出手'}</Text>
           <Text className="sell__title">{editing ? '修改这件闲置' : '发布一件闲置'}</Text>
@@ -1405,6 +1445,14 @@ export default function Sell() {
                   : '发布闲置'}
           </Text>
         </View>
+      </View>
+
+      {/* 出租表单与出售表单同时挂载，切换分段时保留各自已填内容。 */}
+      <View
+        className="sell__rentpane"
+        style={{ display: activeMode === 'rent' ? 'block' : 'none' }}
+      >
+        <RentalPublishForm key={userId ?? 'anonymous'} embedded />
       </View>
 
       {/*
