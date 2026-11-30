@@ -54,6 +54,11 @@ function makePublicKey(): string {
   return key
 }
 
+/** 公开图被回收时派生缩略图也一起刷新（#620 × #509）。 */
+function thumbOf(key: string): string {
+  return key.replace(/\.jpg$/, '-thumb.webp')
+}
+
 /** 临时收走 `console.error`：既断言"失败只记日志"，也不把预期内的错误刷进测试输出。 */
 async function captureConsoleError<T>(
   run: () => Promise<T>,
@@ -389,7 +394,7 @@ describe('cleanupRemovedListingImages', () => {
 
     expect(result).toEqual({ scanned: 2, deleted: 2, failed: 0 })
     // 一次请求、按 removed_at 升序；URL 拼接由 `cdn-purge.test.ts` 覆盖。
-    expect(purges).toEqual([[older, newer]])
+    expect(purges).toEqual([[older, thumbOf(older), newer, thumbOf(newer)]])
   })
 
   test('非公开键删除后不刷 CDN（只刷公开前缀，#509）', async () => {
@@ -433,7 +438,7 @@ describe('cleanupRemovedListingImages', () => {
     })
 
     expect(result).toEqual({ scanned: 2, deleted: 2, failed: 0 })
-    expect(purges).toEqual([[publicKey]])
+    expect(purges).toEqual([[publicKey, thumbOf(publicKey)]])
   })
 
   test('台账行删除中途失败时，已删对象的公开键仍会刷新（#509）', async () => {
@@ -478,7 +483,7 @@ describe('cleanupRemovedListingImages', () => {
     expect(result).toEqual({ scanned: 2, deleted: 2, failed: 1 })
     expect(await deletionRowCount(firstKey)).toBe(0)
     expect(await deletionRowCount(secondKey)).toBe(1)
-    expect(purges).toEqual([[firstKey, secondKey]])
+    expect(purges).toEqual([[firstKey, thumbOf(firstKey), secondKey, thumbOf(secondKey)]])
     expect(lines.some((line) => line.includes('商品图台账行删除失败'))).toBe(true)
   })
 
@@ -518,7 +523,7 @@ describe('cleanupRemovedListingImages', () => {
     })
 
     expect(retried).toEqual({ scanned: 0, deleted: 0, failed: 0 })
-    expect(purges).toEqual([[key]])
+    expect(purges).toEqual([[key, thumbOf(key)]])
     expect(await deletionRowCount(key)).toBe(0)
   })
 
@@ -544,7 +549,7 @@ describe('cleanupRemovedListingImages', () => {
     expect(first).toEqual({ scanned: 2, deleted: 2, failed: 0 })
     expect(await deletionRowCount(okKey)).toBe(0)
     expect(await deletionRowCount(failedKey)).toBe(1)
-    expect(purges).toEqual([[okKey, failedKey]])
+    expect(purges).toEqual([[okKey, thumbOf(okKey), failedKey, thumbOf(failedKey)]])
 
     const retriedPurges: string[][] = []
     const retried = await cleanupRemovedListingImages({
@@ -560,7 +565,7 @@ describe('cleanupRemovedListingImages', () => {
     })
 
     expect(retried).toEqual({ scanned: 0, deleted: 0, failed: 0 })
-    expect(retriedPurges).toEqual([[failedKey]])
+    expect(retriedPurges).toEqual([[failedKey, thumbOf(failedKey)]])
     expect(await deletionRowCount(failedKey)).toBe(0)
   })
 
