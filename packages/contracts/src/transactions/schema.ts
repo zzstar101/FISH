@@ -103,6 +103,14 @@ export const transactionSystemEventSchema = z.discriminatedUnion('type', [
 // ——前端以交易详情/列表为终态来源。这是 Freeze 需向前端显式确认的取舍，不是遗漏。
 export type TransactionSystemEvent = z.infer<typeof transactionSystemEventSchema>
 
+/**
+ * 老 `tx.accepted` 缺失/无法解析 `transactionId` 时，服务端投影出的固定文案。
+ *
+ * 消息本身仍然是一个「已接受」事件：端上读路径据此识别它，避免把更早的
+ * `tx.proposal` 误当成最后一个交易事件（#538）。文案同时用于聊天页展示。
+ */
+export const TX_ACCEPTED_UNRESOLVED_TEXT = '历史交易消息无法定位订单'
+
 // ---------------------------------------------------------------------------
 // 请求
 // ---------------------------------------------------------------------------

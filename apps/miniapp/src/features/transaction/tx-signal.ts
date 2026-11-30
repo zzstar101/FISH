@@ -1,6 +1,7 @@
 import type { MessageDto } from '@fish/contracts/chat/schema'
 import {
   type TransactionSystemEvent,
+  TX_ACCEPTED_UNRESOLVED_TEXT,
   transactionSystemEventSchema,
 } from '@fish/contracts/transactions/schema'
 
@@ -8,9 +9,8 @@ import {
  * 会话消息里的交易事件（`tx.*`）解析。
  *
  * 读路径（`features/chat/capsule.ts` 的会话行胶囊、`pages/chat/list-view.ts` 的列表预览、
- * 会话页）共用**宽松**解析；写 side 与 `pages/mylist/pending.ts` 的「待确认」段仍走严格
- * `txEventOfContent` / `lastTxSignalOf`（卖家 pending 段的 legacy accepted 兼容是独立问题，
- * 不在 #521 / #522 范围，见 PR 已知边界）。
+ * 会话页、`pages/mylist/pending.ts` 的「待确认」段）共用**宽松**解析；写 side 仍走严格
+ * schema（缺字段的请求应当 422）。
  *
  * 关键取舍（`pending.ts` 文件头第 1 条）：取**最后一个事件**而不是最后一条消息。
  * 买家提案之后卖家可能先回了句话（TEXT），提案仍在等点头；只认最后一条消息会漏掉它。
@@ -36,6 +36,8 @@ export type TxMessageEvent = {
 
 /** 读路径的交易事件解析：`type` 必须是已知三元之一，其余字段能取则取。 */
 export function txMessageEventOfContent(content: string): TxMessageEvent | null {
+  // 老 accepted 缺 transactionId 时服务端只下发固定文案；它仍代表 accepted 事件。
+  if (content === TX_ACCEPTED_UNRESOLVED_TEXT) return { type: 'tx.accepted' }
   try {
     const parsed: unknown = JSON.parse(content)
     if (parsed === null || typeof parsed !== 'object') return null
@@ -72,6 +74,9 @@ export function txSignalOf(message: MessageDto): TxSignal | null {
   return event ? { event, createdAt: message.createdAt } : null
 }
 
+/** 宽松交易事件 + 它所在消息的时间（「待确认」段算等待时长要用）。 */
+export type TxMessageSignal = { event: TxMessageEvent; createdAt: string }
+
 /** 会话里**最后一个**交易事件（宽松口径，兼容缺 id 的老 accepted）；顺序扫即可 */
 export function lastTxMessageEventOf(messages: readonly MessageDto[]): TxMessageEvent | null {
   let found: TxMessageEvent | null = null
@@ -79,6 +84,17 @@ export function lastTxMessageEventOf(messages: readonly MessageDto[]): TxMessage
     if (message.type !== 'SYSTEM') continue
     const event = txMessageEventOfContent(message.content)
     if (event) found = event
+  }
+  return found
+}
+
+/** 会话里最后一个交易事件及其消息时间；一个都没有则 null */
+export function lastTxMessageSignalOf(messages: readonly MessageDto[]): TxMessageSignal | null {
+  let found: TxMessageSignal | null = null
+  for (const message of messages) {
+    if (message.type !== 'SYSTEM') continue
+    const event = txMessageEventOfContent(message.content)
+    if (event) found = { event, createdAt: message.createdAt }
   }
   return found
 }
