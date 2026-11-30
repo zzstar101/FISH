@@ -7,7 +7,7 @@ import {
   listDueListingImagePurgeRetries,
   listReclaimableListingImageDeletions,
 } from '@fish/db/listing-image-deletions'
-import { isPublicListingKey } from '@fish/shared/media-keys'
+import { isPublicListingKey, listingThumbnailKeyOf } from '@fish/shared/media-keys'
 import type { CdnPurger } from '../cdn-purge'
 import type { WorkerMediaStorage } from '../media-storage'
 
@@ -33,6 +33,11 @@ import type { WorkerMediaStorage } from '../media-storage'
  *   被同一卖家的多条商品共享时，一条商品摘除它、另一条仍引用它，它就不会被删。把过滤放进 SQL 而不是
  *   只"取回来再跳过"还有一个原因：被引用的键可能长期留在台账里，只跳过会让它们永久占住
  *   `ORDER BY removed_at` 的批次头部，累计到批次上限后回收静默停摆；放进 SQL 后批次头部始终是可回收的行。
+ *
+ * **缩略图随原图一起回收（#620）**：列表封面指向服务端派生的 `listings/{usr}/{med}-thumb.webp`，
+ * 它不是独立引用，也不单独进台账 —— 台账行到期时原图一定已无人引用，由同一个原图键派生的缩略图
+ * 自然也没有任何商品在用。所以这里在删原图之前先删缩略图：缩略图删失败就整行留到下一轮重试，
+ * 不会出现「原图没了、缩略图永远留在桶里」。
  *
  * 已知残留窗口（接受，且与既有清理同形）：单行复核通过后、`deleteObject` 之前，若有并发写请求把该键
  * **重新引用**回某条商品，对象仍会被删。该键必须已被摘除且超过保留期，正常前端拿不到它
@@ -73,6 +78,9 @@ export async function cleanupRemovedListingImages(input: {
   let failed = 0
   const deletedPublicKeys: string[] = []
   const rowsToRemove: string[] = []
+  // #509 × #620：刷新失败要按"原图行"回退重试，而一个原图行对应原图与缩略图两个待刷新 URL，
+  // 所以记下每个待刷新键属于哪一行。
+  const rowKeyOfPurgeKey = new Map<string, string>()
   let purgeResult: { failedKeys: ReadonlySet<string> } = { failedKeys: new Set() }
   try {
     for (const row of rows) {
@@ -83,17 +91,28 @@ export async function cleanupRemovedListingImages(input: {
       } catch (error) {
         // 单行复核失败不拖住整批：记日志后继续，行不删（下一轮同一行重试）。
         failed += 1
-        const detail = error instanceof Error ? error.message : String(error)
-        console.error(`[worker] 商品图引用复核失败（${row.objectKey}）：${detail}`)
+        console.error(`[worker] 商品图引用复核失败（${row.objectKey}）：${describeError(error)}`)
         continue
+      }
+      // #620：先删缩略图（派生对象）：失败时原图与台账行都还在，下一轮整行重试。
+      const thumbnailKey = listingThumbnailKeyOf(row.objectKey)
+      if (thumbnailKey) {
+        try {
+          await input.storage.deleteObject(thumbnailKey)
+        } catch (error) {
+          failed += 1
+          console.error(
+            `[worker] 商品图缩略图对象删除失败（${thumbnailKey}）：${describeError(error)}`,
+          )
+          continue
+        }
       }
       try {
         await input.storage.deleteObject(row.objectKey)
       } catch (error) {
         // 一行删不掉不该拖住整批：记日志后继续，行不删（下一轮同一行重试）。
         failed += 1
-        const detail = error instanceof Error ? error.message : String(error)
-        console.error(`[worker] 商品图对象删除失败（${row.objectKey}）：${detail}`)
+        console.error(`[worker] 商品图对象删除失败（${row.objectKey}）：${describeError(error)}`)
         continue
       }
       deleted += 1
@@ -101,7 +120,15 @@ export async function cleanupRemovedListingImages(input: {
       rowsToRemove.push(row.objectKey)
       // 台账登记时已按 `isPublicListingKey` 过滤（见 API 的 `listings/image-cleanup.ts`）；这里再判
       // 一次是防线：将来登记口径若放宽，私有前缀也不会被刷到 CDN 上（#509）。
-      if (isPublicListingKey(row.objectKey)) deletedPublicKeys.push(row.objectKey)
+      if (isPublicListingKey(row.objectKey)) {
+        deletedPublicKeys.push(row.objectKey)
+        rowKeyOfPurgeKey.set(row.objectKey, row.objectKey)
+        // #620：缩略图同样是 CDN 上的公开 URL，原图删掉后它也要刷。
+        if (thumbnailKey) {
+          deletedPublicKeys.push(thumbnailKey)
+          rowKeyOfPurgeKey.set(thumbnailKey, row.objectKey)
+        }
+      }
     }
   } finally {
     // 循环中途抛错（如引用复核抛错）也要刷新已经删掉对象的公开键：对象已删除，不刷新就没有补偿机会。
@@ -109,20 +136,24 @@ export async function cleanupRemovedListingImages(input: {
   }
 
   const nextPurgeRetryAt = new Date(input.now.getTime() + CDN_PURGE_RETRY_DELAY_MS)
-  // 刷新失败（整次异常或 FailedList 部分失败）的公开键从对象删除队列移到独立的刷新重试队列；
+  // 刷新失败（整次异常或 FailedList 部分失败）的原图行从对象删除队列移到独立的刷新重试队列；
   // 其余行照常删台账（#509 可重试，且不阻塞后续对象删除）。
+  const failedRowKeys = new Set<string>()
+  for (const purgeKey of purgeResult.failedKeys) {
+    const rowKey = rowKeyOfPurgeKey.get(purgeKey)
+    if (rowKey) failedRowKeys.add(rowKey)
+  }
   for (const objectKey of rowsToRemove) {
-    if (purgeResult.failedKeys.has(objectKey)) continue
+    if (failedRowKeys.has(objectKey)) continue
     try {
       await deleteListingImageDeletionRow(input.db, objectKey)
     } catch (error) {
       // 单行台账删不掉不阻断其它行：下一轮会重新处理（对象删除是幂等的）。
       failed += 1
-      const detail = error instanceof Error ? error.message : String(error)
-      console.error(`[worker] 商品图台账行删除失败（${objectKey}）：${detail}`)
+      console.error(`[worker] 商品图台账行删除失败（${objectKey}）：${describeError(error)}`)
     }
   }
-  await deferFailedPurgeKeys(input.db, purgeResult.failedKeys, nextPurgeRetryAt, () => {
+  await deferFailedPurgeKeys(input.db, failedRowKeys, nextPurgeRetryAt, () => {
     failed += 1
   })
 
@@ -132,18 +163,33 @@ export async function cleanupRemovedListingImages(input: {
       limit: CDN_PURGE_RETRY_BATCH_SIZE,
     })
     if (dueKeys.length > 0) {
-      const retryResult = await purgeDeletedPublicKeys(input.purge, dueKeys)
+      // #620：重试刷新时把每个原图键派生的缩略图 URL 一并刷新。
+      const retryRowKeyOfPurgeKey = new Map<string, string>()
       for (const objectKey of dueKeys) {
-        if (retryResult.failedKeys.has(objectKey)) continue
+        retryRowKeyOfPurgeKey.set(objectKey, objectKey)
+        const thumbnailKey = listingThumbnailKeyOf(objectKey)
+        if (thumbnailKey) retryRowKeyOfPurgeKey.set(thumbnailKey, objectKey)
+      }
+      const retryResult = await purgeDeletedPublicKeys(input.purge, [
+        ...retryRowKeyOfPurgeKey.keys(),
+      ])
+      const failedRetryRows = new Set<string>()
+      for (const purgeKey of retryResult.failedKeys) {
+        const rowKey = retryRowKeyOfPurgeKey.get(purgeKey)
+        if (rowKey) failedRetryRows.add(rowKey)
+      }
+      for (const objectKey of dueKeys) {
+        if (failedRetryRows.has(objectKey)) continue
         try {
           await deleteListingImageDeletionRow(input.db, objectKey)
         } catch (error) {
           failed += 1
-          const detail = error instanceof Error ? error.message : String(error)
-          console.error(`[worker] 商品图刷新重试台账行删除失败（${objectKey}）：${detail}`)
+          console.error(
+            `[worker] 商品图刷新重试台账行删除失败（${objectKey}）：${describeError(error)}`,
+          )
         }
       }
-      await deferFailedPurgeKeys(input.db, retryResult.failedKeys, nextPurgeRetryAt, () => {
+      await deferFailedPurgeKeys(input.db, failedRetryRows, nextPurgeRetryAt, () => {
         failed += 1
       })
     }
@@ -167,8 +213,9 @@ async function deferFailedPurgeKeys(
     await deferListingImagePurgeRetry(db, [...objectKeys], nextAttemptAt)
   } catch (error) {
     onError()
-    const detail = error instanceof Error ? error.message : String(error)
-    console.error(`[worker] 商品图 CDN 刷新失败重试登记失败（${objectKeys.size} 个键）：${detail}`)
+    console.error(
+      `[worker] 商品图 CDN 刷新失败重试登记失败（${objectKeys.size} 个键）：${describeError(error)}`,
+    )
   }
 }
 
@@ -193,8 +240,13 @@ async function purgeDeletedPublicKeys(
     }
     return { failedKeys: new Set(failedKeys) }
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    console.error(`[worker] 商品图 CDN 缓存刷新失败（${objectKeys.length} 个键）：${detail}`)
+    console.error(
+      `[worker] 商品图 CDN 缓存刷新失败（${objectKeys.length} 个键）：${describeError(error)}`,
+    )
     return { failedKeys: new Set(objectKeys) }
   }
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

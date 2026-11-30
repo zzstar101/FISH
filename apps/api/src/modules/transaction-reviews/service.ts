@@ -25,8 +25,12 @@ import {
 import { moderatePublicUgcText } from '../moderation/ugc-text'
 import { publicAvatarUrl } from '../uploads/avatar-url'
 import { isReviewModerationMediaKey, reviewModerationMediaPrefix } from '../uploads/review-media'
-import type { MediaStorage } from '../uploads/storage'
-import { isReviewMediaPublicKey, reviewMediaPublicPrefix } from '../uploads/storage'
+import {
+  isReviewMediaPublicKey,
+  listingCoverUrl,
+  type MediaStorage,
+  reviewMediaPublicPrefix,
+} from '../uploads/storage'
 import {
   createReviewMediaService,
   type ReviewImageModerationConfig,
@@ -167,7 +171,7 @@ export function toTransactionReviewItem(
       title: t.listingTitle,
       priceCents: t.listingPriceCents,
       status: t.listingStatus,
-      coverUrl: t.coverObjectKey ? storage.publicUrl(t.coverObjectKey) : null,
+      coverUrl: listingCoverUrl(storage, t.coverObjectKey),
     },
     counterpart: {
       id: encodePublicId(PUBLIC_ID_PREFIX.user, t.counterpartId),
