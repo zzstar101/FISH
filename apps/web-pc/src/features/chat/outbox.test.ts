@@ -385,6 +385,7 @@ describe('限流冷却（#694 M4）', () => {
       new ApiError('MESSAGE_RATE_LIMITED', 429, '发送过于频繁，请稍后再试', undefined, 9),
     )
     await flush()
+    const failedAt = Date.now()
 
     const failed = store.outbox[0] as OutboxTextMessage
     expect(failed.status).toBe('failed')
@@ -394,7 +395,8 @@ describe('限流冷却（#694 M4）', () => {
     expect(failed.retryAfterAt).not.toBeNull()
     expect(failed.retryAfterAt ?? 0).toBeGreaterThanOrEqual(before + 8_000)
     expect(failed.retryAfterAt ?? 0).toBeLessThanOrEqual(Date.now() + 9_000)
-    expect(retryCooldownSeconds(failed.retryAfterAt, before)).toBe(9)
+    // 用失败后的当前时刻算剩余秒数；`before` 早于 dispatch，差值会多出处理耗时，ceil 可能变成 10。
+    expect(retryCooldownSeconds(failed.retryAfterAt, failedAt)).toBe(9)
 
     // 重试只清失败态：冷却截止时间一起归零，否则按钮会被上一轮的倒计时挡住。
     const retried = resetOutboxForRetry(store.outbox, item.clientRequestId)[0] as OutboxTextMessage
