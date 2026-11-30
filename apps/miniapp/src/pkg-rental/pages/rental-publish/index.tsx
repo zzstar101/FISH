@@ -8,7 +8,7 @@ import {
   type RentalCreateInput,
 } from '@fish/contracts/rentals/schema'
 import { Button, Image, Input, Text, Textarea, View } from '@tarojs/components'
-import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
+import Taro from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import TopBar from '@/components/top-bar'
@@ -73,8 +73,14 @@ export default function RentalPublishPage() {
   const [fieldErrors, setFieldErrors] = useState<RentalFieldErrors>({})
 
   /**
-   * 页面存活判据：换号 / 卸载后不再把上传结果写回 state
-   * （与出物页同一手法，见 `features/upload/active.ts`）。
+   * 页面存活判据：只在本页卸载后作废，不跟页面显隐走。
+   *
+   * `Taro.chooseMedia` 拉起微信原生相册 / 相机时，本页会先收到 `onHide`；选图返回后
+   * success 回调可能早于 `onShow`（iOS / Android 与机型版本的表现不一致）。若把页面
+   * 显隐当作上传存活判据，选完图会在下面 `pickAndUpload` 的第一处 `aliveRef` 判断被
+   * 静默丢弃 —— 用户看到的就是「选完图没有任何反应，也没有失败提示」。
+   *
+   * 页面被盖住不等于页面卸载：上传结果仍应写回 state，用户返回时能看到图片。
    */
   const aliveRef = useRef(true)
   useEffect(() => {
@@ -83,12 +89,6 @@ export default function RentalPublishPage() {
       aliveRef.current = false
     }
   }, [])
-  useDidShow(() => {
-    aliveRef.current = true
-  })
-  useDidHide(() => {
-    aliveRef.current = false
-  })
 
   const objectKeys = images.map((item) => item.objectKey)
 
@@ -127,7 +127,7 @@ export default function RentalPublishPage() {
             : [...current, { objectKey, preview: photo.path }],
         )
       } catch {
-        // 用户已经离开本页（换号 / 返回）：不要在他刚到的那个页面上弹「上传失败」。
+        // 页面已卸载（返回 / 换号跳转）：不要在他刚到的那个页面上弹「上传失败」。
         if (!aliveRef.current) return
         await Taro.showToast({ title: '图片上传失败，请重试', icon: 'none' })
       } finally {
