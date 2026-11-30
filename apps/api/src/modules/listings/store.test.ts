@@ -22,7 +22,7 @@ import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { and, eq, inArray, like, sql } from 'drizzle-orm'
 import { legacyMediaToken } from '../uploads/legacy-url'
 import { createListingService, ListingServiceError } from './service'
-import type { CreateListingRecord, FeedCursorKey, ListingStore } from './store'
+import type { CreateListingRecord, FeedCursorKey, ListingStore, RelistListingRecord } from './store'
 import { createSqlListingStore } from './store'
 
 // 与 packages/db 的集成测试同一约定：没有 DATABASE_URL 就明确失败，而不是静默跳过。
@@ -213,6 +213,199 @@ test('发布在世界内写入商品、有序图片与 MATCH_LISTING job', async
     // 相同，所以首轮领取序 = 入队序）。反序会让首轮 MATCH 跑在向量落库之前，引擎按 M2 降级契约落
     // `ranking_version = 1`。重试/回收会推后 `run_at`，那种反转是已知边界（M4）。
     expect(queued.map((job) => job.type)).toEqual(['EMBED_LISTING', 'MATCH_LISTING'])
+  })
+})
+
+test('重新上架：复制 SOLD 源商品的字段、图片顺序与新 listing_no，生成新的 ACTIVE 商品', async () => {
+  await withSeller(async (sellerId) => {
+    const source = record(sellerId, {
+      objectKeys: [`listings/${sellerId}/a.jpg`, `listings/${sellerId}/b.jpg`],
+      moderationStatus: 'APPROVED',
+    })
+    await store.createListingAtomic(source)
+    await db.update(listings).set({ status: 'SOLD' }).where(eq(listings.id, source.id))
+    const [sourceRow] = await db.select().from(listings).where(eq(listings.id, source.id))
+    if (!sourceRow) throw new Error('源商品不存在')
+
+    const input: RelistListingRecord = {
+      id: newId(),
+      sourceId: source.id,
+      sellerId,
+      expectedUpdatedAt: sourceRow.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    }
+    const result = await store.relistListingAtomic(input)
+    expect(result).toEqual({ kind: 'created', listingId: input.id })
+
+    const [copy] = await db.select().from(listings).where(eq(listings.id, input.id))
+    expect(copy).toMatchObject({
+      status: 'ACTIVE',
+      title: sourceRow.title,
+      description: sourceRow.description,
+      priceCents: sourceRow.priceCents,
+      category: sourceRow.category,
+      condition: sourceRow.condition,
+      sellerId,
+    })
+    expect(copy?.listingNo).not.toBe(sourceRow.listingNo)
+
+    const images = await db
+      .select({ objectKey: listingImages.objectKey, sortOrder: listingImages.sortOrder })
+      .from(listingImages)
+      .where(eq(listingImages.listingId, input.id))
+      .orderBy(listingImages.sortOrder)
+    expect(images).toEqual([
+      { objectKey: `listings/${sellerId}/a.jpg`, sortOrder: 0 },
+      { objectKey: `listings/${sellerId}/b.jpg`, sortOrder: 1 },
+    ])
+    expect(await matchJobsFor(input.id)).toHaveLength(1)
+  })
+})
+
+test('重新上架：两条同标题/价格/分类的源商品不会在 5 秒窗口内互相判重', async () => {
+  await withSeller(async (sellerId) => {
+    const common = {
+      title: '同款商品',
+      priceCents: 16000,
+      category: 'DIGITAL' as const,
+      moderationStatus: 'APPROVED' as const,
+    }
+    // createListingAtomic 自己也会做内容查重，先让两条源商品用不同分类落库，再在库内改成同分类。
+    const sourceA = record(sellerId, {
+      ...common,
+      description: 'A 的描述',
+      condition: 'GOOD',
+      category: 'BOOKS',
+      objectKeys: [`listings/${sellerId}/a.jpg`],
+    })
+    const sourceB = record(sellerId, {
+      ...common,
+      description: 'B 的描述',
+      condition: 'FAIR',
+      category: 'SPORTS',
+      objectKeys: [`listings/${sellerId}/b.jpg`],
+    })
+    await store.createListingAtomic(sourceA)
+    await store.createListingAtomic(sourceB)
+    await db
+      .update(listings)
+      .set({ status: 'SOLD', category: 'DIGITAL' })
+      .where(inArray(listings.id, [sourceA.id, sourceB.id]))
+
+    const sourceRows = await db
+      .select()
+      .from(listings)
+      .where(inArray(listings.id, [sourceA.id, sourceB.id]))
+    const sourceById = new Map(sourceRows.map((row) => [row.id, row]))
+    const a = sourceById.get(sourceA.id)
+    const b = sourceById.get(sourceB.id)
+    if (!a || !b) throw new Error('源商品不存在')
+
+    const copyAId = newId()
+    const copyBId = newId()
+    const resultA = await store.relistListingAtomic({
+      id: copyAId,
+      sourceId: sourceA.id,
+      sellerId,
+      expectedUpdatedAt: a.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    })
+    const resultB = await store.relistListingAtomic({
+      id: copyBId,
+      sourceId: sourceB.id,
+      sellerId,
+      expectedUpdatedAt: b.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    })
+    expect(resultA).toEqual({ kind: 'created', listingId: copyAId })
+    expect(resultB).toEqual({ kind: 'created', listingId: copyBId })
+
+    const copies = await db
+      .select({ id: listings.id, description: listings.description })
+      .from(listings)
+      .where(inArray(listings.id, [copyAId, copyBId]))
+      .orderBy(listings.id)
+    expect(copies).toHaveLength(2)
+    expect(copies.map((row) => row.description).sort()).toEqual(['A 的描述', 'B 的描述'])
+  })
+})
+
+test('重新上架：同一源商品 5 秒内重复提交返回第一次生成的商品', async () => {
+  await withSeller(async (sellerId) => {
+    const source = record(sellerId, {
+      objectKeys: [`listings/${sellerId}/a.jpg`],
+      moderationStatus: 'APPROVED',
+    })
+    await store.createListingAtomic(source)
+    await db.update(listings).set({ status: 'SOLD' }).where(eq(listings.id, source.id))
+    const [sourceRow] = await db.select().from(listings).where(eq(listings.id, source.id))
+    if (!sourceRow) throw new Error('源商品不存在')
+
+    const firstId = newId()
+    const first = await store.relistListingAtomic({
+      id: firstId,
+      sourceId: source.id,
+      sellerId,
+      expectedUpdatedAt: sourceRow.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    })
+    const second = await store.relistListingAtomic({
+      id: newId(),
+      sourceId: source.id,
+      sellerId,
+      expectedUpdatedAt: sourceRow.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    })
+    expect(first).toEqual({ kind: 'created', listingId: firstId })
+    expect(second).toEqual({ kind: 'duplicate', listingId: firstId })
+  })
+})
+
+test('重新上架后编辑共享图片：源商品仍在引用，不得登记为待删（#476 回归）', async () => {
+  await withSeller(async (sellerId) => {
+    const publicKey = (name: string) =>
+      `listings/${encodePublicId(PUBLIC_ID_PREFIX.user, sellerId)}/${encodePublicId(PUBLIC_ID_PREFIX.media, newId())}.${name}`
+    const shared = publicKey('jpg')
+    const removedFromCopy = publicKey('png')
+    const source = record(sellerId, {
+      objectKeys: [shared, removedFromCopy],
+      moderationStatus: 'APPROVED',
+    })
+    await store.createListingAtomic(source)
+    await db.update(listings).set({ status: 'SOLD' }).where(eq(listings.id, source.id))
+    const [sourceRow] = await db.select().from(listings).where(eq(listings.id, source.id))
+    if (!sourceRow) throw new Error('源商品不存在')
+
+    const copyId = newId()
+    const relisted = await store.relistListingAtomic({
+      id: copyId,
+      sourceId: source.id,
+      sellerId,
+      expectedUpdatedAt: sourceRow.updatedAt,
+      duplicateWindowStart: new Date(Date.now() - 5_000),
+      moderationStatus: 'APPROVED',
+    })
+    expect(relisted).toEqual({ kind: 'created', listingId: copyId })
+
+    // 编辑新商品时只保留 shared，摘掉 removedFromCopy；源商品仍引用 shared，不能进待删台账。
+    const result = await store.updateListingAtomic({
+      id: copyId,
+      sellerId,
+      objectKeys: [shared],
+      apply: () => ({ kind: 'write' as const, fields: { title: '编辑副本' } }),
+    })
+    expect(result).toEqual({ kind: 'updated' })
+
+    const pending = await db
+      .select({ objectKey: listingImageDeletions.objectKey })
+      .from(listingImageDeletions)
+      .where(inArray(listingImageDeletions.objectKey, [shared, removedFromCopy]))
+    expect(pending.map((row) => row.objectKey)).toEqual([removedFromCopy])
   })
 })
 

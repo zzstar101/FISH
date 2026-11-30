@@ -49,6 +49,7 @@ function fakeService(overrides: Partial<ListingService> = {}): ListingService {
     listCardsByIds: async () => new Map(),
     getDetail: async () => detail,
     createListing: async () => ({ created: true, detail }),
+    relistListing: async () => ({ created: true, detail }),
     updateListing: async () => detail,
     transition: async () => detail,
     deleteListing: async () => {},
@@ -271,6 +272,7 @@ describe('listings router — 写接口要求登录', () => {
       ],
       [`/listings/${LISTING_ID}/offline`, { method: 'POST' }],
       [`/listings/${LISTING_ID}/online`, { method: 'POST' }],
+      [`/listings/${LISTING_ID}/relist`, json({})],
       [`/listings/${LISTING_ID}`, { method: 'DELETE' }],
     ] as [string, RequestInit][]) {
       const res = await app.request(path, init)
@@ -279,8 +281,8 @@ describe('listings router — 写接口要求登录', () => {
     }
   })
 
-  // #514：手机号门禁只挂「新建」与「重新上架」，且在治理守卫之前（被拦的请求不开守卫事务）。
-  test('mounts the phone gate on create and re-online only, ahead of the restriction guard', async () => {
+  // #514：手机号门禁只挂「新建」「重新上架（online）」与「再次上架（relist）」，且在治理守卫之前。
+  test('mounts the phone gate on create, re-online and relist only, ahead of the restriction guard', async () => {
     const guarded: string[] = []
     const recordingGuard: MiddlewareHandler = async (c, next) => {
       guarded.push(`${c.req.method} ${c.req.path}`)
@@ -296,6 +298,7 @@ describe('listings router — 写接口要求登录', () => {
     for (const [path, init] of [
       ['/listings', json(validCreateBody)],
       [`/listings/${LISTING_ID}/online`, { method: 'POST' }],
+      [`/listings/${LISTING_ID}/relist`, json({})],
     ] as [string, RequestInit][]) {
       const res = await app.request(path, init)
       expect(res.status).toBe(403)
@@ -327,6 +330,42 @@ describe('listings router — 写接口要求登录', () => {
       authed: true,
     })
     expect((await duplicate.request('/listings', json(validCreateBody))).status).toBe(200)
+  })
+
+  test('relist 走独立端点：201/200 与解码后的 id，且请求体不接受 objectKeys', async () => {
+    const received: { userId?: string; id?: string } = {}
+    const app = buildApp({
+      service: fakeService({
+        relistListing: async (userId, id) => {
+          received.userId = userId
+          received.id = id
+          return { created: true, detail }
+        },
+      }),
+      authed: true,
+      viewerId: SELLER_ID,
+    })
+
+    expect((await app.request(`/listings/${LISTING_ID}/relist`, json({}))).status).toBe(201)
+    expect(received).toEqual({ userId: SELLER_ID, id: RAW_LISTING_ID })
+    const duplicate = buildApp({
+      service: fakeService({ relistListing: async () => ({ created: false, detail }) }),
+      authed: true,
+    })
+    expect((await duplicate.request(`/listings/${LISTING_ID}/relist`, json({}))).status).toBe(200)
+
+    const extra = await app.request(
+      `/listings/${LISTING_ID}/relist`,
+      json({ objectKeys: [`listings/${SELLER_ID}/a.jpg`] }),
+    )
+    expect(extra.status).toBe(422)
+
+    const invalid = await app.request(`/listings/${LISTING_ID}/relist`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not-json',
+    })
+    expect(invalid.status).toBe(422)
   })
 
   test('maps service errors onto the frozen error codes and statuses', async () => {

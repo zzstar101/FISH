@@ -28,12 +28,16 @@ import {
   inArray,
   lt,
   lte,
+  ne,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm'
+import { isListingReviewMediaKey } from '../uploads/review-media'
 import type { ListingCardSeller } from './card'
 import { recordListingImageReplacement } from './image-cleanup'
+
+type ListingDbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 export type ListingRow = typeof listings.$inferSelect
 export type ListingImageRow = typeof listingImages.$inferSelect
@@ -132,6 +136,35 @@ export type CreateListingRecord = {
   moderationRuleVersion?: string | null
   moderation?: Omit<ModerationPlan, 'title' | 'description'>
 }
+
+/**
+ * 重新上架（#733）：从一条已售出/已下架的商品复制出**新**商品。
+ *
+ * `expectedUpdatedAt` 是 service 在事务外审核时读到的那一行的 `updated_at`。锁内重读后若不等，
+ * 说明源商品被并发编辑过，审核结论作废（`conflict`），由 service 重读重审。
+ * 图片键不从请求传入，锁内按源商品 `sort_order` 读取并原样复制。
+ */
+export type RelistListingRecord = {
+  id: string
+  sourceId: string
+  sellerId: string
+  expectedUpdatedAt: Date
+  duplicateWindowStart: Date
+  moderationStatus?: 'APPROVED' | 'BLOCKED' | 'REVIEW'
+  moderationReason?: string | null
+  moderationRuleVersion?: string | null
+  moderation?: Omit<ModerationPlan, 'title' | 'description'>
+}
+
+export type RelistListingResult =
+  | { kind: 'created' | 'duplicate'; listingId: string }
+  | { kind: 'not-found' }
+  | { kind: 'not-owner' }
+  | { kind: 'not-relistable' }
+  | { kind: 'governance-blocked' }
+  | { kind: 'review-media' }
+  /** 源商品在事务外审核后被并发编辑：旧审核结论不可用，service 重读重审。 */
+  | { kind: 'conflict' }
 
 export type UpdateListingFields = {
   title?: string
@@ -271,6 +304,15 @@ export interface ListingStore {
   createListingAtomic(
     record: CreateListingRecord,
   ): Promise<{ kind: 'created' | 'duplicate'; listingId: string }>
+
+  /**
+   * 重新上架（#733）：同一个事务里锁住源行、复核状态/归属/治理/私有审核图，再走与新建完全相同的
+   * 落库路径（新 `listing_no`、新 `listing_moderation_records`、图片按源顺序复制、匹配 job）。
+   *
+   * 与 `createListingAtomic` 共用内容窗口，但**把源商品排除在查重之外**：源商品本身可能刚创建不到
+   * 5 秒（测试/秒售场景），否则会被误判成自己的重复。
+   */
+  relistListingAtomic(record: RelistListingRecord): Promise<RelistListingResult>
 
   /** 命中重复窗口时重新投递（契约 §2.3）：前一次投递失败不能让该商品永久失配。 */
   enqueueMatchJob(listingId: string): Promise<void>
@@ -538,6 +580,137 @@ async function readUpdateTarget(
   return { kind: 'ok' as const, row: target }
 }
 
+/**
+ * 新建商品记录的唯一落库实现。`createListingAtomic` 与 `relistListingAtomic` 共用：
+ * 两者都必须有「卖家串行锁 → 内容窗口查重 → 占 listing_no → listings + 审核记录 + 图片 + job」。
+ *
+ * `excludeListingId` 只给 relist 用：源商品可能就在 5 秒窗口内，不能再被当成自己的重复。
+ * `skipDuplicateCheck` 也只给 relist 用：relist 已在锁内按完整快照做幂等判定，不能再套一层
+ * 只比较标题/价格/分类的内容窗口，否则两个不同的源商品会被误判成同一条。
+ */
+async function insertListingRecord(
+  tx: ListingDbTransaction,
+  record: CreateListingRecord,
+  options: { excludeListingId?: string; skipDuplicateCheck?: boolean } = {},
+): Promise<{ kind: 'created' | 'duplicate'; listingId: string }> {
+  // 同一卖家的事务串行化：让"查重 → 插入"成为原子操作，并发的双击提交不会各插一行。
+  // 与 #7 已合并的写法一致（apps/api/src/modules/wishes/store.ts 的 createOrGetRecent）。
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${record.sellerId}))`)
+
+  if (!options.skipDuplicateCheck) {
+    const duplicate = await tx
+      .select({ id: listings.id })
+      .from(listings)
+      .where(
+        and(
+          eq(listings.sellerId, record.sellerId),
+          eq(listings.title, record.title),
+          eq(listings.priceCents, record.priceCents),
+          eq(listings.category, record.category),
+          // #705：查重是**同一类型内部**的去重。少了这一条，一件同名的出租商品会把
+          // 一次合法的出售发布判成重复，返回一个在 `loadDetail` 里 404 的 id。
+          eq(listings.listingType, 'SALE'),
+          gt(listings.createdAt, record.duplicateWindowStart),
+          ...(options.excludeListingId ? [ne(listings.id, options.excludeListingId)] : []),
+        ),
+      )
+      .orderBy(desc(listings.createdAt))
+      .limit(1)
+
+    const existing = duplicate[0]
+    if (existing) return { kind: 'duplicate' as const, listingId: existing.id }
+  }
+
+  // Claim before inserting the listing. A collision is resolved without aborting the
+  // surrounding transaction; all later writes (images/job) roll back with the claim.
+  let listingNo: bigint | undefined
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const candidate = newListingNo()
+    const claimed = await tx
+      .insert(listingNumbers)
+      .values({ listingNo: candidate, listingId: record.id })
+      .onConflictDoNothing({ target: listingNumbers.listingNo })
+      .returning({ listingNo: listingNumbers.listingNo })
+    if (claimed[0]) {
+      listingNo = claimed[0].listingNo
+      break
+    }
+  }
+  if (listingNo === undefined) throw new Error('无法分配唯一的商品编号')
+
+  // 调用方不传 moderationStatus 时的既有约定就是 APPROVED（见本函数下方的 job 投递分支），
+  // 这里必须先归一化再决定 status，否则省略字段会把商品落成 OFFLINE（store.test.ts 会红）。
+  const moderationStatus = record.moderationStatus ?? 'APPROVED'
+
+  await tx.insert(listings).values({
+    id: record.id,
+    listingNo,
+    sellerId: record.sellerId,
+    title: record.title,
+    description: record.description,
+    priceCents: record.priceCents,
+    category: record.category,
+    condition: record.condition,
+    // 审核中（REVIEW）与未通过（BLOCKED）都必须 OFFLINE：前者不在公开 Feed（等结论），
+    // 后者本来就不可见。只有 APPROVED 才以 ACTIVE 落库并投递匹配 job（见文件末尾）。
+    status: moderationStatus === 'APPROVED' ? NEW_LISTING_STATUS : 'OFFLINE',
+    moderationStatus,
+    moderationReason: record.moderationReason ?? null,
+    moderationRuleVersion: record.moderationRuleVersion ?? null,
+    moderatedAt: new Date(),
+    urgent: record.urgent,
+    negotiable: record.negotiable,
+    free: record.free,
+  })
+
+  if (record.moderation) {
+    await tx.insert(listingModerationRecords).values({
+      listingId: record.id,
+      sellerId: record.sellerId,
+      action: 'CREATE',
+      titleSnapshot: record.title,
+      descriptionSnapshot: record.description,
+      decision: record.moderation.decision,
+      // `jsonParam` 包一层：裸数组在 drizzle + bun-sql 下会被 stringify 两次，
+      // 落库成 `jsonb_typeof = 'string'`（与 jobs.payload 同一个已踩过的坑）。
+      // 读路径会 parse 两次而“看起来正常”，但 `@>` / `jsonb_array_length` 全都失效。
+      matchedRules: jsonParam(record.moderation.matchedRules),
+      matchedTermsMasked: jsonParam(record.moderation.matchedTermsMasked),
+      ruleVersion: record.moderation.ruleVersion,
+      priorListingStatus: record.moderation.priorListingStatus ?? null,
+      ...moderationTraceColumns(record.moderation),
+    })
+  }
+
+  // 下标即 sortOrder（0 = 封面），与 #6 契约 §1 和 DB 的
+  // listing_images_listing_id_sort_order_uq 唯一索引一致。
+  await tx.insert(listingImages).values(
+    record.objectKeys.map((objectKey, index) => ({
+      listingId: record.id,
+      objectKey,
+      sortOrder: index,
+    })),
+  )
+
+  if (moderationStatus === 'APPROVED') {
+    await enqueueListingJobsWith(tx, record.id)
+  } else if (moderationStatus === 'REVIEW') {
+    // 审核中：交给 worker 跑「腾讯 REVIEW → 模型复核 → 放行/拒绝/转人工」。
+    // `jobs_listing_moderation_listing_id_pending_uidx` 保证同一商品最多一条待跑任务，
+    // 这里的 ON CONFLICT DO NOTHING 因此是空操作兜底，不会白调一次计费模型。
+    await tx
+      .insert(jobs)
+      .values({
+        id: newId(),
+        type: 'LISTING_MODERATION',
+        payload: jsonParam({ listingId: record.id }),
+      })
+      .onConflictDoNothing()
+  }
+
+  return { kind: 'created' as const, listingId: record.id }
+}
+
 export function createSqlListingStore(db: Db): ListingStore {
   return {
     async legacyUserIds(userId) {
@@ -548,120 +721,113 @@ export function createSqlListingStore(db: Db): ListingStore {
     },
 
     async createListingAtomic(record) {
+      return db.transaction((tx) => insertListingRecord(tx, record))
+    },
+
+    async relistListingAtomic(record) {
       return db.transaction(async (tx) => {
-        // 同一卖家的事务串行化：让"查重 → 插入"成为原子操作，并发的双击提交不会各插一行。
-        // 与 #7 已合并的写法一致（apps/api/src/modules/wishes/store.ts 的 createOrGetRecent）。
+        // 与新建共用同一把卖家锁：同一卖家的发布/重新上架串行，双击不会各插一条。
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${record.sellerId}))`)
 
-        const duplicate = await tx
+        const [source] = await tx
+          .select()
+          .from(listings)
+          .where(eq(listings.id, record.sourceId))
+          .for('update')
+          .limit(1)
+        if (!source) return { kind: 'not-found' as const }
+        // 本模块只处理买卖域；出租商品按不存在处理（与详情 404 同口径）。
+        if (source.listingType !== 'SALE') return { kind: 'not-found' as const }
+        if (source.sellerId !== record.sellerId) return { kind: 'not-owner' as const }
+        if (source.governanceDelistedAt) return { kind: 'governance-blocked' as const }
+        if (source.status !== 'SOLD' && source.status !== 'OFFLINE') {
+          return { kind: 'not-relistable' as const }
+        }
+        // 只有审核通过的商品才能被复制成新商品；REVIEW/BLOCKED 仍带未结算的审核上下文。
+        if (source.moderationStatus !== 'APPROVED') return { kind: 'not-relistable' as const }
+
+        const images = await tx
+          .select({ objectKey: listingImages.objectKey })
+          .from(listingImages)
+          .where(eq(listingImages.listingId, record.sourceId))
+          .orderBy(asc(listingImages.sortOrder))
+        const objectKeys = images.map((image) => image.objectKey)
+        // 没有图片的旧数据不能复制成新商品：createListing 的契约要求至少 1 张图。
+        if (objectKeys.length === 0) return { kind: 'not-relistable' as const }
+        // 私有审核图不能复制到一个公开商品上（#733 验收：源商品仍有 listing-review-media/ 时拒绝）。
+        if (objectKeys.some(isListingReviewMediaKey)) return { kind: 'review-media' as const }
+
+        // CAS：事务外的文本/图片审核只对 `expectedUpdatedAt` 那一版内容有效。
+        if (source.updatedAt.getTime() !== record.expectedUpdatedAt.getTime()) {
+          return { kind: 'conflict' as const }
+        }
+
+        // #733 幂等窗口：relist 不能复用 createListing 的「标题+价格+分类」内容查重
+        // （那会把两条内容相似但实际不同的源商品判成同一条）。这里只认「完整快照一致」：
+        // 所有文案字段 + 按序图片键都相同，且创建于窗口内，才算同一次 relist 的重试。
+        const duplicateCandidates = await tx
           .select({ id: listings.id })
           .from(listings)
           .where(
             and(
               eq(listings.sellerId, record.sellerId),
-              eq(listings.title, record.title),
-              eq(listings.priceCents, record.priceCents),
-              eq(listings.category, record.category),
-              // #705：查重是**同一类型内部**的去重。少了这一条，一件同名的出租商品会把
-              // 一次合法的出售发布判成重复，返回一个在 `loadDetail` 里 404 的 id。
+              eq(listings.title, source.title),
+              eq(listings.description, source.description),
+              eq(listings.priceCents, source.priceCents),
+              eq(listings.category, source.category),
+              eq(listings.condition, source.condition),
+              eq(listings.urgent, source.urgent),
+              eq(listings.negotiable, source.negotiable),
+              eq(listings.free, source.free),
               eq(listings.listingType, 'SALE'),
+              eq(listings.status, 'ACTIVE'),
+              eq(listings.moderationStatus, 'APPROVED'),
               gt(listings.createdAt, record.duplicateWindowStart),
+              ne(listings.id, record.sourceId),
             ),
           )
           .orderBy(desc(listings.createdAt))
-          .limit(1)
-
-        const existing = duplicate[0]
-        if (existing) return { kind: 'duplicate' as const, listingId: existing.id }
-
-        // Claim before inserting the listing. A collision is resolved without aborting the
-        // surrounding transaction; all later writes (images/job) roll back with the claim.
-        let listingNo: bigint | undefined
-        for (let attempt = 0; attempt < 16; attempt++) {
-          const candidate = newListingNo()
-          const claimed = await tx
-            .insert(listingNumbers)
-            .values({ listingNo: candidate, listingId: record.id })
-            .onConflictDoNothing({ target: listingNumbers.listingNo })
-            .returning({ listingNo: listingNumbers.listingNo })
-          if (claimed[0]) {
-            listingNo = claimed[0].listingNo
-            break
+          .limit(20)
+        for (const candidate of duplicateCandidates) {
+          const candidateImages = await tx
+            .select({ objectKey: listingImages.objectKey })
+            .from(listingImages)
+            .where(eq(listingImages.listingId, candidate.id))
+            .orderBy(asc(listingImages.sortOrder))
+          if (
+            candidateImages.length === objectKeys.length &&
+            candidateImages.every((image, index) => image.objectKey === objectKeys[index])
+          ) {
+            return { kind: 'duplicate' as const, listingId: candidate.id }
           }
         }
-        if (listingNo === undefined) throw new Error('无法分配唯一的商品编号')
 
-        // 调用方不传 moderationStatus 时的既有约定就是 APPROVED（见本函数下方的 job 投递分支），
-        // 这里必须先归一化再决定 status，否则省略字段会把商品落成 OFFLINE（store.test.ts 会红）。
-        const moderationStatus = record.moderationStatus ?? 'APPROVED'
-
-        await tx.insert(listings).values({
-          id: record.id,
-          listingNo,
-          sellerId: record.sellerId,
-          title: record.title,
-          description: record.description,
-          priceCents: record.priceCents,
-          category: record.category,
-          condition: record.condition,
-          // 审核中（REVIEW）与未通过（BLOCKED）都必须 OFFLINE：前者不在公开 Feed（等结论），
-          // 后者本来就不可见。只有 APPROVED 才以 ACTIVE 落库并投递匹配 job（见文件末尾）。
-          status: moderationStatus === 'APPROVED' ? NEW_LISTING_STATUS : 'OFFLINE',
-          moderationStatus,
-          moderationReason: record.moderationReason ?? null,
-          moderationRuleVersion: record.moderationRuleVersion ?? null,
-          moderatedAt: new Date(),
-          urgent: record.urgent,
-          negotiable: record.negotiable,
-          free: record.free,
-        })
-
-        if (record.moderation) {
-          await tx.insert(listingModerationRecords).values({
-            listingId: record.id,
+        return insertListingRecord(
+          tx,
+          {
+            id: record.id,
             sellerId: record.sellerId,
-            action: 'CREATE',
-            titleSnapshot: record.title,
-            descriptionSnapshot: record.description,
-            decision: record.moderation.decision,
-            // `jsonParam` 包一层：裸数组在 drizzle + bun-sql 下会被 stringify 两次，
-            // 落库成 `jsonb_typeof = 'string'`（与 jobs.payload 同一个已踩过的坑）。
-            // 读路径会 parse 两次而“看起来正常”，但 `@>` / `jsonb_array_length` 全都失效。
-            matchedRules: jsonParam(record.moderation.matchedRules),
-            matchedTermsMasked: jsonParam(record.moderation.matchedTermsMasked),
-            ruleVersion: record.moderation.ruleVersion,
-            priorListingStatus: record.moderation.priorListingStatus ?? null,
-            ...moderationTraceColumns(record.moderation),
-          })
-        }
-
-        // 下标即 sortOrder（0 = 封面），与 #6 契约 §1 和 DB 的
-        // listing_images_listing_id_sort_order_uq 唯一索引一致。
-        await tx.insert(listingImages).values(
-          record.objectKeys.map((objectKey, index) => ({
-            listingId: record.id,
-            objectKey,
-            sortOrder: index,
-          })),
+            title: source.title,
+            description: source.description,
+            priceCents: source.priceCents,
+            category: source.category,
+            condition: source.condition,
+            urgent: source.urgent,
+            negotiable: source.negotiable,
+            free: source.free,
+            objectKeys,
+            duplicateWindowStart: record.duplicateWindowStart,
+            ...(record.moderationStatus ? { moderationStatus: record.moderationStatus } : {}),
+            ...(record.moderationReason !== undefined
+              ? { moderationReason: record.moderationReason }
+              : {}),
+            ...(record.moderationRuleVersion !== undefined
+              ? { moderationRuleVersion: record.moderationRuleVersion }
+              : {}),
+            ...(record.moderation ? { moderation: record.moderation } : {}),
+          },
+          { skipDuplicateCheck: true },
         )
-
-        if (moderationStatus === 'APPROVED') {
-          await enqueueListingJobsWith(tx, record.id)
-        } else if (moderationStatus === 'REVIEW') {
-          // 审核中：交给 worker 跑「腾讯 REVIEW → 模型复核 → 放行/拒绝/转人工」。
-          // `jobs_listing_moderation_listing_id_pending_uidx` 保证同一商品最多一条待跑任务，
-          // 这里的 ON CONFLICT DO NOTHING 因此是空操作兜底，不会白调一次计费模型。
-          await tx
-            .insert(jobs)
-            .values({
-              id: newId(),
-              type: 'LISTING_MODERATION',
-              payload: jsonParam({ listingId: record.id }),
-            })
-            .onConflictDoNothing()
-        }
-
-        return { kind: 'created' as const, listingId: record.id }
       })
     },
 

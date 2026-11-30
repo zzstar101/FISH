@@ -215,6 +215,21 @@ export async function onlineListing(id: string): Promise<ListingDetail> {
 }
 
 /**
+ * 再次上架（#733）：以本人 `SOLD` / `OFFLINE` 商品为源，复制出一条新的 `ACTIVE` 商品。
+ *
+ * 服务端自己复制图片与文案，客户端不传 `objectKeys`；成功后新商品出现在「我的发布」顶部。
+ */
+export async function relistListing(id: string): Promise<ListingDetail> {
+  const finish = listSnapshots.startMutation(['buyer', 'seller', 'favorites'])
+  try {
+    const payload = await apiRequest(LISTING_ROUTES.relist(id), { method: 'POST' })
+    return ListingDetailSchema.parse(payload)
+  } finally {
+    finish()
+  }
+}
+
+/**
  * 物理删除（Owner 2026-09-28 拍板：「不过审」的商品直接清除、不保留痕迹）。
  *
  * 只有 `OFFLINE` + `BLOCKED` 且**没有交易记录**的商品能删（409 `LISTING_NOT_DELETABLE`，

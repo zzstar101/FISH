@@ -95,6 +95,11 @@ export interface ListingService {
     userId: string,
     input: ListingCreateInput,
   ): Promise<{ created: boolean; detail: ListingDetail }>
+  /**
+   * 重新上架（#733）：以本人一条 `SOLD` / `OFFLINE` 商品为源，复制出一条**全新**商品。
+   * 图片复用源商品的对象键（不复制字节、不接收请求里的 `objectKeys`）。
+   */
+  relistListing(userId: string, id: string): Promise<{ created: boolean; detail: ListingDetail }>
   updateListing(userId: string, id: string, input: ListingUpdateInput): Promise<ListingDetail>
   /** 下架（ACTIVE → OFFLINE）与重新上架（OFFLINE → ACTIVE），幂等。 */
   transition(userId: string, id: string, to: 'OFFLINE' | 'ACTIVE'): Promise<ListingDetail>
@@ -688,6 +693,106 @@ export function createListingService(deps: {
         created: result.kind === 'created',
         detail: await loadDetail(userId, result.listingId),
       }
+    },
+
+    async relistListing(userId, id) {
+      // 与 updateListing 同一套 CAS 循环：文本/图片审核必须在事务外完成，锁内只复核源行快照。
+      for (let attempt = 0; attempt < UPDATE_REVIEW_ATTEMPTS; attempt += 1) {
+        const source = await store.findDetail(id)
+        if (!source) throw notFound()
+        const sourceListing = source.listing
+        // #705：买卖域只认 SALE；出租商品一律 404（不泄漏存在性）。
+        if (sourceListing.listingType !== 'SALE') throw notFound()
+        // 验收要求「他人商品 / 不存在」都按 404，避免泄漏别人商品的当前状态。
+        if (sourceListing.sellerId !== userId) throw notFound()
+        if (sourceListing.governanceDelistedAt) {
+          throw new ListingServiceError(
+            409,
+            'LISTING_GOVERNANCE_BLOCKED',
+            '商品已被平台下架，暂不能重新上架；如需恢复请联系平台处理',
+          )
+        }
+        if (sourceListing.status !== 'SOLD' && sourceListing.status !== 'OFFLINE') {
+          throw new ListingServiceError(409, 'LISTING_NOT_EDITABLE', '商品当前状态不支持重新上架')
+        }
+        if (sourceListing.moderationStatus !== 'APPROVED') {
+          throw new ListingServiceError(
+            409,
+            'LISTING_NOT_EDITABLE',
+            '商品未通过审核或仍在审核中，暂不能重新上架',
+          )
+        }
+
+        const objectKeys = source.images.map((image) => image.objectKey)
+        // 源商品若还有未结算的私有审核图，复制出来的公开商品会引用不可匿名读的键：拒绝并提示。
+        if (objectKeys.some(isListingReviewMediaKey)) {
+          throw new ListingServiceError(
+            409,
+            'LISTING_NOT_EDITABLE',
+            '商品图片仍在审核中，暂不能重新上架',
+          )
+        }
+
+        const listingId = newId()
+        const moderationResult = await moderateListingText({
+          // 新商品用新 id 作为审核追踪 dataId，不能把源商品的审核结果直接复用。
+          dataId: encodePublicId(PUBLIC_ID_PREFIX.listing, listingId),
+          title: sourceListing.title,
+          description: sourceListing.description,
+        })
+        // 源图片已经过审核；这里按存量键复核一遍，避免历史审核结论在策略更新后失效。
+        const imageDecisions = await imageDecisionsOfStoredKeys(userId, objectKeys)
+        const decision = aggregateModerationDecision([moderationResult.decision, ...imageDecisions])
+        const result = await store.relistListingAtomic({
+          id: listingId,
+          sourceId: id,
+          sellerId: userId,
+          expectedUpdatedAt: sourceListing.updatedAt,
+          duplicateWindowStart: new Date(now().getTime() - DUPLICATE_WINDOW_MS),
+          moderationStatus:
+            decision === 'ALLOW' ? 'APPROVED' : decision === 'REVIEW' ? 'REVIEW' : 'BLOCKED',
+          moderationReason: moderationReasonCodeFor(decision),
+          moderationRuleVersion: moderationResult.policyVersion,
+          moderation: {
+            decision,
+            // 与 createListing 同一口径：本地词表时代的 rule 字段对腾讯 provider 没有对应物。
+            matchedRules: [],
+            matchedTermsMasked: [],
+            ruleVersion: moderationResult.policyVersion,
+            ...moderationTraceOf(moderationResult),
+            priorListingStatus: decision === 'REVIEW' ? 'ACTIVE' : null,
+          },
+        })
+
+        if (result.kind === 'conflict') continue
+        if (result.kind === 'not-found' || result.kind === 'not-owner') throw notFound()
+        if (result.kind === 'not-relistable') {
+          throw new ListingServiceError(409, 'LISTING_NOT_EDITABLE', '商品当前状态不支持重新上架')
+        }
+        if (result.kind === 'governance-blocked') {
+          throw new ListingServiceError(
+            409,
+            'LISTING_GOVERNANCE_BLOCKED',
+            '商品已被平台下架，暂不能重新上架；如需恢复请联系平台处理',
+          )
+        }
+        if (result.kind === 'review-media') {
+          throw new ListingServiceError(
+            409,
+            'LISTING_NOT_EDITABLE',
+            '商品图片仍在审核中，暂不能重新上架',
+          )
+        }
+
+        // 命中 5 秒窗口：返回第一次重新上架的商品（200），并重新投递匹配 job。
+        if (result.kind === 'duplicate') await store.enqueueMatchJob(result.listingId)
+        return {
+          created: result.kind === 'created',
+          detail: await loadDetail(userId, result.listingId),
+        }
+      }
+
+      throw new ListingServiceError(409, 'LISTING_NOT_EDITABLE', '商品正在被并发修改，请重试')
     },
 
     async updateListing(userId, id, input) {

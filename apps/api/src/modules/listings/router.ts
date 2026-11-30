@@ -3,6 +3,7 @@ import {
   ListingFeedQuerySchema,
   ListingIdSchema,
   ListingNoSchema,
+  ListingRelistInputSchema,
   ListingUpdateInputSchema,
 } from '@fish/contracts/listings/schema'
 import { errorBody, validationDetails } from '@fish/contracts/system/error'
@@ -29,8 +30,8 @@ export type ListingsRouterOptions = {
   numberLookup: ListingNumberLookup
   guard: RestrictionGuard
   /**
-   * #514「必须已绑定手机号」门禁（`auth/require-phone.ts`）：只挂新建与重新上架两处，
-   * 顺序 `requireAuth → requirePhone → guard.publish`。编辑 / 下架 / 删除不挂。
+   * #514「必须已绑定手机号」门禁（`auth/require-phone.ts`）：只挂新建、重新上架（online）与再次上架
+   * （relist）三处，顺序 `requireAuth → requirePhone → guard.publish`。编辑 / 下架 / 删除不挂。
    */
   requirePhone: MiddlewareHandler<{ Variables: AuthVariables }>
 }
@@ -183,6 +184,36 @@ export function createListingsRouter(options: ListingsRouterOptions) {
       try {
         const id = requireListingId(c)
         return c.json(await service.transition(c.get('userId'), id, 'ACTIVE'), 200)
+      } catch (error) {
+        return toErrorResponse(c, error)
+      }
+    },
+  )
+
+  router.post(
+    '/:id/relist',
+    options.requireAuth,
+    options.requirePhone,
+    options.guard.publish,
+    async (c) => {
+      // 空体或 `{}` 都合法；任何多余字段（尤其 objectKeys）按 422 拒绝。
+      // 注意不能把「非法 JSON」和「空体」都当成 {}，否则坏请求会被静默接受。
+      const raw = await c.req.text()
+      let body: unknown = {}
+      if (raw.trim() !== '') {
+        try {
+          body = JSON.parse(raw)
+        } catch {
+          return zodValidationFailure(c, [{ path: [], message: '请求体不是合法 JSON' }])
+        }
+      }
+      const parsed = ListingRelistInputSchema.safeParse(body)
+      if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
+
+      try {
+        const id = requireListingId(c)
+        const result = await service.relistListing(c.get('userId'), id)
+        return c.json(result.detail, result.created ? 201 : 200)
       } catch (error) {
         return toErrorResponse(c, error)
       }

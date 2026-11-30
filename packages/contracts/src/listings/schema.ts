@@ -411,6 +411,14 @@ export const ListingCreateInputSchema = z
 export type ListingCreateInput = z.infer<typeof ListingCreateInputSchema>
 
 /**
+ * 重新上架（#733）的请求体：**不接受任何字段**，尤其不允许客户端传 `objectKeys`。
+ * 图片与文案由服务端从源商品复制，客户端只负责点按钮。
+ */
+export const ListingRelistInputSchema = z.strictObject({})
+
+export type ListingRelistInput = z.infer<typeof ListingRelistInputSchema>
+
+/**
  * 部分更新。`status` 刻意不在字段里：`RESERVED` / `SOLD` 是 #11 交易流程写的状态，
  * 让写请求能带 `status` 意味着一个前端 bug 就能把商品标成已售。
  *
