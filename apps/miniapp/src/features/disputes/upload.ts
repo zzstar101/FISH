@@ -41,6 +41,23 @@ type PendingConfirm = {
 }
 
 /**
+ * 同一套直传状态机适配不同争议域（交易 / 租赁）的接口。
+ *
+ * 两个域的附件路径与 presign 请求体不同（租赁契约的 presign 只收 contentType），但
+ * 「续 confirm 缓存 → presign → PUT → confirm」的坑完全一样，所以只在这里抽象平台层，
+ * 业务接口由调用方注入。
+ */
+export type AttachmentUploadAdapter<TAttachment> = {
+  /** 模块级续传缓存命名空间：两个域的 disputeId 各自一套，避免同 id 串缓存 */
+  namespace: string
+  presign: (
+    disputeId: string,
+    photo: PickedPhoto,
+  ) => Promise<{ uploadUrl: string; objectKey: string; headers: Record<string, string> }>
+  confirm: (disputeId: string, objectKey: string) => Promise<{ attachment: TAttachment }>
+}
+
+/**
  * 选图指纹：只用来区分「同一张图的重试」与「用户换了另一张图」。
  *
  * `tempFilePath` 在同一个 `chooseMedia` 选择里稳定；换图/重选会拿到新路径，大小与类型再兜一层。
@@ -51,15 +68,19 @@ function fingerprintOf(photo: PickedPhoto): string {
   return `${photo.path}|${photo.sizeBytes}|${photo.mime}`
 }
 
-/** 模块级：页面在「PUT 成功、confirm 失败」之间重新挂载时也能续上（key 与 disputeId 绑定）。 */
+/** 模块级：页面在「PUT 成功、confirm 失败」之间重新挂载时也能续上（缓存键与上传域 + disputeId 绑定）。 */
 const pendingConfirms = new Map<string, PendingConfirm>()
 
-function readPendingConfirm(disputeId: string, photo: PickedPhoto): string | null {
-  const pending = pendingConfirms.get(disputeId)
+function cacheKeyOf(namespace: string, disputeId: string): string {
+  return `${namespace}:${disputeId}`
+}
+
+function readPendingConfirm(storageKey: string, photo: PickedPhoto): string | null {
+  const pending = pendingConfirms.get(storageKey)
   if (pending === undefined) return null
   // 指纹不一致 = 用户换了另一张图：旧 key 属于上一张图，不能拿来 confirm，清掉走整条链
   if (pending.fingerprint !== fingerprintOf(photo)) {
-    pendingConfirms.delete(disputeId)
+    pendingConfirms.delete(storageKey)
     return null
   }
   return pending.objectKey
@@ -85,32 +106,32 @@ function assertSameUser(startedBy: string | null, context: DisputeUploadContext)
 }
 
 /**
- * 上传一张争议附件，返回服务端台账行。
- *
- * 顺序：先续上次没登记的 key（若有）→ presign → 记 key → 读文件 → PUT → confirm。
+ * 通用争议附件上传状态机：先续上次没登记的 key（若有）→ presign → 记 key → 读文件 → PUT → confirm。
  */
-export async function uploadDisputeAttachment(
+export async function uploadAttachmentWith<TAttachment>(
+  adapter: AttachmentUploadAdapter<TAttachment>,
   disputeId: string,
   photo: PickedPhoto,
-  context: DisputeUploadContext = {},
-): Promise<DisputeAttachment> {
+  context: DisputeUploadContext,
+): Promise<TAttachment> {
   const { isActive } = context
   const startedBy = context.currentUserId?.() ?? null
   const assertSame = () => assertSameUser(startedBy, context)
+  const storageKey = cacheKeyOf(adapter.namespace, disputeId)
 
   assertUploadActive(isActive)
   assertSame()
 
   // 1) 上次 PUT 成功但 confirm 没回来的：先用同一个 key 续 confirm（服务端幂等）
-  const remembered = readPendingConfirm(disputeId, photo)
+  const remembered = readPendingConfirm(storageKey, photo)
   if (remembered !== null) {
     try {
-      const confirmed = await confirmDisputeAttachment(disputeId, remembered)
-      pendingConfirms.delete(disputeId)
+      const confirmed = await adapter.confirm(disputeId, remembered)
+      pendingConfirms.delete(storageKey)
       return confirmed.attachment
     } catch (error) {
       if (!isHopelessConfirmError(error)) throw error
-      pendingConfirms.delete(disputeId)
+      pendingConfirms.delete(storageKey)
     }
     assertUploadActive(isActive)
     assertSame()
@@ -118,10 +139,7 @@ export async function uploadDisputeAttachment(
 
   assertUploadActive(isActive)
   assertSame()
-  const presign = await presignDisputeAttachment(disputeId, {
-    contentType: photo.mime,
-    sizeBytes: photo.sizeBytes,
-  })
+  const presign = await adapter.presign(disputeId, photo)
 
   assertUploadActive(isActive)
   assertSame()
@@ -133,7 +151,7 @@ export async function uploadDisputeAttachment(
   // 超时/断网里，端上拿不到状态码，只有记住 key 才能免掉「再 presign 一次、再白占一个对象」。
   // 下一次上传先拿它幂等 confirm：对象确实在 → 直接登记；其实没上去 → 服务端 422
   // （`DISPUTE_ATTACHMENT_INVALID`），清掉后重走整条链。
-  pendingConfirms.set(disputeId, {
+  pendingConfirms.set(storageKey, {
     objectKey: presign.objectKey,
     fingerprint: fingerprintOf(photo),
   })
@@ -156,19 +174,43 @@ export async function uploadDisputeAttachment(
   const stillMine =
     (isActive === undefined || isActive()) && startedBy === (context.currentUserId?.() ?? null)
   if (!stillMine) {
-    pendingConfirms.delete(disputeId)
+    pendingConfirms.delete(storageKey)
     throw new UploadAbortedError()
   }
   assertUploadActive(isActive)
 
   try {
-    const confirmed = await confirmDisputeAttachment(disputeId, presign.objectKey)
-    pendingConfirms.delete(disputeId)
+    const confirmed = await adapter.confirm(disputeId, presign.objectKey)
+    pendingConfirms.delete(storageKey)
     return confirmed.attachment
   } catch (error) {
     // 422（key 不在 / 额度满）/ 4xx（争议已非 PENDING 等）：同一个 key 再试也一样，清掉重来；
     // 网络错则保留，用户再点一次就续上（见文件头）。
-    if (isHopelessConfirmError(error)) pendingConfirms.delete(disputeId)
+    if (isHopelessConfirmError(error)) pendingConfirms.delete(storageKey)
     throw error
   }
+}
+
+/**
+ * 上传一张争议附件，返回服务端台账行（交易域；路径为 `/disputes/:id/attachments*`）。
+ */
+export async function uploadDisputeAttachment(
+  disputeId: string,
+  photo: PickedPhoto,
+  context: DisputeUploadContext = {},
+): Promise<DisputeAttachment> {
+  return uploadAttachmentWith<DisputeAttachment>(
+    {
+      namespace: 'trade-dispute',
+      presign: (id, picked) =>
+        presignDisputeAttachment(id, {
+          contentType: picked.mime,
+          sizeBytes: picked.sizeBytes,
+        }),
+      confirm: (id, objectKey) => confirmDisputeAttachment(id, objectKey),
+    },
+    disputeId,
+    photo,
+    context,
+  )
 }

@@ -124,3 +124,18 @@ describe('争议详情页的证据展示', () => {
     expect(detailPage).toMatch(/dispute\.isInitiator\s*\?/)
   })
 })
+
+describe('争议详情页的举证入口（#749）', () => {
+  test('发起人在 PENDING 时能补充图片和引用聊天记录', () => {
+    expect(detailPage).toContain('uploadRentalDisputeAttachment')
+    expect(detailPage).toContain('补充图片')
+    expect(detailPage).toContain('选聊天证据')
+    expect(detailPage).toContain('findRentalDisputeConversation')
+  })
+
+  test('图片上限取契约常量，不写死 6', () => {
+    expect(detailPage).toContain('MAX_RENTAL_DISPUTE_ATTACHMENTS')
+    expect(detailPage).not.toContain('attachments.length >= 6')
+    expect(detailPage).not.toContain('图片最多 6 张')
+  })
+})
