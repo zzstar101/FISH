@@ -105,7 +105,8 @@ export function createSqlWishModerationStore(db: Db): WishModerationStore {
         const locked = rowsOf(
           await tx.execute(sql`
             SELECT r.id, r.wish_id, r.content_version, r.status, r.decision, r.version,
-                   r.payload, w.moderation_status, w.content_version AS wish_content_version
+                   r.payload, w.moderation_status, w.content_version AS wish_content_version,
+                   w.pending_version AS wish_pending_version
             FROM wish_moderation_records r
             JOIN wishes w ON w.id = r.wish_id
             WHERE r.id = ${recordId}::uuid
@@ -130,8 +131,12 @@ export function createSqlWishModerationStore(db: Db): WishModerationStore {
         }
         if (Number(locked.version) !== version) return { outcome: 'conflict' } as const
 
+        // 只有「新建时首次送审」才走 initial 分支：首次 ALLOW 不需要把 pending 文本写回公开行。
+        // 初始待审被编辑后 pending_version 非空，属于公开文本替换，必须走 edit 分支。
         const initial =
-          Number(locked.content_version) === 1 && locked.moderation_status === 'PENDING_REVIEW'
+          Number(locked.content_version) === 1 &&
+          locked.moderation_status === 'PENDING_REVIEW' &&
+          locked.wish_pending_version == null
 
         const recordVersion = Number(locked.content_version)
         if (decision === 'ALLOW') {
@@ -159,7 +164,6 @@ export function createSqlWishModerationStore(db: Db): WishModerationStore {
                 FROM wish_moderation_records r
                 WHERE wishes.id = ${locked.wish_id}::uuid
                   AND r.id = ${recordId}::uuid
-                  AND wishes.moderation_status <> 'REJECTED'
                   AND wishes.pending_version = ${recordVersion}
                 RETURNING wishes.id
               `)
@@ -176,9 +180,12 @@ export function createSqlWishModerationStore(db: Db): WishModerationStore {
             : await tx.execute(sql`
                 UPDATE wishes
                 SET pending_keyword = NULL, pending_description = NULL, pending_version = NULL,
+                    moderation_status = CASE
+                      WHEN moderation_status = 'PENDING_REVIEW' THEN 'REJECTED'
+                      ELSE moderation_status
+                    END,
                     updated_at = clock_timestamp()
                 WHERE id = ${locked.wish_id}::uuid
-                  AND moderation_status <> 'REJECTED'
                   AND pending_version = ${recordVersion}
                 RETURNING id
               `)

@@ -34,6 +34,7 @@ const service: WishService = {
   closeWish: async () => ({ ...dto, status: 'CLOSED' }),
   fulfillWish: async () => ({ ...dto, status: 'FULFILLED' }),
   getPool: async () => ({ items: [] }),
+  invalidatePoolCache: () => undefined,
 }
 
 const emptyStore = {} as WishStore

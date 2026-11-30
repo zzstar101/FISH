@@ -2,6 +2,7 @@ import type { Me } from '@fish/contracts/auth/user'
 import {
   type WishCategory,
   type WishDto,
+  type WishUpdateInput,
   wishCategorySchema,
   wishCreateInputSchema,
 } from '@fish/contracts/wishes/schema'
@@ -138,13 +139,22 @@ export function WishFormDialog({
       if (wish === undefined) {
         await createWish.mutateAsync(wishCreateInputSchema.parse(payload))
       } else {
-        await updateWish.mutateAsync({
-          id: wish.id,
-          input: {
-            ...wishCreateInputSchema.parse(payload),
-            description: form.description.trim() || null,
-          },
-        })
+        const next = wishCreateInputSchema.parse(payload)
+        const description = form.description.trim() || null
+        // 只提交真正改动的字段：服务端以「值是否变化」判定文本编辑，全字段快照会被误判成
+        // 一次文本修改，从而清掉在途待审版本并推进 content_version。
+        const input: WishUpdateInput = {}
+        if (next.keyword !== wish.keyword) input.keyword = next.keyword
+        if (next.category !== wish.category) input.category = next.category
+        if (next.budgetMinCents !== wish.budgetMinCents) input.budgetMinCents = next.budgetMinCents
+        if (next.budgetMaxCents !== wish.budgetMaxCents) input.budgetMaxCents = next.budgetMaxCents
+        if (description !== (wish.description ?? null)) input.description = description
+        if (next.acceptSimilar !== wish.acceptSimilar) input.acceptSimilar = next.acceptSimilar
+        if (Object.keys(input).length === 0) {
+          onOpenChange(false)
+          return
+        }
+        await updateWish.mutateAsync({ id: wish.id, input })
       }
       onOpenChange(false)
     } catch (error) {

@@ -127,7 +127,16 @@ export function MyWishes({
                       {categoryLabel(wish.category)} · {formatBudget(wish)}
                     </p>
                   </div>
-                  <Badge variant={statusView.variant}>{statusView.label}</Badge>
+                  <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <Badge variant={statusView.variant}>{statusView.label}</Badge>
+                    {wish.moderationStatus === 'PENDING_REVIEW' ? (
+                      <Badge variant="warn">审核中</Badge>
+                    ) : wish.moderationStatus === 'REJECTED' ? (
+                      <Badge variant="danger">未通过审核</Badge>
+                    ) : wish.pendingReview ? (
+                      <Badge variant="warn">修改审核中</Badge>
+                    ) : null}
+                  </div>
                 </div>
 
                 {wish.description !== null ? (

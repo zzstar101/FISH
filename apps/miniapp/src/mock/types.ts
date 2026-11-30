@@ -180,6 +180,10 @@ export type MockWish = {
   description: string | null
   acceptSimilar: boolean
   status: WishStatus
+  /** 审核可见性（#694 M5）：新建待审 / 被驳回时不会公开。 */
+  moderationStatus?: 'APPROVED' | 'PENDING_REVIEW' | 'REJECTED'
+  /** 编辑进入人工复审、公开字段尚未替换时 true。 */
+  pendingReview?: boolean
   matchCount: number
   createdAt: string
   /** mock 专属：列表行上的相对时间。 */
