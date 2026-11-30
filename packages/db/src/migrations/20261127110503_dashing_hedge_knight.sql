@@ -1,0 +1,2 @@
+ALTER TABLE "listing_image_deletions" ADD COLUMN "next_attempt_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "listing_image_deletions_next_attempt_at_idx" ON "listing_image_deletions" USING btree ("next_attempt_at");

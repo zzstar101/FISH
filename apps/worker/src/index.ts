@@ -3,6 +3,7 @@ import { RANKING_VERSION } from '@fish/contracts/matching/schema'
 import { RECOMMENDATION_CLEANUP_INTERVAL_MS } from '@fish/contracts/recommendation/observability'
 import { createDb } from '@fish/db/client'
 import {
+  loadCdnPurgeEnv,
   loadContentModerationEnv,
   loadEmbeddingEnv,
   loadModerationReviewEnv,
@@ -12,6 +13,7 @@ import {
 import { loadLegacyMediaAuditEnv } from '@fish/shared/legacy-media-audit-env'
 import { createVisualEmbeddingProvider } from '@fish/visual-embedding/providers/factory'
 import { sql } from 'drizzle-orm'
+import { createCdnPurger } from './cdn-purge'
 import { purgeDueAccountDeletions } from './jobs/account-deletion/purge'
 import { createEmbedJobHandlers } from './jobs/embedding/handlers'
 import { createEmbeddingProvider } from './jobs/embedding/providers'
@@ -139,6 +141,9 @@ const moderationModelClient =
 const visualEmbeddingEnv = loadVisualEmbeddingEnv()
 const visualEmbeddingProvider = createVisualEmbeddingProvider(visualEmbeddingEnv)
 
+// 公开图删除后的 CDN 刷新（#509）。`CDN_PURGE_TRANSPORT` 缺省即 `none`：不建 client、不发请求。
+const cdnPurgeEnv = loadCdnPurgeEnv()
+
 /**
  * #694 M8：存量图补审的批次/速率配置（全部有默认值）。
  *
@@ -175,6 +180,9 @@ const mediaStorage = createWorkerMediaStorage(
   }),
 )
 
+/** #509：`none`（默认）时为 null，删除公开图后不发任何外部请求。 */
+const cdnPurger = createCdnPurger(cdnPurgeEnv, env.S3_PUBLIC_URL)
+
 // 启动自检：连不上 Postgres 立即失败，而不是空转。
 await db.execute(sql`select 1`)
 logEvent({
@@ -187,6 +195,7 @@ logEvent({
   visualTransport: visualEmbeddingEnv.transport,
   visualModel: visualEmbeddingProvider.model,
   visualDimensions: visualEmbeddingProvider.dimensions,
+  cdnPurgeTransport: cdnPurgeEnv.transport,
   moderationReviewMode: moderationReviewEnv.mode,
   ...(moderationReviewEnv.mode === 'off'
     ? {}
@@ -277,7 +286,12 @@ const runVisualMaintenance = createVisualMaintenance({
 /** 周期性回收被替换掉的公开商品图对象（#476）。失败只记日志，不影响主循环。 */
 async function runListingImageCleanup(now: Date): Promise<void> {
   try {
-    const result = await cleanupRemovedListingImages({ db, storage: mediaStorage, now })
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: mediaStorage,
+      now,
+      purge: cdnPurger,
+    })
     if (result.deleted > 0) {
       console.log(`[worker] 清理被替换的商品图对象 ${result.deleted} 个`)
     }

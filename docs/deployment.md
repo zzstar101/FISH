@@ -289,6 +289,39 @@ mc admin policy attach local fish-app-rw --user fish-app
 - 匿名读与生命周期规则不走本仓的 `infra/minio-*.json`：在 COS 控制台配置（轻量对象存储为 role mode，
   桶策略 / CORS / 生命周期 API 均返回 `AccessDenied`），或保持桶私有、由反代只放行 `listings/*` 的 GET。
 
+**腾讯云 EdgeOne 加速与缓存刷新（#509）**：生产把 `s3.yuxiaoyingai.com` 接在 EdgeOne 后面，源站是
+COS 桶 `yxy-1495664377`（站点 ID `zone-3wwbkh30yyhh`），节点缓存 **1 小时**且**忽略 URL 参数**。
+对象键被换掉或删掉后，旧 URL 仍可能命中节点上的旧图，所以 worker 在删除公开商品图对象后要主动刷新缓存。
+
+- 接入：加速域名 `s3.yuxiaoyingai.com` 的 CNAME 指向 EdgeOne 分配的接入地址；回源就是上面那个 COS 桶
+  （虚拟主机风格、`S3_ENDPOINT` 写桶域名等结论同样适用）。
+- 缓存规则：`listings/*` 按 1 小时缓存、忽略 URL 参数；`listing-media/*`、`listing-review-media/*`、
+  `transaction-review-media/*` 等私有前缀不要缓存（它们本来就不在匿名读白名单里，见上文）。
+- 生产 `S3_PUBLIC_URL` 写 `https://s3.yuxiaoyingai.com`（不带 `/fish` 前缀；通用示例里的 `/fish` 是
+  自建 MinIO 的公共前缀）。刷新 URL 就是 `S3_PUBLIC_URL/<key>`，与上面的 `listings/*` 缓存规则对得上。
+- 证书：改用 EdgeOne 的免费证书（在控制台为加速域名申请/托管），不要再让 §6 的 `certbot` 给这个域名续期；
+  若不再需要自建 MinIO 的 `s3.<域名>` 反代，可删除 §6 对应的 s3 server 块（主站证书配置不要删）。
+- worker 的刷新开关（`CDN_PURGE_TRANSPORT` / `EDGEONE_ZONE_ID` 写进 `/srv/fish/.env`；腾讯云密钥与内容
+  审核共用同一把，按 §4 放 `/etc/fish/tencent-cloud.env`，由 API 与 worker 两个 unit 的
+  `EnvironmentFile` 注入——不要写进 `/srv/fish/.env`）：
+
+```bash
+# /srv/fish/.env
+CDN_PURGE_TRANSPORT=edgeone
+EDGEONE_ZONE_ID=zone-3wwbkh30yyhh
+
+# /etc/fish/tencent-cloud.env（root:root、chmod 600；需具备 EdgeOne 刷新权限）
+TENCENT_CLOUD_SECRET_ID=...
+TENCENT_CLOUD_SECRET_KEY=...
+```
+
+默认 `none`：不发任何外部请求，本地 / CI 与未接 EdgeOne 的部署行为不变。`edgeone` 时每轮清理把本批
+成功删除的公开键合并成**一次** `CreatePurgeTask`（`Type=purge_url`，URL 为 `S3_PUBLIC_URL/<key>`；
+同一轮还会单独补刷到期重试键，最坏情况是两次请求，同一批 URL 仍只发一次）；
+刷新失败只写日志、不回滚对象删除：失败键从对象删除队列移到**独立的刷新重试队列**
+（`listing_image_deletions.next_attempt_at`），到期只补刷新、不再重删对象，因此不会占住后续对象删除的批次头部
+（节点缓存最多 1 小时后自然过期；`FailedList` 部分失败也只把失败 URL 对应的键移入重试队列，其余行照常删台账）。
+
 **staging 前缀要配生命周期过期（#483 审查响应）**：confirm 刻意不删 staging 源对象（保守
 选择，非重试安全的必要条件——final 键已存在时 confirm 幂等成功、不依赖 staging 存活），
 presign 直传也无法在签名层强制声明大小（Bun 的 presign 只签 host，
@@ -350,10 +383,15 @@ S3_PUBLIC_URL=https://s3.fish.example.com/fish
 `S3_*` 即使 worker 用不到也必须存在；其中 8 项无默认值，`API_PORT` 有默认），
 缺一项进程直接启动失败——这是刻意的 fail-fast。
 
-下面这几项**只有 API 需要**（worker 只加载 `loadServerEnv`，见 `apps/worker/src/index.ts:2,9`），统一放
+下面这几项**只有 API 需要**（邮件、面交码、AI 润色、订阅消息模板），统一放
 `/etc/fish/api-mail.env`（`root:root`、`chmod 600`，由 §5.1 的 `EnvironmentFile` 注入）。
-文件名里的 `mail` 是历史遗留：自 #70 起它承载**全部** API 专属密钥。不要把它们写进
-api/worker 共用的 `/srv/fish/.env`：那个文件在应用工作目录里，是 `git add`、镜像同步、
+文件名里的 `mail` 是历史遗留：自 #70 起它承载**大部分** API 专属密钥。
+**腾讯云密钥是例外**：`TENCENT_CLOUD_SECRET_ID/KEY` 由 API（内容审核）与 worker（EdgeOne 缓存
+刷新）共用，单独放 `/etc/fish/tencent-cloud.env`（同样 `root:root`、600），由 §5.1 / §5.2 两个 unit
+各自 `EnvironmentFile` 注入；升级时把 `api-mail.env` 里旧的 `TENCENT_CLOUD_*` 行删掉，避免两处各一份。
+`tencent-cloud.env` 是**可选文件**：未接腾讯云（`CDN_PURGE_TRANSPORT=none`、`CONTENT_MODERATION_TRANSPORT=local`）
+时可以不存在，unit 里用 `EnvironmentFile=-` 前缀；接入 EdgeOne / 腾讯云审核时必须存在并纳入 fish-ops 的配置备份（§10）。
+以上密钥都不要写进 api/worker 共用的 `/srv/fish/.env`：那个文件在应用工作目录里，是 `git add`、镜像同步、
 "随手 cat 给同事"最容易顺手带上的位置。
 （这缩小的是**误提交 / 误扩散**面，不是权限边界：unit 是 `User=fish`，同 uid 的进程能从
 `/proc/<pid>/environ` 读到注入后的值，所以应用代码被攻破时两种放法等价。此为 Linux 语义，
@@ -535,12 +573,13 @@ read -r  -p 'IMS（公开 UGC 图片）BizType: ' TENCENT_IMS_UGC_BIZ_TYPE
   printf 'TENCENT_TMS_UGC_BIZ_TYPE=%s\n' "$TENCENT_TMS_UGC_BIZ_TYPE"
   printf 'TENCENT_IMS_CHAT_BIZ_TYPE=%s\n' "$TENCENT_IMS_CHAT_BIZ_TYPE"
   printf 'TENCENT_IMS_UGC_BIZ_TYPE=%s\n' "$TENCENT_IMS_UGC_BIZ_TYPE"
-} | sudo tee -a /etc/fish/api-mail.env >/dev/null
+} | sudo tee -a /etc/fish/tencent-cloud.env >/dev/null
+sudo chown root:root /etc/fish/tencent-cloud.env && sudo chmod 600 /etc/fish/tencent-cloud.env
 unset TENCENT_CLOUD_SECRET_ID TENCENT_CLOUD_SECRET_KEY
 ```
 
-- 八项缺一即启动失败；SecretId / SecretKey 与其它密钥同处 `/etc/fish/api-mail.env`（`root:root`、
-  600），轮换后重启 API 生效，不影响存量数据。
+- 八项缺一即启动失败；SecretId / SecretKey 与其它腾讯云配置同处 `/etc/fish/tencent-cloud.env`
+  （`root:root`、600；API 与 worker 共用，见 §4），轮换后重启 API 与 worker 生效，不影响存量数据。
 - `TENCENT_CLOUD_REGION` 可选，默认 `ap-guangzhou`；应与存储/会话所在地域一致，跨境调用会明显变慢。
 - `TENCENT_TMS_BIZ_TYPE` / `TENCENT_IMS_BIZ_TYPE` 是腾讯云控制台按业务创建的两个策略号（文本、图片
   各一），会作为审核结果的 `policyVersion` 记录，便于事后按策略回溯。
@@ -555,7 +594,7 @@ unset TENCENT_CLOUD_SECRET_ID TENCENT_CLOUD_SECRET_KEY
   {
     printf 'TENCENT_TMS_CHAT_BIZ_TYPE=%s\n' "$TENCENT_TMS_CHAT_BIZ_TYPE"
     printf 'TENCENT_IMS_CHAT_BIZ_TYPE=%s\n' "$TENCENT_IMS_CHAT_BIZ_TYPE"
-  } | sudo tee -a /etc/fish/api-mail.env >/dev/null
+  } | sudo tee -a /etc/fish/tencent-cloud.env >/dev/null
   sudo systemctl restart fish-api
   journalctl -u fish-api --since '2 minutes ago'   # 有「环境变量校验失败」就是没补齐或复用了商品策略号
   ```
@@ -700,8 +739,9 @@ Type=simple
 User=fish
 Group=fish
 WorkingDirectory=/srv/fish/apps/api
-# 通用配置来自 .env；邮件与面交码密钥（§4）仅注入 API，不传给 worker。
+# 通用配置来自 .env；邮件与面交码密钥（§4）仅注入 API；腾讯云密钥 API 与 worker 共用（文件可选）。
 EnvironmentFile=/etc/fish/api-mail.env
+EnvironmentFile=-/etc/fish/tencent-cloud.env
 ExecStart=/usr/local/bin/bun --env-file=/srv/fish/.env /srv/fish/apps/api/src/index.ts
 Restart=always
 RestartSec=5
@@ -728,6 +768,8 @@ Type=simple
 User=fish
 Group=fish
 WorkingDirectory=/srv/fish/apps/worker
+# 腾讯云密钥（内容审核 + #509 EdgeOne 缓存刷新）与 API 共用同一个文件（未接腾讯云时可不建）。
+EnvironmentFile=-/etc/fish/tencent-cloud.env
 ExecStart=/usr/local/bin/bun --env-file=/srv/fish/.env /srv/fish/apps/worker/src/index.ts
 Restart=always
 RestartSec=5
@@ -811,7 +853,7 @@ fish.example.com {
 	}
 }
 
-# 对象存储单独域名，仅透传。
+# 对象存储单独域名，仅透传（仅自建 MinIO；生产 COS + EdgeOne 见 §3，不需要这段反代）。
 # 必须原样保留 Host：预签名 URL 由 Bun.S3Client 按 S3_ENDPOINT 的 host 签名
 #（apps/api/src/modules/uploads/storage.ts 的 presignPut），浏览器拿着它直传；
 # Host 被改写成 127.0.0.1 会让 SigV4 校验失败（403）。
@@ -887,7 +929,8 @@ server {
 }
 ```
 
-证书用 `certbot --nginx`；`/etc/letsencrypt` 要纳入备份（续期失败会导致整站不可用）。
+证书用 `certbot --nginx`（仅自建 MinIO 反代；COS + EdgeOne 用 EdgeOne 免费证书，见 §3）；
+`/etc/letsencrypt` 要纳入备份（续期失败会导致整站不可用）。
 </details>
 
 ## 7. 迁移、构建、发布
@@ -1304,14 +1347,14 @@ journalctl -u fish-api --since '24 hours ago' | grep -cF '[chat-moderation] 图�
 
 ### 常用排查
 
-| 现象                                | 先看哪里                                                                                                                                                                                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| api 起不来，日志 `环境变量校验失败` | 看冒号后半句判断是哪一份配置：`…（参考 .env.example）` = `/srv/fish/.env` 少项（worker 也需要 `S3_*` 与 `WEB_ORIGIN`）；`… MAIL_TRANSPORT …` / `… MEETUP_TOKEN_SECRET …` / `… AI_POLISH_TRANSPORT …` = `/etc/fish/api-mail.env` 少项或还是占位值（§4） |
-| 页面能开但接口 404                  | 反代没剥 `/api` 前缀（§9 第 2 条）                                                                                                                                                                                                                     |
-| 图片 403                            | bucket 没设匿名读（§3 的 `mc anonymous set download`）                                                                                                                                                                                                 |
-| 图片地址不可达 / 上传失败           | `S3_ENDPOINT` / `S3_PUBLIC_URL` 写成了**只有服务器**能访问的地址（`127.0.0.1` / 容器名），见 §9 第 4 条                                                                                                                                                |
-| 登录后立刻变未登录                  | `WEB_ORIGIN` 与真实地址不一致，或不是 `https://`                                                                                                                                                                                                       |
-| 愿望一直不匹配                      | 看 `journalctl -u fish-worker`；再确认只有这一个 worker 在跑                                                                                                                                                                                           |
+| 现象                                | 先看哪里                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| api 起不来，日志 `环境变量校验失败` | 看冒号后半句判断是哪一份配置：`…（参考 .env.example）` = `/srv/fish/.env` 少项（worker 也需要 `S3_*` 与 `WEB_ORIGIN`）；`… MAIL_TRANSPORT …` / `… MEETUP_TOKEN_SECRET …` / `… AI_POLISH_TRANSPORT …` = `/etc/fish/api-mail.env` 少项或还是占位值（§4）；`… TENCENT_CLOUD_ …` / `… TENCENT_TMS_ …` = `/etc/fish/tencent-cloud.env` 少项（§4） |
+| 页面能开但接口 404                  | 反代没剥 `/api` 前缀（§9 第 2 条）                                                                                                                                                                                                                                                                                                           |
+| 图片 403                            | bucket 没设匿名读（§3 的 `mc anonymous set download`）                                                                                                                                                                                                                                                                                       |
+| 图片地址不可达 / 上传失败           | `S3_ENDPOINT` / `S3_PUBLIC_URL` 写成了**只有服务器**能访问的地址（`127.0.0.1` / 容器名），见 §9 第 4 条                                                                                                                                                                                                                                      |
+| 登录后立刻变未登录                  | `WEB_ORIGIN` 与真实地址不一致，或不是 `https://`                                                                                                                                                                                                                                                                                             |
+| 愿望一直不匹配                      | 看 `journalctl -u fish-worker`；再确认只有这一个 worker 在跑                                                                                                                                                                                                                                                                                 |
 
 ## 11. 附录：目标环境只给一个端口时（内网 / 已给定容器）
 

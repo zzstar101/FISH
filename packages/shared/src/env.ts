@@ -395,6 +395,43 @@ export function loadContentModerationEnv(
 }
 
 /**
+ * 公开图 CDN 缓存刷新（#509）——**worker 专属**：只有 worker 删对象。
+ *
+ * `CDN_PURGE_TRANSPORT` **默认 `none`**：本地 / CI / 未接 EdgeOne 的部署行为不变，删除对象后
+ * 不发任何外部请求。`edgeone` 时缺 `EDGEONE_ZONE_ID` 或腾讯云密钥即启动失败（与内容审核同一
+ * "点名缺哪个变量"的口径）；写成别的值也显式报错，不静默退化为 none。
+ */
+export type CdnPurgeEnv =
+  | { transport: 'none' }
+  | { transport: 'edgeone'; zoneId: string; secretId: string; secretKey: string }
+
+export function loadCdnPurgeEnv(
+  source: Record<string, string | undefined> = process.env,
+): CdnPurgeEnv {
+  const transport = source.CDN_PURGE_TRANSPORT?.trim() || 'none'
+  if (transport === 'none') return { transport: 'none' }
+  if (transport === 'edgeone') {
+    const zoneId = source.EDGEONE_ZONE_ID?.trim()
+    const secretId = source.TENCENT_CLOUD_SECRET_ID?.trim()
+    const secretKey = source.TENCENT_CLOUD_SECRET_KEY?.trim()
+    if (!zoneId || !secretId || !secretKey) {
+      const missing = [
+        !zoneId ? 'EDGEONE_ZONE_ID' : null,
+        !secretId ? 'TENCENT_CLOUD_SECRET_ID' : null,
+        !secretKey ? 'TENCENT_CLOUD_SECRET_KEY' : null,
+      ].filter((name): name is string => name !== null)
+      throw new Error(
+        `环境变量校验失败：CDN_PURGE_TRANSPORT=edgeone 缺少 ${missing.join(' / ')}。三项都必须提供：EDGEONE_ZONE_ID / TENCENT_CLOUD_SECRET_ID / TENCENT_CLOUD_SECRET_KEY`,
+      )
+    }
+    return { transport: 'edgeone', zoneId, secretId, secretKey }
+  }
+  throw new Error(
+    '环境变量校验失败：CDN_PURGE_TRANSPORT 只能是 none 或 edgeone（不设置等价于 none）',
+  )
+}
+
+/**
  * 模型复核——**worker 专属**：API 只投递 `LISTING_MODERATION` job，不调模型。
  *
  * 与 `AI_POLISH_*` 的差别是**允许缺省**：这是给存量链路加的一层可选改进，不是一个已有功能
