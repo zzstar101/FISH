@@ -1139,6 +1139,9 @@ export function createApp(
     requireAuth: auth.requireAuth,
     env: aiEnv,
     guard: restrictionGuard,
+    // #735：图片识别草稿要按 objectKey 校验归属/审核结论，并读取原图字节。
+    images: mediaObjects,
+    storage,
   })
   app.route('/', ai.router)
 

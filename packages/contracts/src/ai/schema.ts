@@ -1,15 +1,15 @@
 import { z } from 'zod'
 import {
   ListingCategorySchema,
+  ListingConditionSchema,
   ListingDescriptionSchema,
   ListingTitleSchema,
 } from '../listings/schema'
 
 /**
- * AI 润色 Domain Contract（Issue #141，2026-09-21）。
+ * AI 域 Contract：润色（Issue #141）与图片识别草稿（Issue #735）。
  *
- * 端点的入参与出参**不存在**价格/成色/分类/0 元送的写回路径：候选只是文本草稿，结构化事实
- * 一律由用户在发布页自行确认。
+ * 润色不写回结构化事实；识别允许写标题/描述/分类/成色草稿，**价格永远不写回**。
  */
 
 /** 单次返回 1~3 条；"换一条"由客户端从已返回的候选里轮播，不重新请求上游。 */
@@ -73,3 +73,38 @@ export const AiPolishErrorCodeSchema = z.enum([
 ])
 
 export type AiPolishErrorCode = z.infer<typeof AiPolishErrorCodeSchema>
+
+/**
+ * 图片识别草稿（Issue #735）。
+ *
+ * `objectKeys` 保持 1~3 的数组形状以兼容批量上传链路，但服务端**只识别第一个**（Owner 口径
+ * 2026-11-27）：其余 key 不读字节、不计费。价格/0 元送不在请求与响应里，没有写回路径。
+ */
+export const AiListingDraftRequestSchema = z.strictObject({
+  objectKeys: z.array(z.string().min(1)).min(1).max(3),
+})
+
+export type AiListingDraftRequest = z.infer<typeof AiListingDraftRequestSchema>
+
+/**
+ * 四个字段全部可选：上游只写画面可见的信息，看不清就不写。
+ * `title` / `description` 复用商品域 schema（2~40 / 1~500）；发布页标题输入上限是 30，
+ * 所以草稿服务对 `title` 再按 30 收口（超过即丢弃该字段，不截断）。
+ */
+export const AiListingDraftFieldsSchema = z
+  .object({
+    title: ListingTitleSchema.optional(),
+    description: ListingDescriptionSchema.optional(),
+    category: ListingCategorySchema.optional(),
+    condition: ListingConditionSchema.optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, { message: '至少返回一个字段' })
+
+export type AiListingDraftFields = z.infer<typeof AiListingDraftFieldsSchema>
+
+export const AiListingDraftResponseSchema = z.object({
+  provider: AiPolishProviderSchema,
+  fields: AiListingDraftFieldsSchema,
+})
+
+export type AiListingDraftResponse = z.infer<typeof AiListingDraftResponseSchema>

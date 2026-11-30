@@ -12,7 +12,7 @@ import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
 import PhoneBindSheet from '@/components/phone-bind-sheet'
 import TopBar from '@/components/top-bar'
-import { fetchPolishCandidates } from '@/features/ai/api'
+import { fetchListingDraft, fetchPolishCandidates } from '@/features/ai/api'
 import { useAuthGuard } from '@/features/auth/guard'
 import { isPhoneRequiredError, needsPhoneBeforePublish } from '@/features/auth/phone'
 import { useAuth } from '@/features/auth/store'
@@ -26,6 +26,7 @@ import { categoryLabel } from '@/lib/listing-labels'
 import { goBackOrHome } from '@/lib/nav-back'
 import { isApiError } from '@/lib/request'
 
+import { applyDraft, draftButtonState, draftFailureMessage, mergeAiFields } from './draft'
 import {
   parsePriceToCents,
   type SellFieldErrors,
@@ -51,6 +52,8 @@ import {
   beginTask,
   canLoadEditTarget,
   clearedSellScope,
+  type DraftFieldKey,
+  type DraftState,
   type EditLoadState,
   type ExistingPhoto,
   isTaskCurrent,
@@ -117,6 +120,9 @@ const CATEGORIES: ListingCategory[] = [
   'BEAUTY',
   'OTHER',
 ]
+
+/** 自动识别首次点击的一次性轻提示（#735）；只存「提示过」这件事，不存任何图片/识别结果。 */
+const AI_DRAFT_HINT_KEY = 'fish:sell:ai-draft-hint'
 
 /**
  * 已选图片、编辑态加载结果与润色状态机的定义随账号作用域模型搬到了 `./view`
@@ -190,6 +196,12 @@ export default function Sell() {
   const [cooldown, setCooldown] = useState<PolishCooldown | null>(null)
   /** 飞行中的润色请求：关 sheet = 放弃，迟到响应按 `cancellable` 丢弃 */
   const polishCancelRef = useRef<(() => void) | null>(null)
+  /** 图片识别草稿（#735）：只区分正在识别 / 识别过一次，失败走 toast 与共享冷却 */
+  const [draft, setDraft] = useState<DraftState>({ phase: 'idle' })
+  /** 本次自动识别写入的字段；用户手动编辑某一项后移除（「AI 生成」角标随之消失） */
+  const [aiFields, setAiFields] = useState<DraftFieldKey[]>([])
+  /** 飞行中的识别请求：取消与换号作废，口径与润色一致 */
+  const draftCancelRef = useRef<(() => void) | null>(null)
   /** 服务端的字段级错误（BLOCK / 422），键与输入区对应；空对象 = 没有 */
   const [fieldErrors, setFieldErrors] = useState<SellFieldErrors>({})
   /** 页头提示条：只在服务端明确拒绝时出现 */
@@ -228,6 +240,8 @@ export default function Sell() {
     // 渲染期调用会撞上 TDZ。两行等价。
     polishCancelRef.current?.()
     polishCancelRef.current = null
+    draftCancelRef.current?.()
+    draftCancelRef.current = null
     const cleared = clearedSellScope()
     setEditId(cleared.editId)
     setTitle(cleared.title)
@@ -242,6 +256,8 @@ export default function Sell() {
     setExistingPhotos(cleared.existingPhotos)
     setEditState(cleared.editState)
     setPolish(cleared.polish)
+    setDraft(cleared.draft)
+    setAiFields(cleared.aiFields)
     setCooldown(cleared.cooldown)
     setFieldErrors(cleared.fieldErrors)
     setBlockMessage(cleared.blockMessage)
@@ -266,11 +282,28 @@ export default function Sell() {
       epochRef.current += 1
       polishCancelRef.current?.()
       polishCancelRef.current = null
+      draftCancelRef.current?.()
+      draftCancelRef.current = null
     }
   }, [])
 
   const toast = (text: string) => {
     void Taro.showToast({ title: text, icon: 'none' })
+  }
+
+  /** 用户手动改了某一项：撤掉它的「AI 生成」角标（值已经是用户自己的了） */
+  const clearAiField = (field: DraftFieldKey) => {
+    setAiFields((prev) => (prev.includes(field) ? prev.filter((item) => item !== field) : prev))
+  }
+
+  /** 换图 / 重传 / 识别成功后，上一次「图片不可用」的字段错误就已经过期了。 */
+  const clearImagesError = () => {
+    setFieldErrors((prev) => {
+      if (prev.images === undefined) return prev
+      const next = { ...prev }
+      delete next.images
+      return next
+    })
   }
 
   /**
@@ -295,6 +328,11 @@ export default function Sell() {
   }
 
   const applyDetail = (detail: ListingDetail) => {
+    // 从「发布」切到「编辑」时同一页面实例会复用：上一份表单的 AI 角标/演示标记不能带过来。
+    draftCancelRef.current?.()
+    draftCancelRef.current = null
+    setDraft({ phase: 'idle' })
+    setAiFields([])
     setTitle(detail.title)
     setDescription(detail.description)
     setFree(detail.free)
@@ -324,7 +362,7 @@ export default function Sell() {
    * **不能**指望图片区那行 `.sell__pnote`：它只在**编辑态**渲染（`editing` 为真时），
    * 而预填走的是新建态，用户看不到它。
    */
-  const applyDraft = (draft: SellDraft) => {
+  const applySellDraft = (draft: SellDraft) => {
     setTitle(draft.title)
     setDescription(draft.description)
     setFree(draft.free)
@@ -350,6 +388,11 @@ export default function Sell() {
     // 飞行中的请求一并作废 —— 它回来时对应的已经不是这份表单了。
     dropPolishRequest()
     setPolish({ phase: 'idle' })
+    // 识别结果也属于「这一份表单」：不清的话新表单里会带着上一件的标题与「AI 生成」角标
+    draftCancelRef.current?.()
+    draftCancelRef.current = null
+    setDraft({ phase: 'idle' })
+    setAiFields([])
     setFieldErrors({})
     setBlockMessage('')
     setPendingReviewId(null)
@@ -429,7 +472,7 @@ export default function Sell() {
       resetForm()
       setEditId(null)
       setEditState('idle')
-      applyDraft(handoff.draft)
+      applySellDraft(handoff.draft)
       // 图片是空的，说一句为什么 —— 否则用户会以为原图没带过来是丢图
       toast('已带入原商品的文字信息 · 图片需要重新选择')
       return
@@ -585,6 +628,7 @@ export default function Sell() {
         if (!taskAlive(task)) return
         if (rejected) toast(rejected)
         if (picked.length === 0) return
+        clearImagesError()
         const added: SelectedPhoto[] = picked.map((photo, index) => ({
           ...photo,
           id: `pick-${Date.now()}-${index}`,
@@ -607,6 +651,7 @@ export default function Sell() {
   const retryUpload = (photo: SelectedPhoto) => {
     const ownerId = ownerRef.current
     if (!ownerId) return
+    clearImagesError()
     const task = beginTask(epochRef.current, ownerId)
     setPhotos((prev) =>
       prev.map((item) => (item.id === photo.id ? { ...item, status: 'uploading' } : item)),
@@ -792,6 +837,117 @@ export default function Sell() {
     setPolish({ phase: 'failed', code: error.code, retryAfterSeconds: error.retryAfterSeconds })
   }
 
+  /**
+   * 识别失败的落地（#735）：429 复用与润色共享的冷却，422 落字段级错误，其余 toast。
+   * **失败不清空任何已填内容** —— 识别没有成功，就等于什么都没发生。
+   */
+  const handleDraftFailure = (error: unknown) => {
+    if (!isApiError(error)) {
+      toast('识别失败，请稍后再试')
+      return
+    }
+    if (polishFailureRoute(error) === 'unauthenticated') return
+    if (error.code === 'AI_POLISH_QUOTA') {
+      setCooldown(polishCooldownFrom(error.retryAfterSeconds))
+      toast(draftFailureMessage(error.code, error.retryAfterSeconds))
+      return
+    }
+    if (error.code === 'VALIDATION_FAILED') {
+      const errors = sellFieldErrorsFromDetails(error.details)
+      if (Object.keys(errors).length > 0) setFieldErrors(errors)
+      toast('图片不可用，请更换后再试')
+      return
+    }
+    toast(draftFailureMessage(error.code, error.retryAfterSeconds))
+  }
+
+  /**
+   * 点「自动识别」（#735）。
+   *
+   * 只把**第一张已固化的图**送给服务端（Owner 口径：识图按第一张来，后面不用识图）；
+   * 编辑态与新建态同一套取键顺序：原有图在前、本次新上传的在后，跳过没有键的图。
+   */
+  const openDraft = () => {
+    if (
+      draft.phase === 'loading' ||
+      cooldown !== null ||
+      submitting ||
+      photos.some((photo) => photo.status === 'uploading')
+    ) {
+      return
+    }
+    const objectKey = [
+      ...existingPhotos.map((photo) => photo.objectKey),
+      ...photos.filter((photo) => photo.status === 'done').map((photo) => photo.objectKey),
+    ].find((key): key is string => key !== null)
+    if (!objectKey) {
+      toast('先上传一张图片')
+      return
+    }
+    const ownerId = ownerRef.current
+    if (!ownerId) return
+
+    // 首次点击前的一次性轻提示（非阻塞）：图片会发给 AI 服务生成商品信息草稿。
+    // key 带用户 id：同一台设备换号后，新账号仍需被单独告知一次。
+    const hintKey = `${AI_DRAFT_HINT_KEY}:${ownerId}`
+    try {
+      if (Taro.getStorageSync(hintKey) !== '1') {
+        toast('识别时会把第一张图片发送给 AI 生成商品信息草稿')
+        Taro.setStorageSync(hintKey, '1')
+      }
+    } catch {
+      toast('识别时会把第一张图片发送给 AI 生成商品信息草稿')
+    }
+
+    const task = beginTask(epochRef.current, ownerId)
+    draftCancelRef.current?.()
+    setDraft({ phase: 'loading' })
+    const load = cancellable(
+      () => fetchListingDraft({ objectKeys: [objectKey] }),
+      () => true,
+    )
+    draftCancelRef.current = load.cancel
+    void load.promise
+      .then((response) => {
+        if (!response || load.isCancelled() || !taskAlive(task)) return
+        draftCancelRef.current = null
+        const applied = applyDraft({ title, description, category, condition }, response.fields)
+        // 只覆盖响应里真正出现的字段：识别期间用户手动改过的其它字段不能被旧闭包值冲掉。
+        if (response.fields.title !== undefined) setTitle(response.fields.title)
+        if (response.fields.description !== undefined) setDescription(response.fields.description)
+        if (response.fields.category !== undefined) setCategory(response.fields.category)
+        if (response.fields.condition !== undefined) setCondition(response.fields.condition)
+        // 第二次识别可能只返回部分字段：旧字段的值还留着，角标也必须留着。
+        setAiFields((prev) => mergeAiFields(prev, applied.aiFields))
+        // 识别成功即证明第一张图可用；同时清掉被本次写入的字段错误（没写入的字段保留）
+        setFieldErrors((prev) => {
+          const next = { ...prev }
+          delete next.images
+          for (const field of applied.aiFields) {
+            if (field === 'title' || field === 'description' || field === 'category') {
+              delete next[field]
+            }
+          }
+          return next
+        })
+        setDraft({ phase: 'done', provider: response.provider })
+        toast('已填入识别结果')
+      })
+      .catch((error: unknown) => {
+        if (load.isCancelled() || !taskAlive(task)) return
+        draftCancelRef.current = null
+        setDraft({ phase: 'idle' })
+        handleDraftFailure(error)
+      })
+      .finally(() => {
+        // 迟到的取消/旧请求不能把新一次识别从「识别中」按回 idle
+        if (draftCancelRef.current !== load.cancel) return
+        if (!taskAlive(task)) return
+        draftCancelRef.current = null
+        setDraft((prev) => (prev.phase === 'loading' ? { phase: 'idle' } : prev))
+      })
+  }
+
   /** 真正发请求。前置校验与守卫在 `openPolish`，失败态的「重试」直接进这里。 */
   const requestPolish = (selectedCategory: ListingCategory) => {
     dropPolishRequest()
@@ -924,6 +1080,17 @@ export default function Sell() {
   const totalImages = existingPhotos.length + photos.length
   /** 编辑态里服务端不给键的图（保留不了）：提交前必须让卖家换掉，否则必然 422 */
   const hasStaleImage = existingPhotos.some((photo) => photo.objectKey === null)
+  /** 可识别的前提：至少一张已经固化成功的图（原有图给键即算，新图要 status==='done'） */
+  const donePhotoCount =
+    existingPhotos.filter((photo) => photo.objectKey !== null).length +
+    photos.filter((photo) => photo.status === 'done').length
+  const draftUi = draftButtonState({
+    donePhotoCount,
+    pendingPhoto: photos.some((photo) => photo.status === 'uploading'),
+    submitting,
+    loading: draft.phase === 'loading',
+    cooldown,
+  })
 
   /**
    * 未登录 / 登录态未就绪：守卫在跳转，这里同时**拦住渲染**。
@@ -1171,17 +1338,40 @@ export default function Sell() {
           {/* ---------------- 标题（必填，带服务端字段级错误块） ---------------- */}
           <View className="sell__field">
             <View className="sell__frow">
-              <Text className="sell__label">标题</Text>
-              <Text className={`sell__freq num${title.trim().length === 0 ? ' is-req' : ''}`}>
-                {`必填 · ${title.length} / 30`}
-              </Text>
+              <View className="sell__label-row">
+                <Text className="sell__label">标题</Text>
+                {aiFields.includes('title') ? (
+                  <Text className="sell__ai-badge">AI 生成</Text>
+                ) : null}
+              </View>
+              <View className="sell__frow-actions">
+                <Text className={`sell__freq num${title.trim().length === 0 ? ' is-req' : ''}`}>
+                  {`必填 · ${title.length} / 30`}
+                </Text>
+                <View
+                  className={`sell__draft${draftUi.disabled ? ' is-off' : ''}${
+                    draft.phase === 'loading' ? ' is-busy' : ''
+                  }`}
+                  onClick={draftUi.disabled ? undefined : openDraft}
+                >
+                  <Image className="sell__draft-ic" src={ICONS.sparkleBrand} mode="aspectFit" />
+                  <Text>{draftUi.text}</Text>
+                </View>
+                {draft.phase === 'done' && draft.provider === 'stub' ? (
+                  <Text className="sell__ai-stub">演示</Text>
+                ) : null}
+              </View>
             </View>
+            <Text className="sell__draft-note">AI 生成内容仅供参考，请核对后发布</Text>
             <Input
               className={`sell__input${titleError ? ' is-err' : ''}`}
               value={title}
               maxlength={30}
               placeholder="例如：罗技 K380 无线键盘 白色"
-              onInput={(event) => setTitle(event.detail.value)}
+              onInput={(event) => {
+                setTitle(event.detail.value)
+                clearAiField('title')
+              }}
             />
             {titleError ? (
               <View className="sell__err">
@@ -1194,7 +1384,12 @@ export default function Sell() {
           {/* ---------------- 描述（AI 润色入口 + 服务端字段级错误块） ---------------- */}
           <View className="sell__field">
             <View className="sell__frow">
-              <Text className="sell__label">描述</Text>
+              <View className="sell__label-row">
+                <Text className="sell__label">描述</Text>
+                {aiFields.includes('description') ? (
+                  <Text className="sell__ai-badge">AI 生成</Text>
+                ) : null}
+              </View>
               <Text className="sell__fhint num">{`${description.length} / 500`}</Text>
             </View>
             <View className="sell__desc-wrap">
@@ -1205,7 +1400,10 @@ export default function Sell() {
                 maxlength={500}
                 disableDefaultPadding
                 placeholder="买入时间、使用情况、有无磕碰、能否自提…"
-                onInput={(event) => setDescription(event.detail.value)}
+                onInput={(event) => {
+                  setDescription(event.detail.value)
+                  clearAiField('description')
+                }}
               />
               <View
                 className={`sell__polish${polish.phase === 'idle' ? '' : ' is-busy'}${
@@ -1257,7 +1455,12 @@ export default function Sell() {
 
           <View className="sell__field">
             <View className="sell__frow">
-              <Text className="sell__label">成色</Text>
+              <View className="sell__label-row">
+                <Text className="sell__label">成色</Text>
+                {aiFields.includes('condition') ? (
+                  <Text className="sell__ai-badge">AI 生成</Text>
+                ) : null}
+              </View>
               <Text className="sell__fhint">必选</Text>
             </View>
             <View className="sell__chips">
@@ -1265,7 +1468,10 @@ export default function Sell() {
                 <View
                   key={item.key}
                   className={`sell__chip${item.key === condition ? ' is-on' : ''}`}
-                  onClick={() => setCondition(item.key)}
+                  onClick={() => {
+                    setCondition(item.key)
+                    clearAiField('condition')
+                  }}
                 >
                   <Text>{item.label}</Text>
                 </View>
@@ -1276,7 +1482,12 @@ export default function Sell() {
           {/* 分类是契约的必填字段（首页分类筛选与匹配都靠它），设计稿原先没有这一栏 */}
           <View className="sell__field">
             <View className="sell__frow">
-              <Text className="sell__label">分类</Text>
+              <View className="sell__label-row">
+                <Text className="sell__label">分类</Text>
+                {aiFields.includes('category') ? (
+                  <Text className="sell__ai-badge">AI 生成</Text>
+                ) : null}
+              </View>
               <Text className={`sell__freq${category === null ? ' is-req' : ''}`}>
                 {category === null ? '必选' : categoryLabel(category)}
               </Text>
@@ -1286,7 +1497,10 @@ export default function Sell() {
                 <View
                   key={item}
                   className={`sell__chip${item === category ? ' is-on' : ''}`}
-                  onClick={() => setCategory(item)}
+                  onClick={() => {
+                    setCategory(item)
+                    clearAiField('category')
+                  }}
                 >
                   <Text>{categoryLabel(item)}</Text>
                 </View>

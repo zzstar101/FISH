@@ -264,6 +264,39 @@
   }
 }
 
+/* 标签 +「AI 生成」角标 */
+.sell__label-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 标题行右侧：字数提示 + 自动识别按钮 */
+.sell__frow-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 自动识别写过的字段：小圆角标签，用户手动编辑后由页面移除 */
+.sell__ai-badge {
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: var(--accent-weak);
+  color: var(--brand-deep-2);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+/* stub 传输时的「演示」角标 */
+.sell__ai-stub {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--ice);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+}
+
 .sell__input {
   height: 96px;
   padding: 0 24px;
@@ -330,6 +363,45 @@
 .sell__polish-ic {
   width: 24px;
   height: 24px;
+}
+
+/* ---- 标题行「自动识别」按钮（与润色同族：次要、品牌浅底） ---- */
+
+.sell__draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--btn-h-sm);
+  padding: 0 var(--btn-px-sm);
+  border-radius: var(--r-pill);
+  background: var(--accent-weak);
+  border: 2px solid var(--accent-mid);
+  color: var(--brand-deep-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+
+  &.is-busy {
+    opacity: 0.7;
+  }
+
+  &.is-off {
+    background: var(--ice);
+    border-color: var(--border);
+    color: var(--muted);
+    font-weight: 500;
+  }
+}
+
+.sell__draft-ic {
+  width: 24px;
+  height: 24px;
+}
+
+/* 按钮下方那行浅色说明（#735 验收） */
+.sell__draft-note {
+  margin-top: -6px;
+  font-size: var(--fs-2xs);
+  color: var(--muted-2);
 }
 
 /* ---- 审核错误块 ---- */

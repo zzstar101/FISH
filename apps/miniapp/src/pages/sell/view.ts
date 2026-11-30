@@ -64,6 +64,21 @@ export type EditLoadState = 'idle' | 'loading' | 'notfound' | 'failed'
 /** 成色（与 `CONDITIONS` 的 key 同源）。 */
 export type SellCondition = 'NEW' | 'LIKE_NEW' | 'GOOD' | 'FAIR'
 
+/** 自动识别允许写回的字段（价格永远不在其中）。 */
+export type DraftFieldKey = 'title' | 'description' | 'category' | 'condition'
+
+/**
+ * 图片识别草稿的状态机（#735）。
+ *
+ * 只区分「正在识别」与「识别过一次」：失败不单独存状态 —— 文案走 toast，429 的冷却
+ * 复用 `cooldown`（与 AI 润色共享配额），失败不会清掉任何已填内容。
+ * `done` 带 `provider`，stub 传输时按钮旁显示「演示」角标，口径与润色 sheet 一致。
+ */
+export type DraftState =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  | { phase: 'done'; provider: AiPolishProvider }
+
 /**
  * AI 润色状态机。
  *
@@ -104,6 +119,9 @@ export type ClearedSellScope = {
   existingPhotos: ExistingPhoto[]
   editState: EditLoadState
   polish: PolishState
+  draft: DraftState
+  /** 本次自动识别写入的字段；用户手动编辑后逐个移除（「AI 生成」角标随之消失） */
+  aiFields: DraftFieldKey[]
   cooldown: PolishCooldown | null
   fieldErrors: SellFieldErrors
   blockMessage: string
@@ -126,6 +144,8 @@ export function clearedSellScope(): ClearedSellScope {
     existingPhotos: [],
     editState: 'idle',
     polish: { phase: 'idle' },
+    draft: { phase: 'idle' },
+    aiFields: [],
     cooldown: null,
     fieldErrors: {},
     blockMessage: '',

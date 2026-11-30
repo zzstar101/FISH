@@ -19,7 +19,12 @@ if (!databaseUrl) {
 const db = createDb(databaseUrl)
 const store = createSqlAiPolishStore(db)
 
-const RESERVE_INPUT = { inputChars: 24, model: 'stub', promptVersion: 'test' }
+const RESERVE_INPUT = {
+  kind: 'POLISH' as const,
+  inputChars: 24,
+  model: 'stub',
+  promptVersion: 'test',
+}
 
 async function createUser(): Promise<string> {
   const rows = await db

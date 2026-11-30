@@ -1,5 +1,9 @@
 import type { Db } from '@fish/db/client'
-import { type AiPolishOutcome, aiPolishRequests } from '@fish/db/schema/ai-polish-requests'
+import {
+  type AiPolishKind,
+  type AiPolishOutcome,
+  aiPolishRequests,
+} from '@fish/db/schema/ai-polish-requests'
 import { eq, sql } from 'drizzle-orm'
 
 /**
@@ -31,6 +35,10 @@ export type AiPolishStore = {
    */
   reserve(input: {
     userId: string
+    /** `POLISH`（#141）或 `DRAFT`（#735）；配额按 user_id 共用，kind 只用于分桶统计。 */
+    kind: AiPolishKind
+    /** 草稿实际送上游的图片张数；润色不传。 */
+    imageCount?: number
     inputChars: number
     model: string
     promptVersion: string
@@ -122,6 +130,8 @@ export function createSqlAiPolishStore(db: Db): AiPolishStore {
           .insert(aiPolishRequests)
           .values({
             userId: input.userId,
+            kind: input.kind,
+            imageCount: input.imageCount ?? null,
             inputChars: input.inputChars,
             model: input.model,
             promptVersion: input.promptVersion,

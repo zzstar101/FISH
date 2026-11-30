@@ -411,6 +411,7 @@ SMTP_FROM="鱼小应 <noreply@YOUR_DOMAIN>"
 MEETUP_TOKEN_SECRET=REPLACE_ME_64_HEX
 
 # #141 商品描述 AI 润色的上游（仅 API 加载；transport 必填，无默认值）
+# #735 自动识别复用同一模型，因此该模型必须支持图片输入（多模态）。
 # 换服务商只改 BASE_URL 与 MODEL 两行；API_KEY 从服务商控制台取。
 AI_POLISH_TRANSPORT=live
 AI_POLISH_BASE_URL=https://api.deepseek.com

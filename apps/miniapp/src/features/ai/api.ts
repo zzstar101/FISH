@@ -11,6 +11,9 @@
 import '@/lib/zod-jitless'
 import { AI_ROUTES } from '@fish/contracts/ai/routes'
 import {
+  type AiListingDraftRequest,
+  type AiListingDraftResponse,
+  AiListingDraftResponseSchema,
   type AiPolishCandidatesRequest,
   type AiPolishCandidatesResponse,
   AiPolishCandidatesResponseSchema,
@@ -59,4 +62,18 @@ async function requestPolishCandidates(input: AiPolishCandidatesRequest): Promis
  */
 function demoPolishResponse(description: string): AiPolishCandidatesResponse {
   return { provider: 'stub', redacted: false, candidates: polishCandidates(description) }
+}
+
+/**
+ * 图片识别草稿（#735）。
+ *
+ * 与润色不同，这里**没有 mock 兜底**：识别结果会直接覆盖用户已经写下的字段，拿一段演示文案
+ * 冒充实拍识别比「失败」更糟。stub 传输由服务端 `AI_POLISH_TRANSPORT=stub` 提供，响应里的
+ * `provider: 'stub'` 会在按钮旁显示「演示」角标。
+ */
+export async function fetchListingDraft(
+  input: AiListingDraftRequest,
+): Promise<AiListingDraftResponse> {
+  const payload = await apiRequest(AI_ROUTES.listingDraft, { method: 'POST', body: input })
+  return AiListingDraftResponseSchema.parse(payload)
 }
