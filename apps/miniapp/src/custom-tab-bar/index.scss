@@ -46,10 +46,9 @@
   padding: 8px 16px 10px;
 
   /*
-   * 玻璃配方照设计稿，**不复用 `@include glass`**：共享 mixin 是 72% 白，
-   * 而设计稿这条底栏是 56% 白 + saturate(190%) + 一圈内高光。
-   * 底栏整条浮在内容之上，透一点更像设计稿的「冰蓝玻璃」，所以按稿走；
-   * 这套配方已抽成 `@include glass-bar`，页面底部操作栏（`.detail__bar`）同源复用。
+   * 玻璃配方照设计稿：`@include glass-bar` 以 `--glass-bg`（72% 白）作不透明兜底，
+   * 再叠 blur(30px) saturate(190%) 与一圈内高光；Android 不支持 backdrop-filter 时
+   * 底栏仍是可读的白玻璃而不是透明穿帮。页面底部操作栏（`.detail__bar`）同源复用。
    */
   @include glass-bar;
 }
