@@ -17,7 +17,6 @@
   <img src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/lint_%2B_format-Biome-60A5FA" alt="Biome" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" />
 </p>
 
 ---
@@ -230,4 +229,4 @@ FISH/
 
 ## License
 
-[MIT](LICENSE) © 2026 zzstar
+[MIT](LICENSE) © 2026 yuxiaoyingai.com
