@@ -79,7 +79,32 @@ describe('出租表单：提交结果的存活判据（#739 审查）', () => {
       'const active = () => mountedRef.current && uploadEpoch.current === epoch',
     )
     expect(upload).toContain('uploadListingImage(photo, active)')
-    expect(upload.match(/if \(!active\(\)\) return/g)).toHaveLength(3)
+    expect(upload.match(/if \(!active\(\)\) return/g)?.length ?? 0).toBeGreaterThanOrEqual(5)
+  })
+
+  test('选图前铸好上传代次：选图期间换号，A 的图不写进 B 的表单（#739 审查第四轮）', async () => {
+    const code = codeOnly(await source())
+    const upload = sliceFrom(
+      code,
+      'const pickAndUpload = useCallback(async () => {',
+      'const removeImage',
+    )
+    // `pickPhotos` 会 await 原生选图 UI，页面在这期间被压住；`epoch` 必须在调用它之前固定，
+    // 返回后再读 `uploadEpoch.current` 会读到 `reset()` 推进过的新代次。
+    const epochAt = upload.indexOf('const epoch = uploadEpoch.current')
+    const pickAt = upload.indexOf('await pickPhotos(remaining)')
+    expect(epochAt).toBeGreaterThanOrEqual(0)
+    expect(pickAt).toBeGreaterThanOrEqual(0)
+    expect(epochAt).toBeLessThan(pickAt)
+
+    // 选图回来先判归属，再决定是否 toast / 上传：正常返回与异常两条路都要先过守卫。
+    const rejectedAt = upload.indexOf('if (picked.rejected)')
+    expect(rejectedAt).toBeGreaterThan(pickAt)
+    // 只看 `pickPhotos` 返回之后的片段：异常路径（catch）与正常返回路径各有一道守卫，
+    // 单纯把守卫挪到选图之前不能让它通过。
+    const guardsAfterPick =
+      upload.slice(pickAt, rejectedAt).match(/if \(!active\(\)\) return/g) ?? []
+    expect(guardsAfterPick.length).toBeGreaterThanOrEqual(2)
   })
 
   test('换号时作废在途提交与上传（#739 审查第三轮）', async () => {

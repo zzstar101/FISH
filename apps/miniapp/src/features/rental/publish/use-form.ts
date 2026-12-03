@@ -117,10 +117,19 @@ export function useRentalPublishForm() {
       await Taro.showToast({ title: '最多 9 张图片', icon: 'none' })
       return
     }
+    /**
+     * 这一次选图任务的上传归属必须在**调用 `pickPhotos` 之前**定下来：选图 UI 会压住页面，
+     * 换号（`reset()` 推进代次）常发生在这段等待里。等选图回来再读 `uploadEpoch.current`
+     * 读到的已经是新代次，A 选中的图会被当成 B 的任务上传并写进已经清空的 B 表单。
+     */
+    const epoch = uploadEpoch.current
+    const active = () => mountedRef.current && uploadEpoch.current === epoch
     let picked: PickResult
     try {
       picked = await pickPhotos(remaining)
     } catch (error) {
+      // 选图期间换号 / 卸载：这批图属于上一个账号，连失败提示一并吞掉。
+      if (!active()) return
       // 取消选图不提示；权限被拒 / 相机异常要告诉用户（`pickPhotos` 已把取消收敛成空数组）。
       await Taro.showToast({
         title: error instanceof Error ? error.message : '无法选择图片',
@@ -128,15 +137,13 @@ export function useRentalPublishForm() {
       })
       return
     }
+    // 选图期间换号 / 卸载：这批图属于上一个账号，整批丢掉（连提示也一并吞掉）。
+    if (!active()) return
     // 本地校验挡下的原因（例如单张超 5MB）必须提示，否则用户只会看到「少选了一张」。
     if (picked.rejected) {
       await Taro.showToast({ title: picked.rejected, icon: 'none' })
     }
     if (picked.photos.length === 0) return
-
-    /** 这一次选图任务的上传归属：换号（`reset()` 推进代次）后整条链作废 */
-    const epoch = uploadEpoch.current
-    const active = () => mountedRef.current && uploadEpoch.current === epoch
 
     for (const photo of picked.photos) {
       if (!active()) return
