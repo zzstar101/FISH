@@ -131,9 +131,8 @@
   padding: 32px;
   border-radius: 32px;
   border: 2px solid var(--border);
-  /* 不透明兜底 + 玻璃：与登录 / 注册同一口径 */
+  /* 不透明兜底：与登录 / 注册同一口径；#758 内容卡片不再做实时背景模糊 */
   background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(48px);
   box-shadow: var(--shadow-card);
 }
 

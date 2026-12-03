@@ -17,11 +17,11 @@ import { fetchConversationPage, fetchMessagePage } from '@/features/chat/api'
 import { toMockListing } from '@/features/listing/adapt'
 import {
   deleteListing,
-  fetchListingDetail,
   fetchMyListings,
   offlineListing,
+  relistListing,
 } from '@/features/listing/api'
-import { requestSellEdit, requestSellPrefill } from '@/features/listing/edit-target'
+import { requestSellEdit } from '@/features/listing/edit-target'
 import { rejectionNote } from '@/features/listing/moderation-reason'
 import { requestSubscribe } from '@/features/subscribe/request'
 import { acceptTransaction, rejectProposal } from '@/features/transaction/api'
@@ -121,13 +121,10 @@ import './index.scss'
  * 已核对：演示 fixture 的 `SPECS.views`（`mock/catalog.ts`）是必填、`fetchers` 的详情分支
  * 不覆盖这两个键，所以**没有运行期路径会走到它**。
  *
- * **「再次上架」（已售出）与「重新上架」（已下架）都走「出物页新建 + 预填」**
- * （Owner 2026-09-24 拍板：这两个按钮就是「直接通往出物页，帮他填上信息」）。
- * 把原商品的文案字段（标题 / 描述 / 价格 / 分类 / 成色 / 急出 / 议价 / 0 元送）带过去，
- * 用户确认后提交才产生**新的一条**；**图片必须重选**（详情响应刻意不给 `objectKey`，
- * 存储布局不进读协议），出物页会明说这一点。
- * 代价：`POST /listings/:id/online` 在这条路径上不再被调用，原条会留在「已售出」/「已下架」里，
- * 用户要自己决定怎么处理它 —— 这是拍板接受的取舍，不是漏做。
+ * **「再次上架」（已售出）与「重新上架」（已下架）都走服务端 `POST /listings/:id/relist`**：
+ * 服务端在事务内复制原商品的文案字段与图片键，生成一条新的 `ACTIVE` 商品，原条保留在原处。
+ * 这样就不需要用户重新选图；按钮只负责调用接口、刷新列表，并按错误码给提示。
+ * 原商品仍可继续处理（删除等），不会因为重新上架而被改写。
  *
  * ## 其余保留的口径
  *
@@ -257,8 +254,8 @@ export default function MyList() {
   /** 正在处理的提案所在会话 id（拒绝 / 同意期间两个按钮都禁用，避免重复提交） */
   const [pendingBusy, setPendingBusy] = useState<string | null>(null)
   /**
-   * 正在「再次上架」的那件商品 id：这一下要先取详情再跳出物页，取的过程中按钮置灰，
-   * 避免连点两次往交接位里塞两份草稿（后一份会覆盖前一份，用户看到的是哪一件就说不准了）。
+   * 正在「再次上架」的那件商品 id：调用 relist 期间按钮置灰，避免连点；
+   * 服务端另有 5 秒幂等窗口兜底。
    */
   const [relistBusy, setRelistBusy] = useState<string | null>(null)
   const [segment, setSegment] = useState<MyListSegment>(() =>
@@ -320,6 +317,7 @@ export default function MyList() {
     setPending({ proposals: new Map(), conversationIds: new Map(), complete: true, failed: false })
     setPendingLoading(true)
     setPendingBusy(null)
+    setRelistBusy(null)
     setLoading(true)
     setFailed(false)
     /**
@@ -635,26 +633,11 @@ export default function MyList() {
   }
 
   /**
-   * 「再次上架」（已售出）/「重新上架」（已下架）：**都跳出物页新建一条**，把原商品的
-   * 文案字段带过去。
+   * 「再次上架」（已售出）/「重新上架」（已下架）：#733 起直接调服务端 relist，由服务端
+   * 复制文案与图片、生成一条新的 `ACTIVE` 商品；页面只负责成功后刷新列表。
    *
-   * Owner 2026-09-24 拍板：这两个按钮都是「直接通往出物页，帮他填上信息」，
-   * 不在本页直接调 `POST /listings/:id/online`。所以两条路径合成这一个函数，
-   * 差别只剩按钮文案。**「重新上架」的意义是让一件商品不只是卖一次，可以批发的卖**
-   * （Owner 口述的商品全流程：… 已完成 → 点「重新上架」回出物页重新发布）。
-   *
-   * 于是原来那条「重新上架 = 同一条回来、浏览 / 想要数保留」的口径不再成立：
-   * 新建出来的是另一条，原条留在「已下架」里，用户要自己决定怎么处理它。
-   *
-   * 字段取自**详情**而不是列表卡：列表卡的投影（`toMockListing`）里没有 `description`
-   * （商品读模型不带描述，`adapt.ts` 显式留空），拿它预填就等于把描述悄悄丢掉。
-   * 这多出来的一次请求换来的是「预填的内容就是原商品的内容」，值。
-   * 图片必须重选（详情不给 `objectKey`）。
-   *
-   * **这一次请求也按代次收口**（与商品列表 / 待确认索引同一把尺子，见 `loadEpoch`）：
-   * 交接是模块级变量、不带账号标记，出物页的渲染期清场救不了它 —— `useDidShow` 在清场
-   * 之后才 `takeSellHandoff()`。所以详情在飞期间换了号，A 的文案就不能再灌进 B 的表单，
-   * 连 `navigateTo` 也一并省掉（那时候用户已经不在等这一下了）。
+   * 不再预填出物页，也不再把详情里的 `objectKey` 暴露给客户端：图片字节与对象键都留在
+   * 服务端，客户端拿到的只是新商品的读模型。连点由 `relistBusy` + 服务端 5 秒窗口双重兜底。
    */
   const relist = (row: Row) => {
     if (relistBusy) return
@@ -662,27 +645,16 @@ export default function MyList() {
     void (async () => {
       const epoch = loadEpoch.current
       try {
-        const detail = await fetchListingDetail(row.listing.id)
+        await relistListing(row.listing.id)
         if (epoch !== loadEpoch.current) return
-        if (!detail) {
-          toast('这件商品已经找不到了')
-          return
-        }
-        requestSellPrefill({
-          title: detail.title,
-          description: detail.description,
-          priceCents: detail.priceCents,
-          category: detail.category,
-          condition: detail.condition,
-          urgent: detail.urgent,
-          negotiable: detail.negotiable,
-          free: detail.free,
-        })
-        void Taro.navigateTo({ url: '/pages/sell/index' })
+        setSegment('sale')
+        toast('已重新上架')
+        reload()
       } catch (error) {
-        toast(errorText(error, '打开失败，请重试'))
+        if (epoch !== loadEpoch.current) return
+        toast(relistErrorText(error))
       } finally {
-        setRelistBusy(null)
+        setRelistBusy((current) => (current === row.listing.id ? null : current))
       }
     })()
   }
@@ -711,6 +683,23 @@ export default function MyList() {
 
   const errorText = (error: unknown, fallback: string): string =>
     isApiError(error) ? error.message || fallback : fallback
+
+  /** 再次上架按服务端错误码给文案：#733 的 404/409 都有明确语义。 */
+  const relistErrorText = (error: unknown): string => {
+    if (!isApiError(error)) return '重新上架失败，请重试'
+    switch (error.code) {
+      case 'PHONE_REQUIRED':
+        return '发布前请先绑定手机号'
+      case 'LISTING_NOT_FOUND':
+        return '商品不存在或已删除'
+      case 'LISTING_NOT_EDITABLE':
+        return '商品当前状态不支持重新上架'
+      case 'LISTING_GOVERNANCE_BLOCKED':
+        return '商品已被平台下架，暂不能重新上架'
+      default:
+        return error.message || '重新上架失败，请重试'
+    }
+  }
 
   /**
    * 下架 / 删除两条链的**账号代次收口**（与 `relist` 同一把尺子，见 `loadEpoch`）。
@@ -1300,8 +1289,8 @@ export default function MyList() {
                 </Text>
               ) : (
                 <Text>
-                  下架是可恢复操作：之后在「已下架」里点「重新上架」，即可把商品信息带进出物页重新发布。
-                  已有的会话不受影响。
+                  下架是可恢复操作：之后在「已下架」里点「重新上架」，即可生成一条新的在售商品，
+                  文案与图片会自动复制。已有的会话不受影响。
                 </Text>
               )}
             </View>

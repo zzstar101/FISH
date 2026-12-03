@@ -54,7 +54,7 @@ import type { MatchListingFacts, scoreMatch } from './scoring'
  */
 
 /** 目标行不存在 / 不再是可匹配状态时的原因；正常跑完为 `null`。 */
-export type MatchSkipReason = 'target-missing' | 'target-not-active'
+export type MatchSkipReason = 'target-missing' | 'target-not-active' | 'target-not-approved'
 
 /** 本轮候选是怎么来的：向量 Top-K，或退化回 v1 的结构化全量收窄。 */
 export type MatchRecall = 'vector-topk' | 'v1-fallback'
@@ -616,6 +616,8 @@ export function createMatchEngine(db: Db, options: MatchEngineOptions): MatchEng
       if (!wish) return skipped('target-missing')
       // 已关闭 / 已满足的愿望不再拉新匹配（与愿望池只统计 ACTIVE 同一取向）。
       if (wish.status !== 'ACTIVE') return skipped('target-not-active')
+      // #694 M5：待审/被拒愿望不得进入匹配；非文本编辑也可能触发 MATCH_WISH。
+      if (wish.moderationStatus !== 'APPROVED') return skipped('target-not-approved')
 
       const wishTarget: WishTarget = {
         id: wish.id,

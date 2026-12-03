@@ -455,6 +455,21 @@ describe('matchWish', () => {
     })
   })
 
+  test('跳过待审/被拒愿望，不建立匹配行', async () => {
+    await withFixture(async ({ sellerId, buyerId }) => {
+      const keyword = uniqueKeyword()
+      const listingId = await createListing(sellerId, keyword)
+      const pendingWishId = await createWish(buyerId, keyword, {
+        moderationStatus: 'PENDING_REVIEW',
+      })
+
+      expect(await engine.matchWish(pendingWishId)).toMatchObject({
+        skipped: 'target-not-approved',
+      })
+      expect(await matchRows(listingId, pendingWishId)).toHaveLength(0)
+    })
+  })
+
   test('不限分类的愿望按归一化分数匹配', async () => {
     await withFixture(async ({ sellerId, buyerId }) => {
       const keyword = uniqueKeyword()

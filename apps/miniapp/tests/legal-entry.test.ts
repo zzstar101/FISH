@@ -124,15 +124,15 @@ function collectBlockRuns(
 }
 
 /**
- * 各文档当前版本：#514 把「绑定手机号」从可选改为发布前置条件，隐私政策 / 用户协议 /
- * 收集清单升到 v2.1（2026-11-02）；第三方共享清单与社区规范内容未变，仍是 v2.0。
+ * 各文档当前版本：#735 增加「自动识别」数据处理说明，隐私政策 / 用户协议 / 收集清单
+ * 升到 v2.2（2026-11-27）；第三方共享清单与社区规范同步补条目，升到 v2.1（2026-11-27）。
  */
 const DOC_VERSIONS: Record<string, [version: string, date: string]> = {
-  terms: ['v2.1', '2026-11-02'],
-  privacy: ['v2.1', '2026-11-02'],
-  'info-collection': ['v2.1', '2026-11-02'],
-  'third-party-sharing': ['v2.0', '2026-11-01'],
-  'community-guidelines': ['v2.0', '2026-11-01'],
+  terms: ['v2.2', '2026-11-27'],
+  privacy: ['v2.2', '2026-11-27'],
+  'info-collection': ['v2.2', '2026-11-27'],
+  'third-party-sharing': ['v2.1', '2026-11-27'],
+  'community-guidelines': ['v2.1', '2026-11-27'],
 }
 
 describe('五份法务文档数据模型不变量', () => {

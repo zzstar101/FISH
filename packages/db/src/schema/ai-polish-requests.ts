@@ -15,6 +15,9 @@ export type AiPolishOutcome =
   | 'NOT_CONFIGURED'
   | 'TOKEN_LOST'
 
+/** 同一张表承载润色（#141）与图片识别草稿（#735），配额按 user_id 天然共用。 */
+export type AiPolishKind = 'POLISH' | 'DRAFT'
+
 /**
  * #141 商品描述 AI 润色的配额与质量指标。
  *
@@ -31,7 +34,11 @@ export const aiPolishRequests = pgTable(
       .notNull()
       .references(() => users.id),
     createdAt: createdAt(),
+    /** `POLISH`（默认）或 `DRAFT`；草稿只落元数据，不落图片与模型原文。 */
+    kind: text('kind').$type<AiPolishKind>().notNull().default('POLISH'),
     outcome: text('outcome').$type<AiPolishOutcome>(),
+    /** 草稿实际送上游的图片张数（当前恒为 1）；润色为 NULL。 */
+    imageCount: integer('image_count'),
     candidateCount: integer('candidate_count'),
     filteredCount: integer('filtered_count'),
     latencyMs: integer('latency_ms'),

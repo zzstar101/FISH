@@ -37,6 +37,7 @@ import { sniffImageMime } from '@fish/shared/image-mime'
 import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { decodeCursor, encodeCursor } from '../admin/cursor'
 import { probeImage } from '../messages/media-probe'
+import { rentalSystemContent } from '../messages/system-content'
 import { contentDigestOf } from '../uploads/dispute-media'
 import {
   parseRentalDisputeMediaKey,
@@ -182,6 +183,12 @@ function toDisputeDto(row: RentalDisputeJoinedRow, viewerId: string): RentalDisp
   })
 }
 
+/** 证据里的系统消息按聊天页同一口径转中文；非租赁系统消息保持原文。 */
+export function projectEvidenceContent(messageType: string, content: string): string {
+  if (messageType !== 'SYSTEM') return content
+  return rentalSystemContent(content)?.label ?? content
+}
+
 function toEvidenceDto(row: RentalDisputeEvidenceRow): RentalDisputeEvidence {
   return {
     message: {
@@ -192,7 +199,8 @@ function toEvidenceDto(row: RentalDisputeEvidenceRow): RentalDisputeEvidence {
         : null,
       senderNickname: row.messageSenderNickname,
       // 撤回只影响聊天读侧；已固定为证据的这一份仍可读（否则可以撤回证据）。
-      content: row.messageContent,
+      // 租赁系统卡在聊天页由 projector 转成中文；证据接口同样要转，不能把协议 JSON 端给用户。
+      content: projectEvidenceContent(row.messageType, row.messageContent),
       recalledAt: row.messageRecalledAt ? row.messageRecalledAt.toISOString() : null,
       createdAt: row.messageCreatedAt.toISOString(),
     },

@@ -21,6 +21,14 @@ async function mixinsSource(): Promise<string> {
   return await Bun.file(new URL('../src/styles/_mixins.scss', import.meta.url)).text()
 }
 
+async function tokenVarsSource(): Promise<string> {
+  return await Bun.file(new URL('../src/styles/_token-vars.scss', import.meta.url)).text()
+}
+
+async function styleSource(path: string): Promise<string> {
+  return await Bun.file(new URL(`../src/${path}`, import.meta.url)).text()
+}
+
 /**
  * 去掉 scss 注释（`/* *​/` 与 `//` 行注释），保留字符串字面量。
  *
@@ -173,14 +181,31 @@ describe('custom-tab-bar 胶囊样式契约', () => {
    * 只断言 `@include glass-bar` 这串 token 是守不住的：把 mixin 里的滤镜删掉同样能通过，
    * 那时胶囊只剩 22% 白底，底栏不再是悬浮玻璃。
    */
-  test('.tabbar 栏体仍走 glass-bar，且该配方仍带两层背景滤镜', async () => {
+  test('.tabbar 栏体仍走 glass-bar，且该配方仍带两层背景滤镜与不透明兜底', async () => {
     const barBlock = ruleBlock(await tabbarStyle(), '.tabbar')
     expect(barBlock).not.toBe('')
+    expect(barBlock).toMatch(/@include\s+vars\s*;/)
     expect(barBlock).toMatch(/@include\s+glass-bar\s*(?:\(\s*\))?\s*;/)
 
     const body = mixinBody(await mixinsSource(), 'glass-bar')
     expect(body).not.toBe('')
     expect(body).toMatch(/(?<!-webkit-)backdrop-filter\s*:\s*blur/)
     expect(body).toMatch(/-webkit-backdrop-filter\s*:\s*blur/)
+    // #758：Android 不支持 backdrop-filter 时必须有不透明兜底，不能再退回 56% 透明白
+    expect(body).toMatch(/background\s*:\s*var\(--glass-bg\)/)
+    expect(body).not.toMatch(/rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*0\.56\s*\)/)
+    expect(await tokenVarsSource()).toMatch(
+      /--glass-bg\s*:\s*rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*0\.72\s*\)/,
+    )
+  })
+
+  test('glass-bar 的另两处使用点仍复用同一配方', async () => {
+    const detailStyle = await styleSource('pkg-browse/pages/listing-detail/index.scss')
+    expect(ruleBlock(detailStyle, '.detail__bar')).toMatch(
+      /@include\s+glass-bar\s*(?:\(\s*\))?\s*;/,
+    )
+
+    const rentalTheme = await styleSource('pkg-rental/_rental-theme.scss')
+    expect(mixinBody(rentalTheme, 'dock')).toMatch(/@include\s+glass-bar\s*(?:\(\s*\))?\s*;/)
   })
 })

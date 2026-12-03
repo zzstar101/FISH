@@ -131,6 +131,7 @@ export function createSqlMatchingStore(db: Db): MatchingStore {
             eq(matches.wishId, wishId),
             gte(matches.score, MATCH_SCORE_THRESHOLD),
             eq(wishes.status, 'ACTIVE'),
+            eq(wishes.moderationStatus, 'APPROVED'),
             ne(listings.status, 'OFFLINE'),
             eq(listings.moderationStatus, 'APPROVED'),
             // #705：许愿匹配是买卖链路，出租商品不参与（与 `listWishMatches` 同条件）。
@@ -184,6 +185,7 @@ export function createSqlMatchingStore(db: Db): MatchingStore {
             eq(matches.wishId, wishId),
             gte(matches.score, MATCH_SCORE_THRESHOLD),
             eq(wishes.status, 'ACTIVE'),
+            eq(wishes.moderationStatus, 'APPROVED'),
             ne(listings.status, 'OFFLINE'),
             eq(listings.moderationStatus, 'APPROVED'),
             // #705：与 `countWishMatches` 同条件 —— 计数与列表必须逐字一致。
@@ -231,6 +233,7 @@ export function createSqlMatchingStore(db: Db): MatchingStore {
             eq(matches.listingId, listingId),
             gte(matches.score, MATCH_SCORE_THRESHOLD),
             eq(wishes.status, 'ACTIVE'),
+            eq(wishes.moderationStatus, 'APPROVED'),
             eq(listings.moderationStatus, 'APPROVED'),
             // #705：listing 方向的匹配计数同样只认 SALE（与 store 里另一条计数同口径）。
             eq(listings.listingType, 'SALE'),
@@ -263,6 +266,7 @@ export function createSqlMatchingStore(db: Db): MatchingStore {
             eq(matches.listingId, listingId),
             gte(matches.score, MATCH_SCORE_THRESHOLD),
             eq(wishes.status, 'ACTIVE'),
+            eq(wishes.moderationStatus, 'APPROVED'),
             eq(listings.moderationStatus, 'APPROVED'),
             // #705：与 `countListingMatches` 逐字同条件（该方法的注释承诺两者一致）。
             eq(listings.listingType, 'SALE'),

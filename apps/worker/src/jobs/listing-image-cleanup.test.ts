@@ -5,9 +5,10 @@ import { listingImageDeletions } from '@fish/db/schema/listing-image-deletions'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { users } from '@fish/db/schema/users'
 import { reserveTestListingNo } from '@fish/db/testing/listing-no'
-import { eq, inArray, like } from 'drizzle-orm'
+import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
+import { and, eq, inArray, isNull, like } from 'drizzle-orm'
 import type { WorkerMediaStorage } from '../media-storage'
-import { cleanupRemovedListingImages } from './listing-image-cleanup'
+import { CDN_PURGE_RETRY_DELAY_MS, cleanupRemovedListingImages } from './listing-image-cleanup'
 
 // 与 #322 文本侧同一约定：没有 DATABASE_URL 就明确失败，而不是静默跳过。
 const databaseUrl = process.env.DATABASE_URL
@@ -36,6 +37,42 @@ let seq = 0
 
 function makeKey(label: string): string {
   return `${KEY_PREFIX}${label}-${seq++}/img.jpg`
+}
+
+/**
+ * 公开键必须满足 `isPublicListingKey`：`listings/{usr_…}/{med_…}.jpg`，两段都是规范 UUIDv7。
+ * 与 `makeKey`（非公开形状）分开，才能验证"只刷公开前缀"（#509）。
+ */
+const createdPublicKeys: string[] = []
+
+function makePublicKey(): string {
+  const key = `listings/${encodePublicId(PUBLIC_ID_PREFIX.user, newId())}/${encodePublicId(
+    PUBLIC_ID_PREFIX.media,
+    newId(),
+  )}.jpg`
+  createdPublicKeys.push(key)
+  return key
+}
+
+/** 公开图被回收时派生缩略图也一起刷新（#620 × #509）。 */
+function thumbOf(key: string): string {
+  return key.replace(/\.jpg$/, '-thumb.webp')
+}
+
+/** 临时收走 `console.error`：既断言"失败只记日志"，也不把预期内的错误刷进测试输出。 */
+async function captureConsoleError<T>(
+  run: () => Promise<T>,
+): Promise<{ result: T; lines: string[] }> {
+  const lines: string[] = []
+  const originalError = console.error
+  console.error = (...args: unknown[]) => {
+    lines.push(args.join(' '))
+  }
+  try {
+    return { result: await run(), lines }
+  } finally {
+    console.error = originalError
+  }
 }
 
 const createdUserIds: string[] = []
@@ -106,6 +143,12 @@ afterEach(async () => {
   await db
     .delete(listingImageDeletions)
     .where(like(listingImageDeletions.objectKey, `${KEY_PREFIX}%`))
+  if (createdPublicKeys.length > 0) {
+    await db
+      .delete(listingImageDeletions)
+      .where(inArray(listingImageDeletions.objectKey, createdPublicKeys))
+    createdPublicKeys.length = 0
+  }
   if (createdUserIds.length > 0) {
     const owned = await db
       .select({ id: listings.id })
@@ -148,6 +191,29 @@ describe('cleanupRemovedListingImages', () => {
     // rowPresent=true 只在"先删对象"的实现下成立：顺序一旦反了，这里会是 false。
     expect(log).toEqual([`deleteObject:${key}:rowPresent=true`])
     expect(await deletionRowCount(key)).toBe(0)
+  })
+
+  test('到期行连同派生的缩略图对象一起回收（#620）', async () => {
+    const sellerId = await createUser()
+    const key = `listings/${encodePublicId(PUBLIC_ID_PREFIX.user, sellerId)}/${encodePublicId(
+      PUBLIC_ID_PREFIX.media,
+      newId(),
+    )}.jpg`
+    await registerDeletion(key, removedAt(30))
+
+    const log: string[] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage(log),
+      now: NOW,
+    })
+
+    expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    // 缩略图不在台账里（它是原图键的派生对象），先删缩略图、再删原图与台账行。
+    expect(log).toEqual([
+      `deleteObject:${key.slice(0, -4)}-thumb.webp:rowPresent=false`,
+      `deleteObject:${key}:rowPresent=true`,
+    ])
   })
 
   test('未到期的待删行原样保留', async () => {
@@ -305,5 +371,255 @@ describe('cleanupRemovedListingImages', () => {
     expect(await deletionRowCount(oldest)).toBe(0)
     expect(await deletionRowCount(middle)).toBe(0)
     expect(await deletionRowCount(newest)).toBe(1)
+  })
+
+  test('公开键删除后把整批键合并成一次 CDN 刷新（#509）', async () => {
+    const older = makePublicKey()
+    const newer = makePublicKey()
+    await registerDeletion(older, removedAt(50))
+    await registerDeletion(newer, removedAt(40))
+
+    const purges: string[][] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+          return []
+        },
+      },
+    })
+
+    expect(result).toEqual({ scanned: 2, deleted: 2, failed: 0 })
+    // 一次请求、按 removed_at 升序；URL 拼接由 `cdn-purge.test.ts` 覆盖。
+    expect(purges).toEqual([[older, thumbOf(older), newer, thumbOf(newer)]])
+  })
+
+  test('非公开键删除后不刷 CDN（只刷公开前缀，#509）', async () => {
+    const key = makeKey('not-public')
+    await registerDeletion(key, removedAt(30))
+
+    const purges: string[][] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+          return []
+        },
+      },
+    })
+
+    expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(purges).toEqual([])
+  })
+
+  test('同一批公开键与私有键混排：只把公开键交给刷新（#509）', async () => {
+    const publicKey = makePublicKey()
+    const privateKey = makeKey('mixed-private')
+    await registerDeletion(publicKey, removedAt(50))
+    await registerDeletion(privateKey, removedAt(40))
+
+    const purges: string[][] = []
+    const result = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+          return []
+        },
+      },
+    })
+
+    expect(result).toEqual({ scanned: 2, deleted: 2, failed: 0 })
+    expect(purges).toEqual([[publicKey, thumbOf(publicKey)]])
+  })
+
+  test('台账行删除中途失败时，已删对象的公开键仍会刷新（#509）', async () => {
+    const firstKey = makePublicKey()
+    const secondKey = makePublicKey()
+    // 按 removed_at 升序处理：firstKey(31 小时前) 先、secondKey(30 小时前) 后；两行对象都删掉、
+    // 整批刷新完成后再逐行删台账，删 secondKey 的台账行时失败。
+    await registerDeletion(firstKey, removedAt(31))
+    await registerDeletion(secondKey, removedAt(30))
+
+    const purges: string[][] = []
+    let deleteCalls = 0
+    const failingDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'delete') {
+          return (...args: unknown[]) => {
+            deleteCalls += 1
+            if (deleteCalls === 2) throw new Error('注入的台账删除失败')
+            const deleteFn = Reflect.get(target, 'delete') as (...a: unknown[]) => unknown
+            return deleteFn.apply(target, args)
+          }
+        }
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+
+    const { result, lines } = await captureConsoleError(() =>
+      cleanupRemovedListingImages({
+        db: failingDb,
+        storage: recordingStorage([]),
+        now: NOW,
+        purge: {
+          async purgeKeys(keys) {
+            purges.push([...keys])
+            return []
+          },
+        },
+      }),
+    )
+
+    // 两个对象都已删除，都必须刷新；firstKey 的台账删掉，secondKey 的台账保留（下一轮重试）。
+    expect(result).toEqual({ scanned: 2, deleted: 2, failed: 1 })
+    expect(await deletionRowCount(firstKey)).toBe(0)
+    expect(await deletionRowCount(secondKey)).toBe(1)
+    expect(purges).toEqual([[firstKey, thumbOf(firstKey), secondKey, thumbOf(secondKey)]])
+    expect(lines.some((line) => line.includes('商品图台账行删除失败'))).toBe(true)
+  })
+
+  test('CDN 刷新失败只记日志：对象照常删除，移到刷新重试队列（#509）', async () => {
+    const key = makePublicKey()
+    await registerDeletion(key, removedAt(30))
+
+    const { result, lines } = await captureConsoleError(() =>
+      cleanupRemovedListingImages({
+        db,
+        storage: recordingStorage([]),
+        now: NOW,
+        purge: {
+          async purgeKeys() {
+            throw new Error('EdgeOne 不可用')
+          },
+        },
+      }),
+    )
+
+    expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    expect(await deletionRowCount(key)).toBe(1)
+    expect(lines.some((line) => line.includes('CDN 缓存刷新失败'))).toBe(true)
+
+    // 下一轮 EdgeOne 恢复后，到期重试只补刷新、不再走对象删除队列。
+    const purges: string[][] = []
+    const retried = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: new Date(NOW.getTime() + CDN_PURGE_RETRY_DELAY_MS),
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+          return []
+        },
+      },
+    })
+
+    expect(retried).toEqual({ scanned: 0, deleted: 0, failed: 0 })
+    expect(purges).toEqual([[key, thumbOf(key)]])
+    expect(await deletionRowCount(key)).toBe(0)
+  })
+
+  test('CDN 部分失败（FailedList）：只保留失败键的台账行并重试（#509）', async () => {
+    const okKey = makePublicKey()
+    const failedKey = makePublicKey()
+    await registerDeletion(okKey, removedAt(31))
+    await registerDeletion(failedKey, removedAt(30))
+
+    const purges: string[][] = []
+    const first = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: NOW,
+      purge: {
+        async purgeKeys(keys) {
+          purges.push([...keys])
+          return [failedKey]
+        },
+      },
+    })
+
+    expect(first).toEqual({ scanned: 2, deleted: 2, failed: 0 })
+    expect(await deletionRowCount(okKey)).toBe(0)
+    expect(await deletionRowCount(failedKey)).toBe(1)
+    expect(purges).toEqual([[okKey, thumbOf(okKey), failedKey, thumbOf(failedKey)]])
+
+    const retriedPurges: string[][] = []
+    const retried = await cleanupRemovedListingImages({
+      db,
+      storage: recordingStorage([]),
+      now: new Date(NOW.getTime() + CDN_PURGE_RETRY_DELAY_MS),
+      purge: {
+        async purgeKeys(keys) {
+          retriedPurges.push([...keys])
+          return []
+        },
+      },
+    })
+
+    expect(retried).toEqual({ scanned: 0, deleted: 0, failed: 0 })
+    expect(retriedPurges).toEqual([[failedKey, thumbOf(failedKey)]])
+    expect(await deletionRowCount(failedKey)).toBe(0)
+  })
+
+  test('超过批次上限的刷新失败行不阻塞后续对象删除（#509 批次饥饿）', async () => {
+    const keys = Array.from({ length: 101 }, () => makePublicKey())
+    await db
+      .insert(listingImageDeletions)
+      .values(keys.map((objectKey) => ({ objectKey, removedAt: removedAt(30) })))
+
+    const failingPurge = {
+      async purgeKeys(): Promise<readonly string[]> {
+        throw new Error('EdgeOne 持续不可用')
+      },
+    }
+    const { result } = await captureConsoleError(() =>
+      cleanupRemovedListingImages({
+        db,
+        storage: recordingStorage([]),
+        now: NOW,
+        purge: failingPurge,
+        limit: 100,
+      }),
+    )
+
+    // 首轮删前 100 个对象；100 条刷新失败的台账行全部移到 next_attempt_at，不会占住下一批头部。
+    expect(result).toEqual({ scanned: 100, deleted: 100, failed: 0 })
+    expect(
+      await db.$count(listingImageDeletions, inArray(listingImageDeletions.objectKey, keys)),
+    ).toBe(101)
+
+    const second = await captureConsoleError(() =>
+      cleanupRemovedListingImages({
+        db,
+        storage: recordingStorage([]),
+        now: new Date(NOW.getTime() + CDN_PURGE_RETRY_DELAY_MS),
+        purge: failingPurge,
+        limit: 100,
+      }),
+    )
+
+    // 第二轮对象删除队列只看到第 101 条，证明失败行没有把队列卡死（刷新重试在另一个批次里继续失败）。
+    expect(second.result).toEqual({ scanned: 1, deleted: 1, failed: 0 })
+    // 101 个对象都已删除；101 条台账行都带着 next_attempt_at 留在刷新重试队列，没有一条回到对象删除队列。
+    expect(
+      await db.$count(listingImageDeletions, inArray(listingImageDeletions.objectKey, keys)),
+    ).toBe(101)
+    expect(
+      await db.$count(
+        listingImageDeletions,
+        and(
+          inArray(listingImageDeletions.objectKey, keys),
+          isNull(listingImageDeletions.nextAttemptAt),
+        ),
+      ),
+    ).toBe(0)
   })
 })

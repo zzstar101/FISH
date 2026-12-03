@@ -319,8 +319,6 @@
   background: rgba(255, 255, 255, 0.72);
   border: 2px solid rgba(255, 255, 255, 0.78);
   box-shadow: var(--shadow-card);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
 }
 
 .uhome__stat {
@@ -606,12 +604,21 @@
 
 /* ---------------------------------------------------------------- 骨架屏 */
 
+@keyframes uhome-skeleton-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: 0% 0;
+  }
+}
+
 /* 页头骨架：头像盘 + 昵称条（稿 04 帧的页头骨架，无关注钮占位） */
 .uhome__skel-disc {
   width: 152px;
   height: 152px;
   border-radius: 50%;
-  background: var(--accent-faint);
   flex: 0 0 auto;
 }
 
@@ -647,6 +654,30 @@
   flex-direction: column;
   gap: 12px;
   padding: 18px 20px 20px;
+}
+
+/*
+ * 骨架占位统一走水平 shimmer：一条柔光从左往右扫过灰色块。
+ * 只动 `background-position`，不改宽高/transform，占位块本身不缩放、不抖动。
+ * 本组规则必须排在 `.uhome__skel-bar` / `.uhome__skel-img` 之后；`@mixin skeleton`
+ * 用 `background` 简写铺静态渐变，这里必须用 `background-image` 长写覆盖它。
+ */
+.uhome__skel-disc,
+.uhome__follow-skel,
+.uhome__skel-bar,
+.uhome__skel-img {
+  background-color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--ice) 0%,
+    var(--accent-faint) 42%,
+    rgba(255, 255, 255, 0.82) 50%,
+    var(--accent-faint) 58%,
+    var(--ice) 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: uhome-skeleton-shimmer 1.8s ease-in-out infinite;
 }
 
 /* ------------------------------------------------------------ 举报入口 */
@@ -712,7 +743,7 @@
 /* ---------------------------------------------------------------- 本人态提示
    (#578)：本人访问自己的公开主页时，头像行下方一行「这是你的公开主页 + 回我的」。
    与数据行同一套白玻璃底（`rgba(255,255,255,.72)` + 同款描边 / 圆角 / 卡片投影 /
-   背景模糊，逐条对齐 `.uhome__stats`），坐在页头渐变上不抢眼；整行就是「回我的」的
+   不透明背景，逐条对齐 `.uhome__stats`；#758 后不再做实时背景模糊），坐在页头渐变上不抢眼；整行就是「回我的」的
    触摸区，高度 88px = 44pt（同一句换算见 `components/legal-doc/index.scss:286`）。
    这里写 `height` 而非 `min-height`：同行 `.uhome__stat--link` 的 `min-height: 88px`
    是 #581 的独占契约（`apps/miniapp/tests/user-page-tabs.test.ts:218` 断言本文件里
@@ -730,8 +761,6 @@
   background: rgba(255, 255, 255, 0.72);
   border: 2px solid rgba(255, 255, 255, 0.78);
   box-shadow: var(--shadow-card);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
 }
 
 /* 按下的反馈（`hoverClass`）：与可点的数据格同一档 —— 白玻璃底压深一档 */

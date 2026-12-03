@@ -12,7 +12,7 @@ import { useAuth } from '@/features/auth/store'
 import { loadWishes, WISH_HIT_ROWS, type WishHitList } from '@/features/fetchers'
 import type { WishHit } from '@/features/match/adapt'
 import { closeWish as closeWishApi, fulfillWish as fulfillWishApi } from '@/features/wish/api'
-import { consumeWishesDirty } from '@/features/wish/refresh'
+import { consumeWishesDirty, consumeWishReturnToMine } from '@/features/wish/refresh'
 import { categoryLabel, WISH_CATEGORIES } from '@/lib/listing-labels'
 import { formatAmount, formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
@@ -171,6 +171,7 @@ export default function Wish() {
   }, [authStatus, authedUser, load])
   useDidShow(() => {
     if (!loadedRef.current) return
+    if (consumeWishReturnToMine()) setTab('mine')
     if (!consumeWishesDirty()) return
     void load(true)
   })
@@ -364,6 +365,13 @@ export default function Wish() {
               )}
             </View>
 
+            {tab === 'pool' ? (
+              <Text className="wish__pool-tip">
+                愿望池只聚合至少 3
+                位同学对同一关键词与分类的共同求购；自己发布的愿望在「我的愿望」查看
+              </Text>
+            ) : null}
+
             {/* ---- 二级筛选：我的愿望 = 状态，愿望池 = 8 大分类 ---- */}
             <ScrollView className="wish__subs" scrollX enableFlex>
               <View className="wish__subs-inner">
@@ -425,6 +433,17 @@ export default function Wish() {
                     // 门禁抽成纯函数（`list-state.ts`）：终态不给死链接、失败不静默、
                     // 0 命中仍给提示。判定与测试都在那里。
                     const hitLink = wishHitLink(wish, hitList)
+                    // 审核态与生命周期正交：待审/被驳回的愿望不会进入愿望池与匹配。
+                    // `pendingReview` 只表示「编辑正在复审」，公开字段仍是被批准的旧版本。
+                    // 初始待审（从未有公开通过版本）即使又被编辑，也不能说「展示已通过版本」。
+                    const moderationNote =
+                      wish.moderationStatus === 'PENDING_REVIEW'
+                        ? '审核中，通过后进入愿望池与匹配'
+                        : wish.moderationStatus === 'REJECTED'
+                          ? '未通过审核，不会公开展示'
+                          : wish.pendingReview
+                            ? '修改审核中，当前展示已通过的版本'
+                            : null
                     // 整卡随状态变色：许愿中且确有命中 → 绿卡；许愿中无命中 → 白卡；终态 → 灰卡
                     const cardTone =
                       wish.status === 'ACTIVE' ? (hitCount > 0 ? ' mw--hit' : '') : ' mw--dim'
@@ -447,6 +466,14 @@ export default function Wish() {
                             {STATUS_TEXT[wish.status]}
                           </Text>
                         </View>
+
+                        {moderationNote !== null ? (
+                          <Text
+                            className={`mw__mod${wish.moderationStatus === 'REJECTED' ? ' is-rejected' : ''}`}
+                          >
+                            {moderationNote}
+                          </Text>
+                        ) : null}
 
                         <View className="mw__meta">
                           <Text className="mw__budget">

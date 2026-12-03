@@ -14,6 +14,8 @@ export const LISTING_ROUTES = {
   offline: (id: string) => `/listings/${id}/offline`,
   /** 重新上架：OFFLINE → ACTIVE；对已 ACTIVE 幂等。 */
   online: (id: string) => `/listings/${id}/online`,
+  /** 重新上架为一条新商品：SOLD/OFFLINE → 新的 ACTIVE 商品（复制源商品图片）。 */
+  relist: (id: string) => `/listings/${id}/relist`,
 } as const
 
 export const UPLOAD_ROUTES = {

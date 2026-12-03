@@ -90,7 +90,12 @@ export interface WishStore {
   update(
     id: string,
     fields: EditableWishFields,
-    options?: { advanceContentVersion?: boolean; clearPending?: boolean },
+    options?: {
+      advanceContentVersion?: boolean
+      clearPending?: boolean
+      /** 审核通过的文本编辑把公开可见性拉回 APPROVED（含 REJECTED 的恢复）。 */
+      moderationStatus?: 'APPROVED'
+    },
   ): Promise<WishRow | null>
   updateStatusIfActive(id: string, status: 'CLOSED' | 'FULFILLED'): Promise<WishRow | null>
   /** 编辑进入人工复审：只写 pending_*，公开字段保持不变；与审核记录同事务。 */
@@ -254,6 +259,9 @@ export function createSqlWishStore(db: Db): WishStore {
           ? sql`accept_similar = ${fields.acceptSimilar}`
           : undefined,
         options?.advanceContentVersion ? sql`content_version = content_version + 1` : undefined,
+        options?.moderationStatus
+          ? sql`moderation_status = ${options.moderationStatus}`
+          : undefined,
         options?.clearPending
           ? sql`pending_keyword = NULL, pending_description = NULL, pending_version = NULL`
           : undefined,
@@ -305,8 +313,14 @@ export function createSqlWishStore(db: Db): WishStore {
             SET pending_keyword = ${input.keyword},
                 pending_description = ${input.description},
                 pending_version = ${version},
+                -- 被拒后的新一次提交重新进入待审；已通过的旧公开版本保持 APPROVED，
+                -- 不能因为编辑待审就把公开内容标成待审。
+                moderation_status = CASE
+                  WHEN moderation_status = 'REJECTED' THEN 'PENDING_REVIEW'
+                  ELSE moderation_status
+                END,
                 updated_at = clock_timestamp()
-            WHERE id = ${id} AND status = 'ACTIVE' AND moderation_status <> 'REJECTED'
+            WHERE id = ${id} AND status = 'ACTIVE'
             RETURNING *, (SELECT count(*)::int FROM matches m WHERE m.wish_id = wishes.id) AS match_count
           `),
         )

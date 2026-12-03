@@ -77,6 +77,8 @@ class MemoryWishStore implements WishStore {
   ) {
     const row = this.rows.find((item) => item.id === id && item.status === 'ACTIVE')
     if (!row) return null
+    // 与 SQL store 一致：被拒愿望的新提交重新进入待审；已通过的旧公开版本保持 APPROVED。
+    if (row.moderation_status === 'REJECTED') row.moderation_status = 'PENDING_REVIEW'
     if (moderation) {
       const version = row.pending_version ?? (row.content_version ?? 1) + 1
       this.records = this.records.filter((record) => record.id !== id)
@@ -95,11 +97,16 @@ class MemoryWishStore implements WishStore {
   async update(
     id: string,
     fields: EditableWishFields,
-    options?: { advanceContentVersion?: boolean; clearPending?: boolean },
+    options?: {
+      advanceContentVersion?: boolean
+      clearPending?: boolean
+      moderationStatus?: 'APPROVED'
+    },
   ) {
     const row = this.rows.find((item) => item.id === id && item.status === 'ACTIVE')
     if (!row) return null
     if (options?.advanceContentVersion) row.content_version = (row.content_version ?? 1) + 1
+    if (options?.moderationStatus !== undefined) row.moderation_status = options.moderationStatus
     if (options?.clearPending) {
       row.pending_keyword = null
       row.pending_description = null
@@ -130,7 +137,9 @@ class MemoryWishStore implements WishStore {
 
   async aggregatePool(minCount: number, limit: number): Promise<PoolRow[]> {
     const groups = new Map<string, WishRow[]>()
-    for (const row of this.rows.filter((item) => item.status === 'ACTIVE')) {
+    for (const row of this.rows.filter(
+      (item) => item.status === 'ACTIVE' && item.moderation_status === 'APPROVED',
+    )) {
       const key = `${row.keyword}:${row.category}`
       groups.set(key, [...(groups.get(key) ?? []), row])
     }
@@ -327,6 +336,21 @@ describe('wish service', () => {
     await service.getPool()
     expect(calls).toBe(0)
   })
+
+  test('invalidatePoolCache 后下一次 getPool 重新聚合', async () => {
+    const { store, service } = setup()
+    for (let i = 0; i < 3; i += 1) await service.createWish(testUser(i), createInput)
+    await service.getPool()
+    const original = store.aggregatePool.bind(store)
+    let calls = 0
+    store.aggregatePool = async (...args: Parameters<WishStore['aggregatePool']>) => {
+      calls += 1
+      return original(...args)
+    }
+    service.invalidatePoolCache()
+    await service.getPool()
+    expect(calls).toBe(1)
+  })
 })
 
 describe('wish moderation (#694 M5)', () => {
@@ -409,6 +433,131 @@ describe('wish moderation (#694 M5)', () => {
     expect(store.records).toHaveLength(1)
     expect(store.records[0]?.version).toBe(2)
     expect(queued).toEqual([])
+  })
+
+  test('PENDING_REVIEW 新建：只改预算不清审核记录，愿望仍可被管理端审批', async () => {
+    const { store, queued, service } = setupWith(policyOf([review]))
+    const created = await service.createWish(userA, createInput)
+    expect(store.records).toHaveLength(1)
+    expect(queued).toEqual([])
+
+    const updated = await service.updateWish(userA, internalWish(created.id), {
+      budgetMaxCents: 25_000,
+    })
+    expect(updated.moderationStatus).toBe('PENDING_REVIEW')
+    expect(updated.pendingReview).toBe(false)
+    expect(store.records).toHaveLength(1)
+    expect(store.rows[0]?.content_version).toBe(1)
+    // 待审愿望的非文本编辑不得投递 MATCH_WISH，否则 pending keyword 会暴露给卖家。
+    expect(queued).toEqual([])
+  })
+
+  test('全字段快照只改预算：不误判为文本编辑，保留在途待审文本', async () => {
+    const policy = policyOf([allow, review])
+    const { store, queued, service } = setupWith(policy)
+    const created = await service.createWish(userA, createInput)
+    await service.updateWish(userA, internalWish(created.id), { keyword: '静音键盘' })
+    queued.length = 0
+
+    const updated = await service.updateWish(userA, internalWish(created.id), {
+      keyword: createInput.keyword,
+      category: createInput.category,
+      budgetMinCents: createInput.budgetMinCents,
+      budgetMaxCents: 25_000,
+      description: null,
+      acceptSimilar: true,
+    })
+    expect(updated.pendingReview).toBe(true)
+    expect(store.rows[0]?.pending_keyword).toBe('静音键盘')
+    expect(store.rows[0]?.content_version).toBe(1)
+    expect(store.records).toHaveLength(1)
+  })
+
+  test('重复提交与 pending 相同的文本且只改预算：不得绕过审核公开', async () => {
+    const policy = policyOf([allow, review])
+    const { store, service } = setupWith(policy)
+    const created = await service.createWish(userA, createInput)
+    await service.updateWish(userA, internalWish(created.id), { keyword: '静音键盘' })
+
+    const updated = await service.updateWish(userA, internalWish(created.id), {
+      keyword: '静音键盘',
+      budgetMaxCents: 25_000,
+    })
+    expect(updated.keyword).toBe(createInput.keyword)
+    expect(updated.pendingReview).toBe(true)
+    expect(store.rows[0]?.pending_keyword).toBe('静音键盘')
+    expect(store.rows[0]?.content_version).toBe(1)
+    expect(store.records).toHaveLength(1)
+  })
+
+  test('第二次部分文本编辑：保留另一项在途待审文本', async () => {
+    const policy = policyOf([allow, review, review])
+    const { store, service } = setupWith(policy)
+    const created = await service.createWish(userA, createInput)
+
+    await service.updateWish(userA, internalWish(created.id), { keyword: '静音键盘' })
+    await service.updateWish(userA, internalWish(created.id), { description: '需要静音轴体' })
+    expect(store.rows[0]?.pending_keyword).toBe('静音键盘')
+    expect(store.rows[0]?.pending_description).toBe('需要静音轴体')
+  })
+
+  test('第二次部分文本编辑通过审核：两项 pending 文本都写回公开内容', async () => {
+    const policy = policyOf([allow, review, allow])
+    const { store, service } = setupWith(policy)
+    const created = await service.createWish(userA, createInput)
+
+    await service.updateWish(userA, internalWish(created.id), { keyword: '静音键盘' })
+    const updated = await service.updateWish(userA, internalWish(created.id), {
+      description: '需要静音轴体',
+    })
+    expect(updated.keyword).toBe('静音键盘')
+    expect(updated.description).toBe('需要静音轴体')
+    expect(updated.pendingReview).toBe(false)
+    expect(store.rows[0]?.content_version).toBe(2)
+    expect(store.records).toHaveLength(0)
+  })
+
+  test('REJECTED：提交需复核文本后重新进入 PENDING_REVIEW', async () => {
+    const policy = policyOf([allow, review])
+    const { store, service } = setupWith(policy)
+    const created = await service.createWish(userA, createInput)
+    if (store.rows[0]) store.rows[0].moderation_status = 'REJECTED'
+
+    const updated = await service.updateWish(userA, internalWish(created.id), {
+      keyword: '加微信新名字',
+    })
+    expect(updated.moderationStatus).toBe('PENDING_REVIEW')
+    expect(updated.pendingReview).toBe(true)
+    expect(store.rows[0]?.pending_version).toBe(2)
+    expect(store.records).toHaveLength(1)
+  })
+
+  test('PENDING_REVIEW 新建：文本改成合规内容并 ALLOW 后转 APPROVED，清掉待审记录', async () => {
+    const policy = policyOf([review, allow])
+    const { store, service } = setupWith(policy)
+    const created = await service.createWish(userA, createInput)
+
+    const updated = await service.updateWish(userA, internalWish(created.id), {
+      keyword: '静音键盘',
+    })
+    expect(updated.keyword).toBe('静音键盘')
+    expect(updated.moderationStatus).toBe('APPROVED')
+    expect(updated.pendingReview).toBe(false)
+    expect(store.records).toHaveLength(0)
+    expect(store.rows[0]?.content_version).toBe(2)
+  })
+
+  test('REJECTED：文本改成合规内容并 ALLOW 后恢复 APPROVED', async () => {
+    const policy = policyOf([allow, allow])
+    const { store, service } = setupWith(policy)
+    const created = await service.createWish(userA, createInput)
+    if (store.rows[0]) store.rows[0].moderation_status = 'REJECTED'
+
+    const updated = await service.updateWish(userA, internalWish(created.id), {
+      keyword: '合规键盘',
+    })
+    expect(updated.moderationStatus).toBe('APPROVED')
+    expect(store.rows[0]?.content_version).toBe(2)
   })
 
   test('BLOCK 编辑：旧公开内容保留且不写 pending', async () => {

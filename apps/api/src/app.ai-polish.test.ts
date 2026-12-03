@@ -4,7 +4,7 @@ import { aiPolishRequests } from '@fish/db/schema/ai-polish-requests'
 import { loadServerEnv } from '@fish/shared/env'
 import { eq } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/bun-sql/migrator'
-import { createAiPolishStub } from '../scripts/ai-polish-stub'
+import { createAiPolishStub, stubTextOf } from '../scripts/ai-polish-stub'
 import { createApp } from './app'
 import { createTestUser } from './modules/auth/testing'
 
@@ -119,8 +119,8 @@ describe('POST /ai/polish-candidates 接线验收', () => {
     expect(body.candidates[0]?.id).toBe('candidate-1')
     // 回填把用户自己的号码还给他；送上游的那份不含号码。
     expect(body.candidates[0]?.text).toBe('九成新，自用一年，联系 13812345678 详聊，校内自提优先')
-    expect(stub.received.at(-1)?.messages?.[1]?.content).not.toContain('13812345678')
-    expect(stub.received.at(-1)?.messages?.[1]?.content).toContain('[fish-phone-1]')
+    expect(stubTextOf(stub.received.at(-1)?.messages?.[1])).not.toContain('13812345678')
+    expect(stubTextOf(stub.received.at(-1)?.messages?.[1])).toContain('[fish-phone-1]')
 
     const rows = await rowsOf(user.id)
     expect(rows).toHaveLength(1)

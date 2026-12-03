@@ -258,6 +258,15 @@
   @include ellipsis;
 }
 
+/* 愿望池说明：解释 k-匿名聚合，避免用户以为「刚发布的愿望没进池 = 发布失败」 */
+.wish__pool-tip {
+  display: block;
+  margin: 8px 2px 0;
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 /* 「我要许愿」（#672 定稿）：保留胶囊按钮形态，底色用主题蓝（`--grad-brand`），按 Owner 要求去掉左侧白加号；
    二级筛选栏仍是纯文字 + 蓝色描线（见下方 `.wish__sub`）。 */
 .wish__new {
@@ -395,7 +404,7 @@
    文字维持默认深色、预算红保留，只把底色压灰。 */
 .mw.mw--dim {
   /* 终态灰卡（Owner 2026-09-29 拍板）：白玻璃垫层 80% + --fg 灰罩 10%（90% 透明）——灰罩减半才能让「加白」肉眼可见（0.2 罩主导最终色），
-     与命中卡同一叠层逻辑（白垫混色、blur 保持生效）。 */
+     与命中卡同一叠层逻辑（白垫混色；#758 后不再做实时背景模糊）。 */
   background-color: rgba(255, 255, 255, 0.8);
   background-image: linear-gradient(rgba(23, 35, 61, 0.1), rgba(23, 35, 61, 0.1));
   border-color: rgba(255, 255, 255, 0.6);
@@ -440,6 +449,18 @@
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
+}
+
+/* 审核态提示：与生命周期状态正交，待审/驳回都明确说明不会公开展示 */
+.mw__mod {
+  display: block;
+  margin-top: 14px;
+  font-size: var(--fs-2xs);
+  color: var(--brand);
+}
+
+.mw__mod.is-rejected {
+  color: var(--danger);
 }
 
 /* 状态胶囊：复用仓库的 `status-pill` 三档色调 */
@@ -721,21 +742,20 @@
   color: var(--muted);
 }
 
-/* ── 卡片材质：底部栏（custom-tab-bar）同款玻璃，全部卡片统一（Owner 2026-09-29 拍板）──
-   配方源自 `custom-tab-bar/index.scss` 的栏体：56% 白 + blur(30px) saturate(190%) +
-   白描边 + 内高光；**投影比底栏轻一档**（Owner 2026-09-29：底栏的重投影压卡片太深）。
+/* ── 卡片材质：白玻璃卡，全部卡片统一（Owner 2026-09-29 拍板）──
+   原配方取自底部栏的 56% 白 + blur(30px) saturate(190%)；#758 安卓体验专项
+   去掉实时背景模糊（列表滚动时每张卡都会重复采样），改为 72% 白底 + 白描边 +
+   内高光，投影比底栏轻一档（Owner 2026-09-29：底栏的重投影压卡片太深）。
    必须放在 `.pool` 之后——同特异性下靠源序覆盖 `@include card`。 */
 .hot,
 .mw,
 .pool {
-  background: rgba(255, 255, 255, 0.56);
+  background: var(--glass-bg);
   border-color: rgba(255, 255, 255, 0.78);
   box-shadow:
     0 16px 36px -22px rgba(23, 35, 61, 0.22),
     0 4px 10px -6px rgba(23, 35, 61, 0.08),
     inset 0 2px 0 rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(30px) saturate(190%);
-  -webkit-backdrop-filter: blur(30px) saturate(190%);
 }
 
 /* ─────────────────────────── 空态（两分支共用） ─────────────────────────── */

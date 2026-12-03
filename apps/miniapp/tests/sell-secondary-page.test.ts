@@ -68,10 +68,11 @@ describe('进得出物页：入口压栈、返回靠 nav-back 兜底', () => {
       expect(text).toMatch(OPEN_SELL_PUSH)
     }
 
-    // 我的发布三处入口（编辑 / 再次上架·重新上架 / 空态「去发布」）。
-    // 这条是**变更探测器**：新增入口时把 3 改成新值即可，别删。
+    // 我的发布两处入口（编辑 / 空态「去发布」）。#733 起再次上架直接调
+    // POST /listings/:id/relist，不再压栈到出物页。
+    // 这条是**变更探测器**：新增入口时把 2 改成新值即可，别删。
     const mylist = await source('pkg-browse/pages/mylist/index.tsx')
-    expect([...mylist.matchAll(/navigateTo\s*\(\s*\{[^}]*\/pages\/sell\/index/g)]).toHaveLength(3)
+    expect([...mylist.matchAll(/navigateTo\s*\(\s*\{[^}]*\/pages\/sell\/index/g)]).toHaveLength(2)
   })
 
   test('出物页的返回走 lib/nav-back 兜底，且不再广播底栏可见性', async () => {

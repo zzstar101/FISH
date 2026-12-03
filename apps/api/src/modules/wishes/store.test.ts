@@ -96,6 +96,84 @@ afterAll(async () => {
 })
 
 describe('wishes store (integration)', () => {
+  test('非文本编辑保留待审记录；文本审核通过后清记录并写回 APPROVED', async () => {
+    const keyword = `加微信${Date.now().toString(36)}`
+    const draft = {
+      machineDecision: 'REVIEW' as const,
+      decision: 'REVIEW' as const,
+      provider: 'LOCAL' as const,
+      providerRequestId: null,
+      policyVersion: 'test',
+      suggestion: 'Review' as const,
+      label: null,
+      subLabel: null,
+      score: null,
+      matchedRules: ['wechat'],
+      matchedTermsMasked: ['加微*'],
+    }
+    const created = await store.createOrGetRecent(
+      baseRow({ keyword, moderation_status: 'PENDING_REVIEW' }),
+      10,
+      new Date(Date.now() - 5_000),
+      { moderationStatus: 'PENDING_REVIEW', enqueueJobs: false, moderation: draft },
+    )
+    expect(created.kind).toBe('created')
+    if (created.kind !== 'created') return
+
+    const budgetOnly = await store.update(
+      created.row.id,
+      { budgetMaxCents: 25_000 },
+      { advanceContentVersion: false, clearPending: false },
+    )
+    expect(budgetOnly?.moderation_status).toBe('PENDING_REVIEW')
+    expect(Number(budgetOnly?.content_version)).toBe(1)
+    const pendingRecords = rows(
+      await db.execute(sql`
+        SELECT content_version FROM wish_moderation_records
+        WHERE wish_id = ${created.row.id}::uuid AND status = 'PENDING'
+      `),
+    )
+    expect(pendingRecords).toHaveLength(1)
+
+    const approved = await store.update(
+      created.row.id,
+      { keyword: '合规键盘' },
+      { advanceContentVersion: true, clearPending: true, moderationStatus: 'APPROVED' },
+    )
+    expect(approved?.moderation_status).toBe('APPROVED')
+    expect(Number(approved?.content_version)).toBe(2)
+    const after = rows(
+      await db.execute(sql`
+        SELECT 1 FROM wish_moderation_records
+        WHERE wish_id = ${created.row.id}::uuid AND status = 'PENDING'
+      `),
+    )
+    expect(after).toHaveLength(0)
+  })
+
+  test('REJECTED 愿望再次提交：setPending 重新进入 PENDING_REVIEW', async () => {
+    const created = await store.createOrGetRecent(
+      baseRow({ keyword: `被拒${Date.now().toString(36)}` }),
+      10,
+      new Date(Date.now() - 5_000),
+    )
+    expect(created.kind).toBe('created')
+    if (created.kind !== 'created') return
+    await db.execute(sql`
+      UPDATE wishes SET moderation_status = 'REJECTED'
+      WHERE id = ${created.row.id}::uuid
+    `)
+
+    const pending = await store.setPending(created.row.id, {
+      keyword: '合规新名字',
+      description: null,
+      version: 2,
+    })
+    expect(pending?.moderation_status).toBe('PENDING_REVIEW')
+    expect(Number(pending?.pending_version)).toBe(2)
+    expect(pending?.keyword).toBe(created.row.keyword)
+  })
+
   test('creates a wish and returns the recent row for a duplicate submission', async () => {
     const created = await store.createOrGetRecent(baseRow(), 10, new Date(Date.now() - 5_000))
     expect(created.kind).toBe('created')

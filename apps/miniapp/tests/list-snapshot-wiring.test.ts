@@ -38,7 +38,7 @@ test('successful relevant domain writes invalidate snapshots at API boundary', a
     ],
     [
       'features/listing/api.ts',
-      ['updateListing', 'offlineListing', 'onlineListing', 'deleteListing'],
+      ['updateListing', 'offlineListing', 'onlineListing', 'relistListing', 'deleteListing'],
     ],
     ['features/favorites/api.ts', ['setFavorite']],
   ] as const) {
