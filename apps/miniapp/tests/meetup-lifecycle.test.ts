@@ -448,12 +448,32 @@ describe('meetup 接线：写入落地序号（#296 发现 1）', () => {
       'const verify = async (',
       '/** 核销成功但 confirm 尚未落定（网络失败）时的重试入口 */',
     )
-    // 输入错误 / 非出示方这两条收尾只改 inputError / token，页面交易状态没变：
-    // 多记一次序号就会把该落地的返回刷新又吞掉。终态分支重读后确实改了页面，仍须落定
-    // （上一条用例已覆盖），所以这里只截取终态分支之后的部分。
-    const tail = sliceFrom(verifyFn, "if (failure.kind === 'not-allowed') {", '\n    } finally {')
-    expect(tail).not.toContain('landPage()')
-    expect(tail).not.toContain('landWrite(')
-    expect(tail).not.toContain('landFailed(')
+    // 只看**外层** catch（核销 / 取消失败那条）：`verify` 里还有一个包住
+    // `finishMeetupVerification` 的内层 catch，它的终态分支本来就该落定。
+    const outerCatchAt = verifyFn.lastIndexOf('} catch (error) {')
+    expect(outerCatchAt).toBeGreaterThanOrEqual(0)
+    const outerCatch = verifyFn.slice(outerCatchAt)
+
+    const terminalStart = outerCatch.indexOf("if (failure.kind === 'terminal') {")
+    const notAllowedAt = outerCatch.indexOf("if (failure.kind === 'not-allowed') {")
+    expect(terminalStart).toBeGreaterThanOrEqual(0)
+    expect(notAllowedAt).toBeGreaterThan(terminalStart)
+
+    // 正面对照：外层 409 / 重读失败必须落定（`landWrite` 成功，`landFailed` 失败）
+    const terminalBranch = outerCatch.slice(terminalStart, notAllowedAt)
+    expect(terminalBranch).toContain('landWrite(dto)')
+    expect(terminalBranch).toContain('landFailed()')
+
+    // 反面对照：终态块之后的整段非终态收尾（含插在 `not-allowed` 之前的任何语句）
+    // 一律不许落定 —— 它们没改过页面交易状态，多记一次序号会把该落地的返回刷新吞掉。
+    // 必须从终态块的收尾大括号起截：只看 `not-allowed` 分支会漏掉「在它前面插一句
+    // landPage()」的回归（Sourcery 复审指出）。
+    const terminalClose = outerCatch.lastIndexOf('\n      }\n', notAllowedAt)
+    expect(terminalClose).toBeGreaterThan(terminalStart)
+    const nonTerminal =
+      outerCatch.slice(terminalClose, notAllowedAt) + outerCatch.slice(notAllowedAt)
+    expect(nonTerminal).not.toContain('landPage()')
+    expect(nonTerminal).not.toContain('landWrite(')
+    expect(nonTerminal).not.toContain('landFailed(')
   })
 })
