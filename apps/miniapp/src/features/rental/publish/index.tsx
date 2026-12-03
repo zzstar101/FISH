@@ -5,30 +5,18 @@ import {
   RENTAL_MAX_DAYS,
   RENTAL_MIN_DAYS,
   RENTAL_RULE_PRESETS,
-  type RentalCreateInput,
 } from '@fish/contracts/rentals/schema'
 import { Button, Image, Input, Text, Textarea, View } from '@tarojs/components'
-import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
-import { useCallback, useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import TopBar from '@/components/top-bar'
-import { createRental } from '@/features/rental/api'
-import { type PickResult, pickPhotos, uploadListingImage } from '@/features/upload/api'
-import { goBackOrHome } from '@/lib/nav-back'
-import {
-  fieldErrorsFromDetails,
-  isRentalEligibilityError,
-  parseDays,
-  parseMoneyToCents,
-  RENTAL_FORM_DEFAULTS,
-  type RentalFieldErrors,
-  rentalPublishErrorText,
-  validateRentalForm,
-} from './form'
+import type { RentalPublishFormController } from './use-form'
 import './index.scss'
 
 /**
- * 出租发布（#706 RNT-02）。
+ * 出租发布表单（#706 RNT-02 / #739）。
+ *
+ * 表单状态在 `./use-form` 的 `useRentalPublishForm`，本文件只负责画 —— 出物页要把控制器
+ * 提到页面级（条件渲染切换时草稿不能丢），独立「出租发布」页则可以原地用。
  *
  * ## 与出物页（`pages/sell`）的关系
  *
@@ -56,208 +44,37 @@ import './index.scss'
  * - 出物页顶部「出售 / 出租」分段：`embedded` 模式不渲染 TopBar，登录守卫由出物页统一负责。
  */
 type RentalPublishFormProps = {
+  form: RentalPublishFormController
   embedded?: boolean
-  onSubmittingChange?: (submitting: boolean) => void
 }
 
-export default function RentalPublishForm({
-  embedded = false,
-  onSubmittingChange,
-}: RentalPublishFormProps) {
-  const [title, setTitle] = useState<string>(RENTAL_FORM_DEFAULTS.title)
-  const [description, setDescription] = useState<string>(RENTAL_FORM_DEFAULTS.description)
-  const [dailyPrice, setDailyPrice] = useState<string>(RENTAL_FORM_DEFAULTS.dailyPrice)
-  const [deposit, setDeposit] = useState<string>(RENTAL_FORM_DEFAULTS.deposit)
-  const [rules, setRules] = useState<string>(RENTAL_FORM_DEFAULTS.rules)
-  const [minDays, setMinDays] = useState<string>(RENTAL_FORM_DEFAULTS.minDays)
-  const [maxDays, setMaxDays] = useState<string>(RENTAL_FORM_DEFAULTS.maxDays)
-  const [condition, setCondition] = useState<ListingCondition>(RENTAL_FORM_DEFAULTS.condition)
-
-  /**
-   * 已上传的图片。`objectKey` 是 confirm 返回的 final 键（提交时用它），`preview` 是本地
-   * 临时路径（只用于渲染缩略图）。两者必须成对保存：final 键是 `listings/<usr_...>/xxx.jpg`
-   * 这样的对象键，**不能**直接当 `<Image src>` 用（它不是 URL）。
-   */
-  const [images, setImages] = useState<{ objectKey: string; preview: string }[]>([])
-  /** 本地上传中的预览（与 `objectKeys` 一一对应地累加，成功后才进 objectKeys）。 */
-  const [uploading, setUploading] = useState(0)
-  const [submitting, setSubmitting] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<RentalFieldErrors>({})
-
-  /**
-   * 页面存活判据：换号 / 卸载后不再把上传结果写回 state
-   * （与出物页同一手法，见 `features/upload/active.ts`）。
-   */
-  const aliveRef = useRef(true)
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    aliveRef.current = true
-    mountedRef.current = true
-    return () => {
-      aliveRef.current = false
-      mountedRef.current = false
-    }
-  }, [])
-  useDidShow(() => {
-    aliveRef.current = true
-  })
-  useDidHide(() => {
-    aliveRef.current = false
-  })
-
-  const objectKeys = images.map((item) => item.objectKey)
-
-  const pickAndUpload = useCallback(async () => {
-    const remaining = 9 - objectKeys.length - uploading
-    if (remaining <= 0) {
-      await Taro.showToast({ title: '最多 9 张图片', icon: 'none' })
-      return
-    }
-    let picked: PickResult
-    try {
-      picked = await pickPhotos(remaining)
-    } catch (error) {
-      // 取消选图不提示；权限被拒 / 相机异常要告诉用户（`pickPhotos` 已把取消收敛成空数组）。
-      await Taro.showToast({
-        title: error instanceof Error ? error.message : '无法选择图片',
-        icon: 'none',
-      })
-      return
-    }
-    // 本地校验挡下的原因（例如单张超 5MB）必须提示，否则用户只会看到「少选了一张」。
-    if (picked.rejected) {
-      await Taro.showToast({ title: picked.rejected, icon: 'none' })
-    }
-    if (picked.photos.length === 0) return
-
-    for (const photo of picked.photos) {
-      if (!aliveRef.current) return
-      setUploading((count) => count + 1)
-      try {
-        const objectKey = await uploadListingImage(photo, () => aliveRef.current)
-        if (!aliveRef.current) return
-        setImages((current) =>
-          current.some((item) => item.objectKey === objectKey)
-            ? current
-            : [...current, { objectKey, preview: photo.path }],
-        )
-      } catch {
-        // 用户已经离开本页（换号 / 返回）：不要在他刚到的那个页面上弹「上传失败」。
-        if (!aliveRef.current) return
-        await Taro.showToast({ title: '图片上传失败，请重试', icon: 'none' })
-      } finally {
-        setUploading((count) => Math.max(0, count - 1))
-      }
-    }
-  }, [objectKeys.length, uploading])
-
-  const removeImage = useCallback((objectKey: string) => {
-    setImages((current) => current.filter((item) => item.objectKey !== objectKey))
-  }, [])
-
-  const submit = useCallback(async () => {
-    if (submitting || uploading > 0) return
-
-    const dailyPriceCents = parseMoneyToCents(dailyPrice)
-    const depositCents = parseMoneyToCents(deposit)
-    const min = parseDays(minDays)
-    const max = parseDays(maxDays)
-
-    const localError = validateRentalForm({
-      title,
-      description,
-      dailyPriceCents,
-      depositCents,
-      minDays: min,
-      maxDays: max,
-      imageCount: objectKeys.length,
-    })
-    if (localError) {
-      await Taro.showToast({ title: localError, icon: 'none' })
-      return
-    }
-    // 走到这里 `dailyPriceCents` / `depositCents` / `min` / `max` 必然非 null
-    // （`validateRentalForm` 已逐项判定），但 TS 不知道，所以显式收口。
-    if (dailyPriceCents === null || depositCents === null || min === null || max === null) return
-
-    const input: RentalCreateInput = {
-      title: title.trim(),
-      description: description.trim(),
-      dailyPriceCents,
-      depositCents,
-      minDays: min,
-      maxDays: max,
-      condition,
-      objectKeys,
-      // 空规则串不发字段（服务端契约把 `null` 与「没写」视为同一件事）。
-      ...(rules.trim().length > 0 ? { rules: rules.trim() } : {}),
-    }
-
-    setSubmitting(true)
-    onSubmittingChange?.(true)
-    setFieldErrors({})
-    try {
-      const detail = await createRental(input)
-      if (!aliveRef.current) return
-      // REVIEW 时商品是 OFFLINE 且不公开：文案要说「已提交审核」而不是「已发布」。
-      const pending = detail.status !== 'ACTIVE'
-      await Taro.showToast({
-        title: pending ? '已提交审核' : '发布成功',
-        icon: pending ? 'none' : 'success',
-      })
-      /*
-       * 跳转失败**不能**被当成发布失败：商品已经落库了。
-       * 之前这段在同一个 try 里，`redirectTo` 一失败就走进 catch 弹「发布失败」，
-       * 用户会以为没发出去而重新提交 —— 5 秒去重窗口挡不住，于是多出一条重复出租。
-       * 所以跳转单独包一层，失败就退回上一页（页面栈里本来就有）。
-       */
-      try {
-        await Taro.redirectTo({
-          url: pending
-            ? '/pkg-rental/pages/rental-mine/index'
-            : `/pkg-rental/pages/rental-detail/index?id=${detail.id}`,
-        })
-      } catch {
-        goBackOrHome()
-      }
-    } catch (error) {
-      if (!aliveRef.current) return
-      if (isRentalEligibilityError(error)) {
-        // 资格门：引导去认证页，而不是让用户对着一个改不动的表单反复提交。
-        const { confirm } = await Taro.showModal({
-          title: '需要校园认证',
-          content: '发布出租需先完成教育邮箱认证，现在去认证？',
-          confirmText: '去认证',
-          cancelText: '稍后',
-        })
-        if (confirm) await Taro.navigateTo({ url: '/pkg-auth/pages/verify/index' })
-        return
-      }
-      const details = (error as { details?: { field?: string; message: string }[] }).details
-      setFieldErrors(fieldErrorsFromDetails(details))
-      await Taro.showToast({ title: rentalPublishErrorText(error), icon: 'none' })
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false)
-        onSubmittingChange?.(false)
-      }
-    }
-  }, [
-    submitting,
-    uploading,
-    onSubmittingChange,
-    dailyPrice,
-    deposit,
-    minDays,
-    maxDays,
+export default function RentalPublishForm({ form, embedded = false }: RentalPublishFormProps) {
+  const {
     title,
     description,
+    dailyPrice,
+    deposit,
     rules,
+    minDays,
+    maxDays,
     condition,
-    objectKeys,
-  ])
-
-  const canSubmit = objectKeys.length > 0 && uploading === 0 && !submitting
+    images,
+    uploading,
+    submitting,
+    fieldErrors,
+    canSubmit,
+    setTitle,
+    setDescription,
+    setDailyPrice,
+    setDeposit,
+    setRules,
+    setMinDays,
+    setMaxDays,
+    setCondition,
+    pickAndUpload,
+    removeImage,
+    submit,
+  } = form
 
   return (
     <View className={`rp${embedded ? ' rp--embedded' : ''}`}>
@@ -292,7 +109,7 @@ export default function RentalPublishForm({
                 上传中
               </View>
             ) : null}
-            {objectKeys.length + uploading < 9 ? (
+            {images.length + uploading < 9 ? (
               <View className="rp__thumb rp__thumb--add" onClick={pickAndUpload}>
                 <Image className="rp__add-icon" src={ICONS.plusBrand} mode="aspectFit" />
                 <Text>添加照片</Text>
@@ -427,11 +244,7 @@ export default function RentalPublishForm({
                 key={preset}
                 className="rp__chip rp__chip--preset"
                 onClick={() =>
-                  setRules((current) =>
-                    current.includes(preset)
-                      ? current
-                      : `${current}${current ? '\n' : ''}${preset}`,
-                  )
+                  setRules(rules.includes(preset) ? rules : `${rules}${rules ? '\n' : ''}${preset}`)
                 }
               >
                 {preset.length > 12 ? `${preset.slice(0, 12)}…` : preset}

@@ -205,7 +205,7 @@ describe('custom-tab-bar 胶囊样式契约', () => {
       /@include\s+glass-bar\s*(?:\(\s*\))?\s*;/,
     )
 
-    const rentalTheme = await styleSource('pkg-rental/_rental-theme.scss')
+    const rentalTheme = await styleSource('features/rental/rental-theme.scss')
     expect(mixinBody(rentalTheme, 'dock')).toMatch(/@include\s+glass-bar\s*(?:\(\s*\))?\s*;/)
   })
 })

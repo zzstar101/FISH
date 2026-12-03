@@ -19,8 +19,25 @@ describe('出物页的出售 / 出租模式', () => {
     expect(page).toContain('resolveSellMode(router.params.mode, RENTAL_ENTRY_ENABLED)')
     expect(page).toContain('RentalPublishForm')
     expect(page).toContain('const showModeTabs = RENTAL_ENTRY_ENABLED && !editing')
-    expect(page).toContain('const modeSwitchLocked = submitting || rentSubmitting')
-    expect(page).toContain('{RENTAL_ENTRY_ENABLED ? (')
+    expect(page).toContain('const modeSwitchLocked = submitting || rentForm.submitting')
+    expect(page).toContain("{RENTAL_ENTRY_ENABLED && activeMode === 'rent' ? (")
+  })
+
+  /**
+   * #739 审查：两份表单曾经同时挂载、用 `display: none` 切换。微信里原生 Input /
+   * Textarea / Button 有时不受父级 CSS 隐藏，会在错误的分段露出另一份表单，所以改成
+   * 条件渲染；代价是出租表单会卸载，草稿必须由页面级控制器持有。
+   */
+  test('两个分段都条件渲染，不用 display:none 藏表单；出租草稿在页面级控制器里', async () => {
+    const page = await source('pages/sell/index.tsx')
+    // 页面自己持有出租表单控制器（卸载后草稿还在）
+    expect(page).toContain('const rentForm = useRentalPublishForm()')
+    expect(page).toContain('<RentalPublishForm form={rentForm} embedded />')
+    // 两个分段各自按 activeMode 条件渲染
+    expect(page).toContain("{activeMode === 'sell' ? (")
+    expect(page).toContain("{RENTAL_ENTRY_ENABLED && activeMode === 'rent' ? (")
+    // 反证：不能再有「两份都挂载 + 用 display 藏」的写法
+    expect(page).not.toContain('style={{ display: activeMode')
   })
 
   test('租赁广场与我的出租空态都打开出物页的出租分段', async () => {
