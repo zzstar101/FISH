@@ -73,8 +73,22 @@ describe('出租表单：提交结果的存活判据（#739 审查）', () => {
       'const pickAndUpload = useCallback(async () => {',
       'const removeImage',
     )
-    expect(upload).toContain('if (!mountedRef.current) return')
-    expect(upload).toContain('uploadListingImage(photo, () => mountedRef.current)')
     expect(upload).not.toContain('aliveRef')
+    // 归属判据 = 仍挂载 + 上传代次没被换号推进
+    expect(upload).toContain(
+      'const active = () => mountedRef.current && uploadEpoch.current === epoch',
+    )
+    expect(upload).toContain('uploadListingImage(photo, active)')
+    expect(upload.match(/if \(!active\(\)\) return/g)).toHaveLength(3)
+  })
+
+  test('换号时作废在途提交与上传（#739 审查第三轮）', async () => {
+    const code = codeOnly(await source())
+    const reset = sliceFrom(code, 'const reset = useCallback(() => {', '\n  }, [])')
+    // 只清可见状态挡不住迟到回调：必须同时推进两个代次
+    expect(reset).toContain('submitSeq.current += 1')
+    expect(reset).toContain('uploadEpoch.current += 1')
+    // 旧上传链的计数收尾也不许落到新一代上
+    expect(code).toContain('if (active()) setUploading((count) => Math.max(0, count - 1))')
   })
 })

@@ -62,6 +62,11 @@ export function useRentalPublishForm() {
   const mountedRef = useRef(true)
   /** 本次提交的序号：只有它仍是最新一次提交时，回调才有资格改页面 / 跳转。 */
   const submitSeq = useRef(0)
+  /**
+   * 上传归属代次（#739 审查）：换号时 `reset()` 推进它，在途上传链每一步都拿它判归属
+   * —— A 上传的图不许落进已经清空的 B 表单。与 `mountedRef` 分工不同：后者只挡卸载。
+   */
+  const uploadEpoch = useRef(0)
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -80,8 +85,18 @@ export function useRentalPublishForm() {
 
   const objectKeys = images.map((item) => item.objectKey)
 
-  /** 换账号时清空整份草稿（与出售表单同一口径，由页面在换号分支调用）。 */
+  /**
+   * 换账号时清空整份草稿（与出售表单同一口径，由页面在换号分支调用）。
+   *
+   * **同时作废在途任务**（#739 审查）：换号经常发生在页面被压住、组件仍挂载时，只清可见
+   * 状态挡不住迟到回调 —— A 的 `createRental` 成功回来会在 B 的会话上 toast / 跳转，
+   * A 正在上传的图也会把 `objectKey` 写进已经清空的 B 的表单。所以这里推进
+   * `submitSeq`（所有旧提交的 `isCurrent()` 立刻变假）、并推进 `uploadEpoch`
+   * （上传链每步都拿它做归属判据）。
+   */
   const reset = useCallback(() => {
+    submitSeq.current += 1
+    uploadEpoch.current += 1
     setTitleState(RENTAL_FORM_DEFAULTS.title)
     setDescriptionState(RENTAL_FORM_DEFAULTS.description)
     setDailyPriceState(RENTAL_FORM_DEFAULTS.dailyPrice)
@@ -119,23 +134,28 @@ export function useRentalPublishForm() {
     }
     if (picked.photos.length === 0) return
 
+    /** 这一次选图任务的上传归属：换号（`reset()` 推进代次）后整条链作废 */
+    const epoch = uploadEpoch.current
+    const active = () => mountedRef.current && uploadEpoch.current === epoch
+
     for (const photo of picked.photos) {
-      if (!mountedRef.current) return
+      if (!active()) return
       setUploading((count) => count + 1)
       try {
-        const objectKey = await uploadListingImage(photo, () => mountedRef.current)
-        if (!mountedRef.current) return
+        const objectKey = await uploadListingImage(photo, active)
+        if (!active()) return
         setImages((current) =>
           current.some((item) => item.objectKey === objectKey)
             ? current
             : [...current, { objectKey, preview: photo.path }],
         )
       } catch {
-        // 组件已卸载（返回 / 换号跳转）：不要在他刚到的那个页面上弹「上传失败」。
-        if (!mountedRef.current) return
+        // 组件已卸载 / 已换号：不要在他刚到的那个页面上弹「上传失败」。
+        if (!active()) return
         await Taro.showToast({ title: '图片上传失败，请重试', icon: 'none' })
       } finally {
-        setUploading((count) => Math.max(0, count - 1))
+        // 换号后这份计数已归新一代：旧链再减一次会把 B 的在途上传数算漏。
+        if (active()) setUploading((count) => Math.max(0, count - 1))
       }
     }
   }, [objectKeys.length, uploading])
@@ -198,6 +218,9 @@ export function useRentalPublishForm() {
         title: pending ? '已提交审核' : '发布成功',
         icon: pending ? 'none' : 'success',
       })
+      // toast 也是异步窗口：期间换号（`reset()` 推进 submitSeq）就不能再把人跳到
+      // 另一个账号的页面上去。
+      if (!isCurrent()) return
       /*
        * 跳转失败**不能**被当成发布失败：商品已经落库了。
        * 之前这段在同一个 try 里，`redirectTo` 一失败就走进 catch 弹「发布失败」，
