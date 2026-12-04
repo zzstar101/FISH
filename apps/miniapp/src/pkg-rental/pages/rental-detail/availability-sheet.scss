@@ -36,8 +36,8 @@
 
 .rd-av__close,
 .rd-av__month-nav {
-  width: 64px;
-  height: 64px;
+  width: 88px;
+  height: 88px;
   border-radius: 50%;
   background: var(--ice);
   font-size: var(--fs-h3);
@@ -91,6 +91,27 @@
   font-weight: 600;
 }
 
+.rd-av__month-ctrl {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rd-av__month--titled .rd-av__month-ctrl {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.rd-av__month-title {
+  @include rental.heading;
+}
+
+.rd-av__month-label {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .rd-av__calendar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -120,14 +141,31 @@
   }
 
   &.is-between {
-    background: var(--accent-weak);
+    border-radius: 0;
+    background: linear-gradient(90deg, #2563eb, #0ea5e9);
+    color: #fff;
     opacity: 1;
   }
 
   &.is-on {
-    background: var(--brand-deep-2);
+    background: linear-gradient(90deg, #2563eb, #0ea5e9);
     color: #fff;
     opacity: 1;
+  }
+
+  &.is-start {
+    border-radius: var(--r-pill) 0 0 var(--r-pill);
+    background: #2563eb;
+  }
+
+  &.is-end {
+    border-radius: 0 var(--r-pill) var(--r-pill) 0;
+    background: #0ea5e9;
+  }
+
+  &.is-single {
+    border-radius: var(--r-pill);
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
   }
 }
 
@@ -154,6 +192,104 @@
   @include btn-ghost;
   @include rental.native-button;
   margin: 0 auto 14px;
+}
+
+.rd-av--embedded {
+  background: transparent;
+
+  .rd-av__header,
+  .rd-av__selection {
+    display: none;
+  }
+
+  .rd-av__body {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .rd-av__month {
+    padding-top: 4px;
+  }
+
+  .rd-av__month--titled .rd-av__month-nav {
+    width: 68px;
+    height: 68px;
+  }
+
+  .rd-av__calendar {
+    column-gap: 0;
+    row-gap: 8px;
+  }
+
+  .rd-av__day {
+    border-radius: 14px;
+  }
+
+  .rd-av__day.is-between {
+    border-radius: 0;
+  }
+
+  .rd-av__day.is-start {
+    border-radius: var(--r-pill) 0 0 var(--r-pill);
+  }
+
+  .rd-av__day.is-end {
+    border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  }
+
+  .rd-av__day.is-single {
+    border-radius: var(--r-pill);
+  }
+
+  .rd-av__footer {
+    padding: 16px 28px 0;
+    border-top: 0;
+  }
+}
+
+.rd-av__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 18px;
+  border-top: 2px solid var(--border);
+}
+
+.rd-av__summary-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rd-av__summary-dates {
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rd-av__summary-reset {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 88px;
+  padding: 0 14px;
+  margin: -24px 0;
+  color: var(--brand);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.rd-av__summary-price {
+  color: var(--gold);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .rd-av__day--manage {

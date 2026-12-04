@@ -56,7 +56,6 @@ const INDIRECT_ICON_IMAGES = [
     className: 'notif__ic-img',
     why: '通知语义图标 ICONS[appearance.icon]',
   },
-  { file: 'pages/profile/index.tsx', className: 'profile__row-ic', why: '功能行配置的 ICONS.*' },
   { file: 'pages/profile/index.tsx', className: 'profile__cell-ic', why: '宫格配置的 ICONS.*' },
 ] as const
 

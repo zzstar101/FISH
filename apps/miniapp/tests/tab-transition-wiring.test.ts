@@ -46,12 +46,12 @@ test('点击同步调用原生导航，不抢改高光；目标显示才广播�
     x: 0,
     remainingMs: 160,
   })
-  expect(sync.notifyTabbarRoute(20)).toMatchObject({ from: 0, to: 130.8 })
+  expect(sync.notifyTabbarRoute(20)).toMatchObject({ from: 0, to: TAB_SLOT_RPX })
   // 广播必须携带实际 route 与动效快照（复用实例据此取首帧起点，不依赖隐藏 WebView 上一帧）。
   expect(calls).toEqual(['/pages/wish/index', `${sync.TABBAR_ROUTE_EVENT}:pages/wish/index`])
-  expect(lastChange?.motion).toMatchObject({ from: 0, to: 130.8 })
+  expect(lastChange?.motion).toMatchObject({ from: 0, to: TAB_SLOT_RPX })
   // 广播位置 = 广播时刻的采样位置（挂载 10ms 起算，20ms 时已走 10ms），不是固定起点。
-  expect(lastChange?.x).toBeCloseTo(130.8 * (1 - (1 - 10 / 160) ** 3), 4)
+  expect(lastChange?.x).toBeCloseTo(TAB_SLOT_RPX * (1 - (1 - 10 / 160) ** 3), 4)
   // 到达后 40ms 才挂载：只剩余 110ms（挂载 10ms 已开始计时），不能又按固定 160ms 跑一遍。
   expect(sync.readTabTransitionStart(60)?.remainingMs).toBe(110)
 })
@@ -62,8 +62,8 @@ test('onShow 晚于底栏挂载时，广播位置取当前采样，不把胶囊�
   // 底栏 100ms 才挂载：CSS 从 0 起跑；200ms 才 onShow，广播必须是 100ms 时的位置。
   expect(sync.readTabTransitionStart(100)).toMatchObject({ x: 0, remainingMs: 160 })
   sync.notifyTabbarRoute(200)
-  expect(lastChange?.motion).toMatchObject({ from: 0, to: 130.8, startedAt: 100 })
-  expect(lastChange?.x).toBeCloseTo(130.8 * (1 - (1 - 100 / 160) ** 3), 4)
+  expect(lastChange?.motion).toMatchObject({ from: 0, to: TAB_SLOT_RPX, startedAt: 100 })
+  expect(lastChange?.x).toBeCloseTo(TAB_SLOT_RPX * (1 - (1 - 100 / 160) ** 3), 4)
 })
 
 test('平台拒绝导航后，后续程序化进入不重播已失败意图', async () => {
@@ -105,7 +105,7 @@ test('胶囊用常驻节点 + transform 过渡，不再靠 key 重建/关键帧�
     ['profile', 4],
   ] as const) {
     expect(bar).toContain(`.tabbar__capsule--${key}`)
-    const x = index === 0 ? '0rpx' : `${(index * TAB_SLOT_RPX).toFixed(1)}rpx`
+    const x = index === 0 ? '0rpx' : `${Number((index * TAB_SLOT_RPX).toFixed(1))}rpx`
     expect(bar).toContain(`translateX(${x}) !important`)
   }
   // 不再有 keyframe 重播 / 起点变量 —— 它们曾让新建节点先画终点、再从起点回放（A→B→A→B）。

@@ -27,6 +27,7 @@ import { followingStatsOf } from './stats'
  * 而不是渲染一句占位文案。
  */
 export type FollowingRow = {
+  pass?: FollowedUser['pass']
   id: string
   nickname: string
   /** 真实头像 URL；`null` = 没有图（视图层画统一默认头像，#618）。 */
@@ -56,6 +57,7 @@ export function dtoRow(dto: FollowedUser): FollowingRow {
     avatarUrl: dto.avatarUrl,
     placeholderBlock: '',
     verified: dto.authStatus === 'VERIFIED',
+    pass: dto.pass,
     mutual: dto.mutual,
     bio: '',
     seenLabel: '',

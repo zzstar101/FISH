@@ -14,7 +14,7 @@
   display: flex;
   flex-direction: column;
   /* 底部留白：让出悬浮 TabBar 的顶边（53 + 101 = 154rpx，取 157），见 DESIGN.md 第 9 节 */
-  padding-bottom: 157px;
+  padding-bottom: 148px;
 }
 
 /* 顶部冰蓝渐变圆角背景（1版稿 .topbg：高 248pt、底部圆角 32pt） */
@@ -124,6 +124,9 @@
 .chat__list {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   padding: 16px 24px 0;
 }
 
@@ -132,33 +135,14 @@
   display: flex;
   align-items: center;
   gap: 26px;
-  padding: 26px 16px;
+  padding: 26px 20px;
   border-radius: 32px;
+  background: var(--glass-bg);
+  border: 2px solid var(--glass-border);
+  box-shadow: var(--shadow-glass);
 
   &:active {
     background: var(--surface);
-  }
-
-  /* 行间细分隔线：每行一条底线 + 首行一条顶线（1版稿 .conv::after / :first-child::before），
-     左侧从头像之后开始（left 71pt） */
-  &::after {
-    content: "";
-    position: absolute;
-    left: 142px;
-    right: 16px;
-    bottom: 0;
-    height: 2px;
-    background: var(--border);
-  }
-
-  &:first-child::before {
-    content: "";
-    position: absolute;
-    left: 142px;
-    right: 16px;
-    top: 0;
-    height: 2px;
-    background: var(--border);
   }
 }
 
@@ -483,10 +467,11 @@
 }
 
 .notif__group-card {
+  @include surface-glass;
   overflow: hidden;
   border-radius: var(--r-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-soft);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-glass);
 }
 
 .notif__item {

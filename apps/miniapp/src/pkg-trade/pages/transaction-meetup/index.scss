@@ -160,9 +160,9 @@
   margin-top: 24px;
   padding: 22px;
   border-radius: 36px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 2px solid rgba(255, 255, 255, 0.78);
-  box-shadow: var(--shadow-card);
+  background: var(--glass-bg);
+  border: 2px solid var(--glass-border);
+  box-shadow: var(--shadow-glass), inset 0 2px 0 rgba(255, 255, 255, 0.96);
 }
 
 .meetup__deal-thumb {
@@ -239,9 +239,9 @@
   margin: 24px 40px 0;
   padding: 36px;
   border-radius: 48px;
-  background: var(--surface);
-  border: 2px solid var(--border);
-  box-shadow: var(--shadow-card);
+  background: linear-gradient(145deg, #0e172a, #1d3d72);
+  border: 2px solid var(--gold-border);
+  box-shadow: 0 20px 48px -24px rgba(15, 23, 42, 0.52), inset 0 2px 0 rgba(255, 255, 255, 0.18);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -262,14 +262,14 @@
   font-size: 88px;
   font-weight: 700;
   line-height: 1.1;
-  color: var(--fg);
+  color: #f3ca82;
   letter-spacing: -0.02em;
 }
 
 .meetup__code-ttl {
   margin-top: 20px;
   font-size: var(--fs-xs);
-  color: var(--muted-2);
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .meetup__hair {

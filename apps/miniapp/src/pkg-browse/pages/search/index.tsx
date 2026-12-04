@@ -5,9 +5,11 @@ import { ICONS } from '@/assets/lib-icons'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
+import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
 import TopBar from '@/components/top-bar'
+import { useIntentStripAd } from '@/features/ads/use-intent-strip-ad'
 import { loadSearch } from '@/features/fetchers'
 import { findListingByNumber } from '@/features/listing/api'
 import { isListingNumberQuery } from '@/features/listing/number'
@@ -54,6 +56,7 @@ function splitColumns(items: MockListing[]): [MockListing[], MockListing[]] {
 }
 
 export default function Search() {
+  const intentAd = useIntentStripAd()
   const router = useRouter<{ q?: string }>()
   /** `?q=` 由心愿页用 `encodeURIComponent` 拼来，读的时候要解一次（见 `lib/route-param`） */
   const initialKeyword = routeParam(router.params.q).trim()
@@ -409,6 +412,12 @@ export default function Search() {
               ))}
             </View>
           )}
+
+          {submitted && intentAd.ad ? (
+            <View className="search__intent-ad">
+              <NativeGlassAdSlot ad={intentAd.ad} variant="strip" onDismiss={intentAd.dismiss} />
+            </View>
+          ) : null}
 
           {/* 结果计数不能早于结果本身：否则请求途中会先显示「为你找到 0 件」；
               失败时也不显示，免得把「没加载出来」说成「一件都没有」。

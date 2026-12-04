@@ -40,6 +40,9 @@ const PAGES: Record<string, () => Promise<{ default: ComponentType }>> = {
   '/pkg-browse/pages/match/index': () => import('@/pkg-browse/pages/match/index'),
   '/pkg-browse/pages/mylist/index': () => import('@/pkg-browse/pages/mylist/index'),
   '/pkg-browse/pages/watchers/index': () => import('@/pkg-browse/pages/watchers/index'),
+  '/pkg-growth/pages/center/index': () => import('@/pkg-growth/pages/center/index'),
+  '/pkg-growth/pages/ledger/index': () => import('@/pkg-growth/pages/ledger/index'),
+  '/pkg-growth/pages/cosmetics/index': () => import('@/pkg-growth/pages/cosmetics/index'),
   '/pkg-browse/pages/comments/index': () => import('@/pkg-browse/pages/comments/index'),
   '/pkg-browse/pages/favorites/index': () => import('@/pkg-browse/pages/favorites/index'),
   // #706 租赁域（广场 / 详情 / 发布）

@@ -1,4 +1,5 @@
 import type { FollowState } from '@fish/contracts/follows/schema'
+import { CAMPUS_COMMEMORATIVE, COSMETIC_CATALOG } from '@fish/contracts/growth/cosmetics'
 import type { PublicUserProfile } from '@fish/contracts/users/schema'
 import { Image, ScrollView, Text, View } from '@tarojs/components'
 import type { ScrollViewProps } from '@tarojs/components/types/ScrollView'
@@ -27,6 +28,7 @@ import {
   type PublicUserFailure,
 } from '@/features/fetchers'
 import { fetchFollowState, setFollow } from '@/features/following/api'
+import { cosmeticTier, creditLabel } from '@/features/growth/presentation'
 import { outOfMarketLabel } from '@/features/listing/status-mark'
 import { PresenceBadge } from '@/features/presence/presence-badge'
 import { usePresenceClock } from '@/features/presence/use-presence-now'
@@ -937,12 +939,17 @@ export default function UserHome() {
                 <View className="uhome__profile" id="uhome-profile">
                   {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
                       有图就渲染真图；没有图渲统一默认头像（#618），不再拿昵称首字顶替。 */}
-                  <UserAvatar className="uhome__avatar" src={profile.avatarUrl} />
+                  <UserAvatar
+                    className="uhome__avatar"
+                    src={profile.avatarUrl}
+                    frame={profile.pass?.avatarFrame}
+                    frameSize="full"
+                  />
                   <View className="uhome__pinfo">
                     <View className="uhome__nameRow">
                       <Text className="uhome__pname">{profile.nickname}</Text>
                       {/* 徽章只在 VERIFIED 时渲染：未认证不占位、不留白。
-                          #563 起这里只放横向整图（BADGE.verified，72×24）—— 原先的「浅强调胶囊 +
+                          #563 起这里只放横向整图（BADGE.verified，61×24）—— 原先的「浅强调胶囊 +
                           小勾 + 「已认证」文案」外壳撤掉了，因为整图自带「认证」字样，再套胶囊底
                           与描边就是两层装饰。别补回外壳类名或文案（契约测试有否定断言）。 */}
                       {verified ? (
@@ -965,6 +972,25 @@ export default function UserHome() {
                         「多久没上线」由 `presenceView` 折算成「12 分钟前活跃」这类相对时间。
                         「现在」由组件自己订阅；拿不到在线态时它整块不渲染（不画一个假的「离线」）。 */}
                     <PresenceBadge presence={profile.presence} className="uhome__presence" />
+                    {profile.pass ? (
+                      <View
+                        className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
+                      >
+                        <Text className="uhome__pass-title">
+                          LV.{profile.pass.tier}{' '}
+                          {COSMETIC_CATALOG.find((item) => item.code === profile.pass?.title)?.name}
+                        </Text>
+                        <Text>
+                          {creditLabel[profile.pass.creditLevel]}
+                          {profile.pass.fulfillmentRate === null
+                            ? ''
+                            : ` · 履约 ${profile.pass.fulfillmentRate}%`}
+                        </Text>
+                        {profile.pass.featuredSeller ? (
+                          <Text className="uhome__featured">名仕严选</Text>
+                        ) : null}
+                      </View>
+                    ) : null}
                   </View>
                   {/* 关注按钮（稿 `.btn-follow`）：**头像行内第三格**，昵称块右侧 ——
                       稿的 `.profile` 是 `头像 | 昵称块 | 关注钮` 三格 flex，签名不在这一行里。
@@ -1090,9 +1116,9 @@ export default function UserHome() {
                     <Text className="uhome__stat-label">卖出</Text>
                   </View>
                   <View className="uhome__stat">
-                    {/* 好评率：仓库没有评价表，没有真实口径 → 恒显 `--`，不编百分比。
-                        也没有对应列表可去，所以不接点击、无点击反馈（#581）。 */}
-                    <Text className="uhome__stat-num num">--</Text>
+                    <Text className="uhome__stat-num num">
+                      {profile.pass?.goodRate == null ? '--' : `${profile.pass.goodRate}%`}
+                    </Text>
                     <Text className="uhome__stat-label">好评率</Text>
                   </View>
                 </View>

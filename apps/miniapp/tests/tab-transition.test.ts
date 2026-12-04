@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createTabTransition } from '../src/lib/tab-transition'
+import { createTabTransition, TAB_SLOT_RPX } from '../src/lib/tab-transition'
 
 const home = 'pages/home/index'
 const wish = 'pages/wish/index'
@@ -14,7 +14,7 @@ describe('Tab 过渡意图', () => {
     transition.begin(home, wish, 10)
     expect(transition.read(wish, 10)).toBeNull()
     const motion = transition.arrive(wish, 30)
-    expect(motion).toMatchObject({ from: 0, to: 130.8, route: wish, startedAt: 30 })
+    expect(motion).toMatchObject({ from: 0, to: TAB_SLOT_RPX, route: wish, startedAt: 30 })
     expect(transition.read(home, 40)).toBeNull()
     expect(transition.read(wish, 40)).toEqual(motion)
     expect(transition.arrive(wish, 50)).toBeNull()
@@ -28,8 +28,8 @@ describe('Tab 过渡意图', () => {
     transition.begin(profile, wish, 30)
     // easeOutCubic 在半程时到达 87.5%；导航期间原动效继续，不在点击时冻结。
     const next = transition.arrive(wish, 80)
-    expect(next?.from).toBeCloseTo(523.2 * 0.875, 4)
-    expect(next?.to).toBe(130.8)
+    expect(next?.from).toBeCloseTo(TAB_SLOT_RPX * 4 * 0.875, 4)
+    expect(next?.to).toBe(TAB_SLOT_RPX)
     expect(next?.id).not.toBe(first?.id)
     expect(transition.read(profile, 80)).toBeNull()
     expect(transition.read(wish, 240)).toBeNull()
@@ -40,7 +40,7 @@ describe('Tab 过渡意图', () => {
     const oldId = transition.begin(home, wish, 0)
     transition.begin(home, chat, 10)
     transition.cancel(oldId)
-    expect(transition.arrive(chat, 20)?.to).toBeCloseTo(392.4)
+    expect(transition.arrive(chat, 20)?.to).toBeCloseTo(TAB_SLOT_RPX * 3)
   })
 
   test('失败导航不改变可见状态，也不向后续显示泄漏动效', () => {
@@ -69,7 +69,7 @@ describe('Tab 过渡意图', () => {
     expect(transition.read(wish, 30)).toBeNull()
     expect(transition.arrive(chat, 30)).toBeNull()
     transition.begin(chat, home, 40)
-    expect(transition.arrive(home, 50)?.from).toBeCloseTo(392.4)
+    expect(transition.arrive(home, 50)?.from).toBeCloseTo(TAB_SLOT_RPX * 3)
   })
 
   test('出物、非 Tab 与同页点击不参与动效，且会废弃旧意图', () => {
@@ -100,7 +100,7 @@ describe('Tab 过渡意图', () => {
     const mid = transition.startX(wish, 40)
     expect(mid?.route).toBe(wish)
     expect(mid?.remainingMs).toBe(130)
-    expect(mid?.x).toBeCloseTo(130.8 * (1 - (1 - 30 / 160) ** 3), 4)
+    expect(mid?.x).toBeCloseTo(TAB_SLOT_RPX * (1 - (1 - 30 / 160) ** 3), 4)
     // 动效窗口（TAB_TRANSITION_MS=160）结束后不再给起点 → 直接落位
     expect(transition.startX(wish, 30 + 160)).toBeNull()
   })
@@ -155,12 +155,12 @@ describe('Tab 过渡意图', () => {
     transition.begin(home, profile, 0)
     transition.arrive(profile, 0)
     transition.begin(profile, wish, 30)
-    // 目标页在 arrive 前挂载：上一段已走 80/160，easeOutCubic = 87.5% → 457.8rpx。
-    expect(transition.startX(wish, 80)?.x).toBeCloseTo(523.2 * 0.875, 4)
+    // 目标页在 arrive 前挂载：上一段已走 80/160，easeOutCubic = 87.5%。
+    expect(transition.startX(wish, 80)?.x).toBeCloseTo(TAB_SLOT_RPX * 4 * 0.875, 4)
     // 即使 arrive 先发生，motion.from 也是同一采样的分数位置；此刻刚开始，剩余整段。
     transition.arrive(wish, 80)
     const started = transition.startX(wish, 80)
-    expect(started?.x).toBeCloseTo(523.2 * 0.875, 4)
+    expect(started?.x).toBeCloseTo(TAB_SLOT_RPX * 4 * 0.875, 4)
     expect(started?.remainingMs).toBe(160)
   })
 
@@ -172,8 +172,9 @@ describe('Tab 过渡意图', () => {
     transition.arrive(wish, 80)
     transition.begin(wish, home, 90)
     const reverse = transition.arrive(home, 120)
-    // wish→home 到达时，上一段 profile→wish 已走 40/160；from 必须是半程位置而非 130.8 整槽。
-    const expected = 457.8 + (130.8 - 457.8) * (1 - (1 - 40 / 160) ** 3)
+    // wish→home 到达时，上一段 profile→wish 已走 40/160；from 必须是半程位置而非整槽。
+    const startAt = TAB_SLOT_RPX * 4 * 0.875
+    const expected = startAt + (TAB_SLOT_RPX - startAt) * (1 - (1 - 40 / 160) ** 3)
     expect(reverse?.from).toBeCloseTo(expected, 4)
   })
 })

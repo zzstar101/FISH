@@ -10,14 +10,15 @@ import Taro, {
   useShareAppMessage,
   useUnload,
 } from '@tarojs/taro'
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
-import { HOME_PAGE_ICONS } from '@/assets/page-illustrations/home'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
+import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
+import PublishSheet from '@/components/publish-sheet'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
 import TopBar from '@/components/top-bar'
 import { loadCategoryListings, loadHomeFeed } from '@/features/fetchers'
@@ -30,24 +31,36 @@ import {
   useFeedImpressions,
 } from '@/features/recommendation/use-impressions'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
-import { HOME_CATEGORIES } from '@/lib/listing-labels'
+import { categoryLabel, conditionLabel, HOME_CATEGORIES } from '@/lib/listing-labels'
+import { formatYuan } from '@/lib/money'
 import { readNavMetrics } from '@/lib/nav-metrics'
 import { onSessionChanged } from '@/lib/session'
 import { useTabTransition } from '@/lib/use-tab-transition'
 import type { ListingCategory, MockListing } from '@/mock/types'
-import { BANNERS, canAutoPlayBanner } from './banners'
+import { canAutoPlayBanner, nextHeroListings, selectHeroFeatured } from './banners'
 import { applyLoadResult, homeListState } from './list-state'
 import { INITIAL_MOUNT_COUNT, mountPrefix, nextMountCount } from './mount-batch'
 import { CATEGORY_SCROLL_DURATION, NAV_SETTLE_MS, resolveCategorySettle } from './nav-settle'
+import {
+  RENTAL_SEARCH_PLACEHOLDER,
+  RentalFilters,
+  RentalGridSection,
+  RentalHero,
+  RentalSearch,
+} from './rental-channel'
+import { useHomeAds } from './use-home-ads'
+import { useHomeRental } from './use-home-rental'
 import './index.scss'
 
-const HOME_NAV_ITEMS = RENTAL_ENTRY_ENABLED
-  ? [
-      ...HOME_CATEGORIES.slice(0, 1),
-      { key: 'RENTAL', label: '租赁广场' } as const,
-      ...HOME_CATEGORIES.slice(1),
-    ]
-  : HOME_CATEGORIES
+type HomeCategory = ListingCategory | 'ALL' | 'RENTAL'
+
+const HOME_NAV_CATEGORIES: readonly { key: HomeCategory; label: string; pinnedLabel?: string }[] = [
+  { key: 'ALL', label: '精选', pinnedLabel: '推荐' },
+  ...(RENTAL_ENTRY_ENABLED
+    ? [{ key: 'RENTAL', label: '租赁', pinnedLabel: '租赁广场' } as const]
+    : []),
+  ...HOME_CATEGORIES.filter(({ key }) => key !== 'ALL'),
+]
 
 /** 瀑布流列宽（设计值 = 2×pt）：750 - 左右各 28 - 列间距 20，再除以 2 */
 const COLUMN_WIDTH = 337
@@ -83,6 +96,7 @@ export default function Home() {
     imageUrl: BRAND.share,
   }))
   const [items, setItems] = useState<MockListing[]>([])
+  const [heroListings, setHeroListings] = useState<readonly MockListing[]>([])
   /**
    * 分批挂载（#595）：已挂载的**可见卡目标数**。`items` 始终保存整批 feed，
    * 渲染只取前缀（见 `mountPrefix`），滚动触底时按批上调，全部结果都能滚到。
@@ -150,6 +164,10 @@ export default function Home() {
    * 与消息页把通知并进「通知」tab 是同一套做法。
    */
   const [category, setCategory] = useState<ListingCategory | 'ALL'>('ALL')
+  const [channel, setChannel] = useState<'IDLE' | 'RENTAL'>('IDLE')
+  const rental = useHomeRental({ active: channel === 'RENTAL' && RENTAL_ENTRY_ENABLED })
+  const rentalResetRef = useRef(rental.resetForIdentityChange)
+  rentalResetRef.current = rental.resetForIdentityChange
 
   /**
    * 请求序号：连点分类时只认**最后一次**发出的结果。
@@ -264,6 +282,7 @@ export default function Home() {
     if (visible.length === 0) return false
     lastGoodRef.current = { items: visible, loadedFor: scope }
     setItems(visible)
+    setHeroListings((prev) => nextHeroListings(prev, scope, visible, false))
     /*
       快照是新的一屏：回到初始批量（#595）。随后网络成功若保留这一屏（held），
       `load` 里的 sameScreen 会认下它、不再重置，已滚出来的批量得以延续。
@@ -383,6 +402,7 @@ export default function Home() {
     // 恒等于屏幕事实（含「失败清屏」这一种），见 `lastGoodRef` 的注释
     lastGoodRef.current = { items: applied.items, loadedFor: applied.loadedFor }
     setItems(applied.items)
+    setHeroListings((prev) => nextHeroListings(prev, next, applied.items, result.failed))
     // 换了一屏才回初始批量；原地换数据保留已挂出的部分（#595，判据见 sameScreen / keepMountCount）
     if (!sameScreen && !keepMountCount) setMountedCount(INITIAL_MOUNT_COUNT)
     setFailed(applied.failed)
@@ -458,6 +478,8 @@ export default function Home() {
     lastGoodRef.current = { items: [], loadedFor: null }
     setFeedContext({ requestId: null, positions: new Map() })
     setItems([])
+    setHeroListings([])
+    rentalResetRef.current()
     /*
       批量（#595）：在顶部就收回首屏批量；已经滚在深处则**保留** —— 下面
       `identityScrollHeight` 正撑着原滚动位置，只挂 10 张的话新列表比原来短，
@@ -525,6 +547,12 @@ export default function Home() {
   // 下拉刷新重拉**当前分类**：在「教材书籍」里下拉刷新却跳回「推荐」，
   // 等于把用户刚选好的分类弄丢了。
   usePullDownRefresh(() => {
+    if (channel === 'RENTAL') {
+      void rental.reload({ silent: true }).then(() => {
+        Taro.stopPullDownRefresh()
+      })
+      return
+    }
     /*
       下拉刷新只可能在**顶部**触发（微信的手势约束），所以这里没有「用户在深处」这回事：
       把已挂出的批量收回首屏，正是 #595 要的首屏开销。要保留批量的场景是「再点当前分类
@@ -566,6 +594,10 @@ export default function Home() {
     Taro 生命周期回调每渲染刷新（fnRef），闭包里的 `visibleCount` 恒为最新。
   */
   useReachBottom(() => {
+    if (channel === 'RENTAL') {
+      void rental.loadMore()
+      return
+    }
     setMountedCount((count) => nextMountCount(count, visibleCount))
   })
 
@@ -603,16 +635,20 @@ export default function Home() {
     }
   }
 
-  /**
-   * 相机热区嵌在整条搜索胶囊里，必须**先掐掉冒泡**：否则同一次点击还会触发胶囊的
-   * `goSearch`，用户在识图的同时又被推去文字搜索页。Taro 合成事件的 `stopPropagation`
-   * 在运行时阻断冒泡，效果等同小程序的 catch 语义（同 `components/product-card` 的卖家行）。
-   *
-   * 拦冒泡放在 `visionBusy` 守卫**之前**：连点被挡下的那几次也得拦住，不能漏进文字搜索。
-   */
   const onCameraTap = (event: { stopPropagation: () => void }) => {
     event.stopPropagation()
     void visionSearch()
+  }
+
+  const onSearchTap = () => {
+    if (channel === 'IDLE') {
+      goSearch()
+      return
+    }
+    rental.toggleSearch()
+    if (scrollTopRef.current > 0) {
+      void Taro.pageScrollTo({ scrollTop: 0, duration: 160 })
+    }
   }
 
   /**
@@ -635,7 +671,17 @@ export default function Home() {
    * 吸顶点时落点就是当前位置，这一跳不带位移、也不需要在途锁 —— 否则用户点完分类立刻
    * 下滑的那 260ms 里吸顶条出不来（判定被钉在旧值上，而此刻本该跟手出现）。
    */
-  const onCategoryTap = (key: ListingCategory | 'ALL') => {
+  const onCategoryTap = (key: HomeCategory) => {
+    if (key === 'RENTAL') {
+      if (channel === 'IDLE') switchChannel('RENTAL')
+      return
+    }
+    if (channel === 'RENTAL') {
+      switchChannel('IDLE')
+      if (key !== category) setCategory(key)
+      if (key !== category || failed || staleAfterFailure) void load(key)
+      return
+    }
     // 已滚过吸顶点 → 归位到刚好吸顶；还没滚到 → 原地不动（`repositions` 同时决定是否上锁）
     const { target, repositions } = resolveCategorySettle(scrollTopRef.current, pinAt.current)
     if (repositions) lockNavSettle()
@@ -653,20 +699,48 @@ export default function Home() {
       void Taro.pageScrollTo({ scrollTop: target, duration: CATEGORY_SCROLL_DURATION })
   }
 
-  const onHomeNavTap = (key: (typeof HOME_NAV_ITEMS)[number]['key']) => {
-    if (key === 'RENTAL') {
-      void Taro.navigateTo({ url: '/pkg-rental/pages/rental-square/index' })
-      return
-    }
-    onCategoryTap(key)
-  }
-
   /**
    * 顶栏高度：运行时读微信胶囊算出来的（见 `@/lib/nav-metrics`）。
    * 下面那条固定分类导航要落在它**下方**，所以用同一个来源，而不是写死一个数字。
    */
   const navHeight = useMemo(() => readNavMetrics().totalHeight, [])
+
+  const openingOrdersRef = useRef(false)
+  const switchChannel = (next: 'IDLE' | 'RENTAL') => {
+    pendingCategorySettleRef.current = scrollTopRef.current >= pinAt.current
+    if (pendingCategorySettleRef.current) lockNavSettle()
+    else releaseNavSettle()
+    if (next === 'IDLE') rental.closePanels()
+    setChannel(next)
+  }
+
+  const openRentalOrders = () => {
+    if (openingOrdersRef.current) return
+    openingOrdersRef.current = true
+    void Taro.navigateTo({ url: '/pkg-rental/pages/rental-orders/index' })
+      .catch(() => {
+        void Taro.showToast({ title: '页面打开失败，请重试', icon: 'none' })
+      })
+      .finally(() => {
+        openingOrdersRef.current = false
+      })
+  }
+
   const [bannerIndex, setBannerIndex] = useState(0)
+  const ads = useHomeAds()
+  const featured = selectHeroFeatured(heroListings, hiddenIds)
+  const banners = featured
+    ? [
+        { kind: 'featured' as const, listing: featured, title: featured.title },
+        ...ads.hero.slice(0, 2).map((ad) => ({ kind: 'ad' as const, title: ad.title, ad })),
+      ]
+    : []
+  const feedAd = category === 'ALL' && !staleAfterFailure ? ads.feed[0] : undefined
+  // 保留原商品的列与挂载节点，插在第八张可见自然卡之后。
+  const adAnchor = feedAd
+    ? mountedItems.filter((item) => !hiddenIds.includes(item.id))[7]?.id
+    : undefined
+  const currentBanner = bannerIndex < banners.length ? bannerIndex : 0
   const [bannerPageVisible, setBannerPageVisible] = useState(false)
   const [bannerInView, setBannerInView] = useState(true)
   const [bannerManuallyChanged, setBannerManuallyChanged] = useState(false)
@@ -694,6 +768,8 @@ export default function Home() {
   const navSettleRef = useRef(false)
   /** 归位锁的释放定时器。换一轮先清旧的、卸载时清掉，见 `lockNavSettle` */
   const navSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 从吸顶栏切换闲置与租赁时，等新页头量完再归位。 */
+  const pendingCategorySettleRef = useRef(false)
 
   /**
    * 按**当前**滚动位置重算吸顶态。锁定期间 `usePageScroll` 把判定钉在旧值上，解锁时
@@ -768,25 +844,37 @@ export default function Home() {
     unsubscribeSessionRef.current = null
   })
 
-  useReady(() => {
+  const navSettleOpsRef = useRef({ lockNavSettle, releaseNavSettle })
+  navSettleOpsRef.current = { lockNavSettle, releaseNavSettle }
+  const measureSeqRef = useRef(0)
+
+  const measureHomeLayout = useCallback(() => {
+    const measureSeq = ++measureSeqRef.current
     Taro.createSelectorQuery()
       .select('.home__banner-swiper')
       .boundingClientRect()
-      .exec((res) => {
-        const rect = res?.[0] as { bottom?: number } | undefined
-        if (typeof rect?.bottom !== 'number') return
-        bannerExitAt.current = rect.bottom + scrollTopRef.current - navHeight
-        setBannerInView(scrollTopRef.current < bannerExitAt.current)
-      })
-
-    Taro.createSelectorQuery()
       .select('.home__cats-wrap')
       .boundingClientRect()
       .select('.home__catnav')
       .boundingClientRect()
+      .selectViewport()
+      .scrollOffset()
       .exec((res) => {
-        const rect = res?.[0] as { top?: number; height?: number } | undefined
-        const catnavRect = res?.[1] as { height?: number } | undefined
+        if (measureSeq !== measureSeqRef.current) return
+        const bannerRect = res?.[0] as { bottom?: number } | undefined
+        const rect = res?.[1] as { top?: number; height?: number } | undefined
+        const catnavRect = res?.[2] as { height?: number } | undefined
+        const viewport = res?.[3] as { scrollTop?: number } | undefined
+        if (typeof viewport?.scrollTop === 'number') {
+          scrollTopRef.current = viewport.scrollTop
+        }
+        if (typeof bannerRect?.bottom !== 'number') {
+          bannerExitAt.current = Number.POSITIVE_INFINITY
+          setBannerInView(true)
+        } else {
+          bannerExitAt.current = bannerRect.bottom + scrollTopRef.current - navHeight
+          setBannerInView(scrollTopRef.current < bannerExitAt.current)
+        }
         const catnavHeight =
           typeof catnavRect?.height === 'number' && catnavRect.height > 0
             ? catnavRect.height
@@ -802,11 +890,49 @@ export default function Home() {
         const bannerBottom = bannerExitAt.current
         const fallback = Number.isFinite(bannerBottom) ? bannerBottom + 140 + catnavHeight : 95
         pinAt.current = Number.isFinite(measured) ? Math.max(0, measured) : fallback
+        if (pendingCategorySettleRef.current) {
+          pendingCategorySettleRef.current = false
+          const { target, repositions } = resolveCategorySettle(scrollTopRef.current, pinAt.current)
+          if (repositions) {
+            navSettleOpsRef.current.lockNavSettle()
+            void Taro.pageScrollTo({ scrollTop: target, duration: CATEGORY_SCROLL_DURATION })
+          } else {
+            navSettleOpsRef.current.releaseNavSettle()
+          }
+          return
+        }
+        setCatsPinned((prev) => {
+          if (navSettleRef.current) return prev
+          return scrollTopRef.current >= pinAt.current
+        })
       })
+  }, [navHeight])
+
+  useReady(() => {
+    measureHomeLayout()
   })
 
   // 底栏选中态的真源是页面路径：本页 onShow 时广播一次（见 lib/tabbar-sync）
   const tabContentClass = useTabTransition()
+  const hasBanner = banners.length > 0
+  const hasBannerDots = banners.length > 1
+  const idleHeroLoading = !hasBanner && loadedFor === null && listState === 'skeleton'
+  const rentalHasFeaturedItem = Boolean(rental.heroItem)
+  const lastSettledRentalHero = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (channel === 'RENTAL' && !rental.loading) {
+      lastSettledRentalHero.current = rentalHasFeaturedItem
+    }
+  }, [channel, rental.loading, rentalHasFeaturedItem])
+  const hasRentalHero = rental.loading
+    ? (lastSettledRentalHero.current ?? true)
+    : rentalHasFeaturedItem
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 频道、轮播或租赁搜索改变一级分类的布局
+  useEffect(() => {
+    Taro.nextTick(() => {
+      measureHomeLayout()
+    })
+  }, [channel, hasBanner, idleHeroLoading, hasRentalHero, rental.searchOpen, measureHomeLayout])
   usePageScroll(({ scrollTop }) => {
     scrollTopRef.current = scrollTop
     setBannerInView(scrollTop < bannerExitAt.current)
@@ -822,23 +948,60 @@ export default function Home() {
     void Taro.pageScrollTo({ scrollTop: 0, duration: 300 })
   }
 
+  const renderFeedCard = (item: MockListing) => (
+    <Fragment key={item.id}>
+      <ProductCard
+        listing={item}
+        seller={item.seller}
+        hideFeaturedSeller={staleAfterFailure}
+        imageHeight={RATIO_HEIGHT[item.ratio]}
+        attribution={attributionOf(item.id)}
+        onOpen={() => impressions.markOpened(item.id)}
+        hidden={hiddenIds.includes(item.id)}
+        onDislike={() => onDislikeListing(item)}
+      />
+      {feedAd && adAnchor === item.id ? (
+        <View className="home__feed-ad">
+          <NativeGlassAdSlot ad={feedAd} onDismiss={ads.dismiss} />
+        </View>
+      ) : null}
+    </Fragment>
+  )
+
+  const selectedCategory = channel === 'RENTAL' ? 'RENTAL' : category
+  // 让接替显示的分类条先对齐当前项，用户手动滑动的是另一条。
+  const categoryAnchor =
+    selectedCategory === 'RENTAL' || selectedCategory === 'BOOKS' ? 'ALL' : selectedCategory
+  const renderCategoryItems = (className: 'home__cat' | 'home__catnav-item', labelClass: string) =>
+    HOME_NAV_CATEGORIES.map(({ key, label, pinnedLabel }) => (
+      <View
+        key={key}
+        id={`${className}-${key}`}
+        className={`${className} ${className}--${key}${key === selectedCategory ? ' is-on' : ''}`}
+        onClick={() => onCategoryTap(key)}
+      >
+        {className === 'home__cat' && key === 'RENTAL' ? (
+          <View className="home__rental-dot" />
+        ) : null}
+        <Text className={labelClass}>
+          {className === 'home__catnav-item' ? (pinnedLabel ?? label) : label}
+        </Text>
+      </View>
+    ))
+
   return (
     <View
       className="home"
       style={identityScrollHeight === null ? undefined : { minHeight: `${identityScrollHeight}px` }}
     >
       {/*
-        页头色块（浅蓝）：高度**由内容决定** —— 顶栏占位 + 轮播 + 金刚区（分类图标条），
+        页头背景层高度**由内容决定** —— 顶栏占位 + Hero + 分类胶囊，
         不再写死 504rpx（#682：写死时色块下缘切进缺省页，把「这个分类还没有闲置」截成半行；
-        金刚区底部约 175 CSS px，色块却铺到 262 CSS px）。顶栏是 `fixed`、脱离文档流，
-        只靠自己的 `.topbar__spacer` 撑起这一层；金刚区高度随机型/状态栏变化，色块跟着它
+        分类条底部约 175 CSS px，背景却铺到 262 CSS px）。顶栏是 `fixed`、脱离文档流，
+        只靠自己的 `.topbar__spacer` 撑起这一层；内容高度随机型/状态栏变化，背景跟着它
         走才不会压到下面的内容。色块本身不是定位元素，也就压不住静态流内的空态文字。
       */}
       <View className="home__head">
-        {/*
-          固定顶栏：品牌 logo 在左、搜索胶囊居中。设计稿里这一行是 40pt
-          （= 胶囊上留白 4 × 2 + 胶囊高 32），行高由组件按真机胶囊反推，不写死。
-        */}
         <TopBar
           variant="glass"
           spacer
@@ -848,118 +1011,167 @@ export default function Home() {
             </View>
           }
           center={
-            <View className="home__search" onClick={goSearch}>
-              {/*
-                相机图标是胶囊内的**独立命中区**（#324）：点它进识图，点胶囊其余位置
-                （占位文案 / 右侧放大镜）仍走 `goSearch` 进文字搜索。
-              */}
-              <View className="home__search-cam-hit" onClick={onCameraTap}>
+            <View className="home__search" onClick={onSearchTap}>
+              <View className="home__search-cam-hit" aria-label="拍照识图" onClick={onCameraTap}>
                 <Image className="home__search-cam" src={ICONS.cameraMuted} mode="aspectFit" />
               </View>
-              <Text className="home__search-ph">搜「键盘」「考研教材」</Text>
+              <Text className="home__search-ph">
+                {channel === 'RENTAL'
+                  ? rental.appliedKeyword || RENTAL_SEARCH_PLACEHOLDER
+                  : '搜「键盘」「考研教材」'}
+              </Text>
               <Image className="home__search-icon" src={ICONS.searchMuted} mode="aspectFit" />
             </View>
           }
         />
 
-        <View className="home__banner">
-          <Swiper
-            className="home__banner-swiper"
-            circular
-            current={bannerIndex}
-            autoplay={canAutoPlayBanner(bannerPageVisible, bannerInView, bannerManuallyChanged)}
-            interval={5000}
-            duration={340}
-            onChange={({ detail }) => {
-              setBannerIndex(detail.current)
-              if (detail.source === 'touch') setBannerManuallyChanged(true)
-            }}
-          >
-            {BANNERS.map((banner) => (
-              <SwiperItem key={banner.title}>
-                <Image className="home__banner-image" src={banner.image} mode="aspectFill" />
-                <Text className="home__banner-accessible">{banner.title}</Text>
-              </SwiperItem>
-            ))}
-          </Swiper>
-          <View className="home__banner-dots">
-            {BANNERS.map((banner, index) => (
-              <Button
-                key={banner.title}
-                className="home__banner-dot-hit"
-                hoverClass="none"
-                onClick={() => {
-                  setBannerManuallyChanged(true)
-                  setBannerIndex(index)
-                }}
-              >
-                <Text className="home__banner-accessible">
-                  {`第${index + 1}张：${banner.title}${index === bannerIndex ? '，当前图片' : ''}`}
-                </Text>
-                <View className={`home__banner-dot${index === bannerIndex ? ' is-on' : ''}`} />
-              </Button>
-            ))}
+        {channel === 'RENTAL' ? (
+          <>
+            <RentalSearch rental={rental} />
+            {hasRentalHero ? (
+              <>
+                <RentalHero rental={rental} />
+                <View className="home__banner-dots-spacer" aria-hidden />
+              </>
+            ) : null}
+          </>
+        ) : hasBanner ? (
+          <View className="home__banner">
+            <Swiper
+              className="home__banner-swiper"
+              circular
+              current={currentBanner}
+              autoplay={canAutoPlayBanner(bannerPageVisible, bannerInView, bannerManuallyChanged)}
+              interval={5000}
+              duration={340}
+              onChange={({ detail }) => {
+                setBannerIndex(detail.current)
+                if (detail.source === 'touch') setBannerManuallyChanged(true)
+              }}
+            >
+              {banners.map((banner) =>
+                banner.kind === 'featured' ? (
+                  <SwiperItem key={banner.listing.id}>
+                    <View
+                      className="home__hero"
+                      onClick={() =>
+                        void Taro.navigateTo({
+                          url: `/pkg-browse/pages/listing-detail/index?id=${banner.listing.id}`,
+                        })
+                      }
+                    >
+                      <Image
+                        className="home__banner-image"
+                        src={banner.listing.coverUrl}
+                        mode="aspectFill"
+                      />
+                      <View className="home__hero-scrim" />
+                      <View className="home__hero-label">
+                        <View className="home__hero-label-dot" />
+                        <Text>校内精选 · {conditionLabel(banner.listing.condition)}</Text>
+                      </View>
+                      {banner.listing.seller?.authStatus === 'VERIFIED' ? (
+                        <View className="home__hero-verified">
+                          <Text>同校认证</Text>
+                        </View>
+                      ) : null}
+                      <View className="home__hero-footer">
+                        <View className="home__hero-copy">
+                          <Text className="home__hero-title">{banner.listing.title}</Text>
+                          <Text className="home__hero-subtitle">
+                            {conditionLabel(banner.listing.condition)} ·{' '}
+                            {categoryLabel(banner.listing.category)}
+                            {(banner.listing.wants ?? 0) > 0
+                              ? ` · ${banner.listing.wants}人想要`
+                              : ''}
+                          </Text>
+                        </View>
+                        <View className="home__hero-price">
+                          <Text>{formatYuan(banner.listing.priceCents)}</Text>
+                          <Text className="home__hero-price-chevron" aria-hidden>
+                            ›
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  </SwiperItem>
+                ) : (
+                  <SwiperItem key={banner.ad.id}>
+                    <NativeGlassAdSlot ad={banner.ad} variant="hero" onDismiss={ads.dismiss} />
+                  </SwiperItem>
+                ),
+              )}
+            </Swiper>
+            {hasBannerDots ? (
+              <View className="home__banner-dots">
+                {banners.map((banner, index) => (
+                  <Button
+                    key={banner.kind === 'ad' ? banner.ad.id : banner.listing.id}
+                    className="home__banner-dot-hit"
+                    hoverClass="none"
+                    onClick={() => {
+                      setBannerManuallyChanged(true)
+                      setBannerIndex(index)
+                    }}
+                  >
+                    <Text className="home__banner-accessible">
+                      {`第${index + 1}张：${banner.title}${index === currentBanner ? '，当前图片' : ''}`}
+                    </Text>
+                    <View
+                      className={`home__banner-dot${index === currentBanner ? ' is-on' : ''}`}
+                    />
+                  </Button>
+                ))}
+              </View>
+            ) : (
+              <View className="home__banner-dots-spacer" aria-hidden />
+            )}
           </View>
-        </View>
+        ) : idleHeroLoading ? (
+          <View className="home__banner" aria-hidden>
+            <View className="home__banner-swiper home__hero-placeholder" />
+            <View className="home__banner-dots-spacer" />
+          </View>
+        ) : null}
 
         <View className="home__cats-wrap">
-          <ScrollView className="home__cats" scrollX enableFlex>
+          <ScrollView
+            className="home__cats"
+            scrollX
+            enableFlex
+            scrollIntoView={catsPinned ? `home__cat-${categoryAnchor}` : undefined}
+          >
             <View className="home__cats-inner">
-              {HOME_NAV_ITEMS.map((item) => (
-                <View
-                  key={item.key}
-                  // 选中态跟随真实当前分类（此前硬编码「推荐」恒选中）
-                  // `--${key}` 修饰类供端上自动化定位（automator 选择器不支持 :nth-child），
-                  // 与消息页 tab 的 `chat__tab--${key}` 同一做法
-                  className={`home__cat home__cat--${item.key}${item.key === category ? ' is-on' : ''}`}
-                  onClick={() => onHomeNavTap(item.key)}
-                >
-                  <View className="home__cat-ic">
-                    <Image
-                      className="home__cat-img"
-                      src={HOME_PAGE_ICONS[item.key]}
-                      mode="aspectFit"
-                    />
-                  </View>
-                  <Text className="home__cat-label">{item.label}</Text>
-                </View>
-              ))}
+              {renderCategoryItems('home__cat', 'home__cat-label')}
             </View>
           </ScrollView>
         </View>
+        {channel === 'RENTAL' ? (
+          <RentalFilters rental={rental} onOpenOrders={openRentalOrders} />
+        ) : null}
       </View>
 
-      {/* 图标条滚出顶栏下沿之后，接管分类导航：纯文字 + 当前项下横杠。
-          常驻渲染 + `is-pinned` 类切换过渡（Owner 2026-09-28 拍板）：
-          下滑过阈值从顶栏下沿滑入弹出，回顶滑回并淡化，不再突然出现/消失。 */}
+      {/* 流内分类栏滚出视口后，由同一套分类的吸顶条接管。 */}
       <View
         className={`home__catnav${catsPinned ? ' is-pinned' : ''}`}
         style={{ top: `${navHeight}px` }}
       >
-        <ScrollView className="home__catnav-scroll" scrollX enableFlex>
+        <ScrollView
+          className="home__catnav-scroll"
+          scrollX
+          enableFlex
+          scrollIntoView={catsPinned ? undefined : `home__catnav-item-${categoryAnchor}`}
+        >
           <View className="home__catnav-inner">
-            {HOME_NAV_ITEMS.map((item) => (
-              <View
-                key={item.key}
-                // 与图标条同一份选中态来源，两条导航不会各说各话
-                // `--${key}` 修饰类同样是为了端上自动化能定位到具体一项
-                className={`home__catnav-item home__catnav-item--${item.key}${item.key === category ? ' is-on' : ''}`}
-                onClick={() => onHomeNavTap(item.key)}
-              >
-                <Text className="home__catnav-label">{item.label}</Text>
-              </View>
-            ))}
+            {renderCategoryItems('home__catnav-item', 'home__catnav-label')}
           </View>
         </ScrollView>
       </View>
 
       <View className={`home__grid ${tabContentClass}`}>
-        <Text className="home__feed-title">
-          {category === 'ALL'
-            ? '附近好物'
-            : HOME_CATEGORIES.find((item) => item.key === category)?.label}
-        </Text>
-        {listState === 'error' ? (
+        {channel === 'RENTAL' ? (
+          <RentalGridSection rental={rental} />
+        ) : listState === 'error' ? (
           <LoadError onRetry={() => void load(category)} />
         ) : listState === 'skeleton' ? (
           /*
@@ -1002,42 +1214,15 @@ export default function Home() {
           />
         ) : (
           <View className="waterfall">
-            <View className="waterfall__col">
-              {left.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  listing={item}
-                  seller={item.seller}
-                  imageHeight={RATIO_HEIGHT[item.ratio]}
-                  // 推荐归因随卡片带进详情页（R1）；分类列表里为 null
-                  attribution={attributionOf(item.id)}
-                  // 点开前先记下「这张卡被点开过」：快速划过的判定要求「未点开」
-                  onOpen={() => impressions.markOpened(item.id)}
-                  hidden={hiddenIds.includes(item.id)}
-                  onDislike={() => onDislikeListing(item)}
-                />
-              ))}
-            </View>
-            <View className="waterfall__col">
-              {right.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  listing={item}
-                  seller={item.seller}
-                  imageHeight={RATIO_HEIGHT[item.ratio]}
-                  attribution={attributionOf(item.id)}
-                  onOpen={() => impressions.markOpened(item.id)}
-                  hidden={hiddenIds.includes(item.id)}
-                  onDislike={() => onDislikeListing(item)}
-                />
-              ))}
-            </View>
+            <View className="waterfall__col">{left.map(renderFeedCard)}</View>
+            <View className="waterfall__col">{right.map(renderFeedCard)}</View>
           </View>
         )}
       </View>
 
       {/* 回到顶部：Tab 页抬到底栏上方 */}
-      <BackTop show={showTop} onTop={backToTop} bottom="170rpx" />
+      <BackTop show={showTop} onTop={backToTop} bottom="147rpx" />
+      <PublishSheet route="pages/home/index" />
     </View>
   )
 }

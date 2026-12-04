@@ -74,8 +74,9 @@ function ruleBody(rawStyle: string, selector: string): string {
 
 /** 取某条属性的 px 数值；缺失时返回 null（用于「有就用、没有就回落」的取值） */
 function pxOrNull(body: string, prop: string): number | null {
-  const matched = new RegExp(`(?:^|[;{\\s])${prop}:\\s*([\\d.]+)px`).exec(body)
-  return matched ? Number(matched[1]) : null
+  const matched = new RegExp(`(?:^|[;{\\s])${prop}:\\s*(?:0(?=[;}\\s])|([\\d.]+)px)`).exec(body)
+  if (!matched) return null
+  return matched[1] ? Number(matched[1]) : 0
 }
 
 /** 取某条属性的 px 数值（缺失即失败） */
@@ -178,12 +179,11 @@ async function tabBarGeometry(): Promise<{ bottom: number; height: number }> {
 const TAB_GAP = 16
 
 describe('回顶钮 bottom：Tab 页避让底栏', () => {
-  test('底栏几何自证（算出来正好是文档里的 154rpx 顶边）', async () => {
+  test('底栏几何自证（算出来正好是 131rpx 顶边）', async () => {
     const bar = await tabBarGeometry()
-    expect(bar.bottom).toBe(53)
-    // 栏高 101rpx：与 `custom-tab-bar/index.scss` 的注释、各页 padding-bottom 口径一致
-    expect(bar.height).toBeCloseTo(101, 1)
-    expect(bar.bottom + bar.height).toBeCloseTo(154, 1)
+    expect(bar.bottom).toBe(0)
+    expect(bar.height).toBeCloseTo(131, 1)
+    expect(bar.bottom + bar.height).toBeCloseTo(131, 1)
   })
 
   for (const file of ['home/index.tsx', 'chat/index.tsx', 'wish/index.tsx']) {
@@ -244,7 +244,7 @@ describe('回顶钮 bottom 文档口径', () => {
       new URL('../src/components/back-top/index.tsx', import.meta.url),
     ).text()
     // 不写明的话，下一个人又会像 #319 第一版那样去「统一」它们
-    expect(source).toContain("'170rpx'")
+    expect(source).toContain("'147rpx'")
     // FAB 高度按 #630 的四档阶梯取 L 档 96（原 104 不在梯上）→ 44 + 96 + 40 = 180
     expect(source).toContain("'180rpx'")
     expect(source).toContain('mylist')

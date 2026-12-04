@@ -13,12 +13,12 @@
  * 纯内存标记，不做持久化：重进小程序后愿望页本来就会重新挂载取数。
  */
 let dirty = false
-let returnToMine = false
+let publishedWishId: string | null = null
 
-/** 置位：下一次许愿页显示时重拉；`returnToMine` 让页面同时切回「我的愿望」。 */
-export function markWishesDirty(options?: { returnToMine?: boolean }): void {
+/** 置位：下一次许愿页显示时重拉，并可用发布结果定位「我的愿望」卡片。 */
+export function markWishesDirty(wishId?: string): void {
   dirty = true
-  if (options?.returnToMine) returnToMine = true
+  if (wishId) publishedWishId = wishId
 }
 
 /** 消费标记：返回是否需要重拉，并把标记清掉（只触发一次）。 */
@@ -28,9 +28,9 @@ export function consumeWishesDirty(): boolean {
   return next
 }
 
-/** 消费「发布后回到我的愿望」标记（只触发一次）。 */
-export function consumeWishReturnToMine(): boolean {
-  const next = returnToMine
-  returnToMine = false
+/** 消费「发布后回到我的愿望」信号，返回需要高亮的愿望 ID。 */
+export function consumeWishReturnToMine(): string | null {
+  const next = publishedWishId
+  publishedWishId = null
   return next
 }

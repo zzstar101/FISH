@@ -11,6 +11,7 @@
 }
 
 .rs__hero {
+  @include surface-glass;
   position: relative;
   display: flex;
   align-items: center;

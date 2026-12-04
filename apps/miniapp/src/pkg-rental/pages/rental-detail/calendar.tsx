@@ -14,6 +14,7 @@ export function nextRentalMonth(month: string) {
 }
 
 export default function RentalCalendar({
+  title,
   month,
   minMonth,
   maxMonth,
@@ -21,6 +22,7 @@ export default function RentalCalendar({
   onMonth,
   children,
 }: {
+  title?: string
   month: string
   minMonth: string
   maxMonth?: string
@@ -32,26 +34,29 @@ export default function RentalCalendar({
   const firstWeekday = (new Date(month).getUTCDay() + 6) % 7
   return (
     <>
-      <View className="rd-av__month">
-        <Button
-          className="rd-av__month-nav"
-          aria-label="上个月"
-          disabled={navigationDisabled || month <= minMonth}
-          onClick={() => onMonth(rentalMonth(addRentalDays(month, -1)))}
-        >
-          ‹
-        </Button>
-        <Text>
-          {month.slice(0, 4)} 年 {Number(month.slice(5, 7))} 月
-        </Text>
-        <Button
-          className="rd-av__month-nav"
-          aria-label="下个月"
-          disabled={navigationDisabled || Boolean(maxMonth && month >= maxMonth)}
-          onClick={() => onMonth(nextMonth)}
-        >
-          ›
-        </Button>
+      <View className={`rd-av__month${title ? ' rd-av__month--titled' : ''}`}>
+        {title ? <Text className="rd-av__month-title">{title}</Text> : null}
+        <View className="rd-av__month-ctrl">
+          <Button
+            className="rd-av__month-nav"
+            aria-label="上个月"
+            disabled={navigationDisabled || month <= minMonth}
+            onClick={() => onMonth(rentalMonth(addRentalDays(month, -1)))}
+          >
+            ‹
+          </Button>
+          <Text className="rd-av__month-label">
+            {month.slice(0, 4)} · {Number(month.slice(5, 7))} 月
+          </Text>
+          <Button
+            className="rd-av__month-nav"
+            aria-label="下个月"
+            disabled={navigationDisabled || Boolean(maxMonth && month >= maxMonth)}
+            onClick={() => onMonth(nextMonth)}
+          >
+            ›
+          </Button>
+        </View>
       </View>
       <View className="rd-av__calendar">
         {WEEKDAYS.map((day) => (

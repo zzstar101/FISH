@@ -99,6 +99,33 @@ test('成功一次就能在下次进页读到同一批（按分类隔离）', ()
   expect(f.cache.read('ALL')?.savedAt).toBe(f.clock())
 })
 
+test('恢复首页快照时保留成长等级，严选资格须重新请求', () => {
+  const f = fixture()
+  const item = listing('featured')
+  const seller = item.seller
+  if (!seller) throw new Error('测试商品缺少卖家')
+  seller.pass = { tier: 5, avatarFrame: 'frame_lv5', featuredSeller: true }
+
+  expect(f.cache.write('ALL', [item], 'auth:alice')).toBe(true)
+  expect(f.cache.read('ALL')?.items[0]?.seller?.pass).toEqual({
+    tier: 5,
+    avatarFrame: 'frame_lv5',
+    featuredSeller: false,
+  })
+  expect(seller.pass.featuredSeller).toBe(true)
+
+  // 损坏的 pass 字段按缺席处理，不整条丢弃商品快照
+  const broken = listing('broken-pass')
+  if (!broken.seller) throw new Error('测试商品缺少卖家')
+  ;(broken.seller as unknown as Record<string, unknown>).pass = {
+    tier: 99,
+    avatarFrame: 'frame_lv5',
+    featuredSeller: true,
+  }
+  expect(f.cache.write('ALL', [broken], 'auth:alice')).toBe(true)
+  expect(f.cache.read('ALL')?.items[0]?.seller?.pass).toBeUndefined()
+})
+
 test('换账号 / 退出后读到上一身份的快照：作废，且从存储里清掉', () => {
   const f = fixture()
   expect(f.cache.write('ALL', [listing('a')], 'auth:alice')).toBe(true)

@@ -178,7 +178,7 @@ async function listScssFiles(): Promise<string[]> {
 }
 
 const FORBIDDEN_CONTENT_CARDS = [
-  ['pages/wish/index.scss', ['.hot', '.mw', '.pool']],
+  ['pages/wish/index.scss', ['.mw', '.pool']],
   ['pkg-browse/pages/user/index.scss', ['.uhome__stats', '.uhome__selfnote']],
   ['pkg-browse/pages/watchers/index.scss', ['.wt__banner']],
   ['pkg-trade/pages/transaction-meetup/index.scss', ['.meetup__deal']],

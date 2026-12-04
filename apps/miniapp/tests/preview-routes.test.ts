@@ -86,7 +86,7 @@ const previewPages = pageRoutes(
 describe('H5 预览路由表 vs app.config 页面清单', () => {
   test('解析器没取空：两边都解析出了完整清单', () => {
     // 5 个主包页（4 个 tab 页 + 出物页）+ 49 个分包页
-    expect(appPages.length).toBe(54)
+    expect(appPages.length).toBe(57)
     expect(previewPages.length).toBe(appPages.length)
   })
 

@@ -68,11 +68,11 @@ describe('decorateNotifications —— 契约枚举的每个 type 都有专属�
 })
 
 describe('GROWTH 升阶通知', () => {
-  test('展示真实新阶位', () => {
+  test('展示真实新阶位并跳转成长中心', () => {
     const [item] = decorateNotifications([sampleByType.GROWTH], null)
     expect(item?.title).toBe('校园通行证升级')
     expect(item?.description).toBe('已升级至 LV.3')
-    expect(item?.target).toBeNull()
+    expect(item?.target).toEqual({ kind: 'growth' })
   })
 })
 

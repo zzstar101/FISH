@@ -78,7 +78,7 @@ describe('首页失败兜底：源码层接线', () => {
 
   test('兜底态下「再点当前分类」仍然是重试入口', async () => {
     const text = code(await homeSource())
-    const tap = slice(text, 'const onCategoryTap = (key: ListingCategory', 'setCategory(key)')
+    const tap = slice(text, 'if (key === category) {', 'setCategory(key)')
     expect(tap).toContain('if (failed || staleAfterFailure) void load(key)')
   })
 

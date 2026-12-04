@@ -4,6 +4,7 @@ import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import { ICONS } from '@/assets/lib-icons'
+import { CAMPUS_ASSETS } from '@/assets/page-illustrations/campus'
 import AuthRequired from '@/components/auth-required'
 import NavBar from '@/components/nav-bar'
 import UserAvatar from '@/components/user-avatar'
@@ -354,10 +355,13 @@ export default function Verify() {
         <NavBar fixed />
 
         <View className="verify__content">
-          {/* 第一层：成功头（薄荷光晕圆盘 + 结论 + 一句说明） */}
+          {/* 第一层：成功头（薄荷光晕外盘 + 广应科立体校徽瓷釉印章 + 右下认证绿勾） */}
           <View className="verify__okwrap">
             <View className="verify__okdisc">
               <View className="verify__okring">
+                <Image className="verify__okcrest" src={CAMPUS_ASSETS.crest} mode="aspectFit" />
+              </View>
+              <View className="verify__okbadge">
                 <View className="verify__okcheck" />
               </View>
             </View>
@@ -376,7 +380,7 @@ export default function Verify() {
                 <View className="verify__nameRow">
                   <Text className="verify__name">{nickname}</Text>
                 </View>
-                {/* 个人页的实际渲染：徽章在昵称**下方单独一行**（#534 选型），不是行内小勾 */}
+                {/* 个人页示例沿用通行证右上角徽章尺寸 */}
                 <Image className="verify__badge" src={BADGE.verified} mode="aspectFit" />
                 <Text className="verify__badge-sub">我的 · 个人页</Text>
               </View>
@@ -388,7 +392,7 @@ export default function Verify() {
               <View className="verify__badgeinfo">
                 <View className="verify__nameRow">
                   <Text className="verify__name">{nickname}</Text>
-                  {/* 卖家页的实际渲染：徽章内联在昵称右侧（72×24） */}
+                  {/* 卖家页的实际渲染：徽章内联在昵称右侧（61×24） */}
                   <Image className="verify__badge-inline" src={BADGE.verified} mode="aspectFit" />
                 </View>
                 <Text className="verify__badge-sub">商品详情 · 卖家页</Text>

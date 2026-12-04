@@ -228,3 +228,14 @@
     opacity: 0.45;
   }
 }
+
+.rvw__exp {
+  display: block;
+  margin-top: 12px;
+  color: var(--ink);
+  background: var(--accent-weak);
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: var(--fs-sm);
+  text-align: right;
+}

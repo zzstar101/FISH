@@ -8,6 +8,7 @@ import { ICONS } from '@/assets/lib-icons'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
+import PublishSheet from '@/components/publish-sheet'
 import TopBar from '@/components/top-bar'
 import UserAvatar from '@/components/user-avatar'
 import { useAuthGuard } from '@/features/auth/guard'
@@ -933,6 +934,10 @@ export default function Chat() {
       void Taro.navigateTo({ url: rentalOrderPageUrl(item.target.orderId) })
       return
     }
+    if (item.target?.kind === 'growth') {
+      void Taro.navigateTo({ url: '/pkg-growth/pages/center/index' })
+      return
+    }
     if (item.target?.kind === 'wish') void Taro.switchTab({ url: '/pages/wish/index' })
   }
 
@@ -963,6 +968,7 @@ export default function Chat() {
             <Text className="chat__empty-text">和同学聊一聊、确认面交都在这里</Text>
           </View>
         )}
+        <PublishSheet route="pages/chat/index" />
       </View>
     )
   }
@@ -1199,7 +1205,8 @@ export default function Chat() {
       )}
 
       {/* 1版稿 .totop：滚过一屏半浮现；Tab 页抬到底栏上方 */}
-      <BackTop show={showTop} onTop={backToTop} bottom="170rpx" />
+      <BackTop show={showTop} onTop={backToTop} bottom="147rpx" />
+      <PublishSheet route="pages/chat/index" />
     </View>
   )
 }

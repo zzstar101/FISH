@@ -10,13 +10,31 @@
   @include rental.nav-title;
 }
 
+.rd__share-btn {
+  @include rental.native-button;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+
+  &::after {
+    border: 0;
+  }
+}
+
+.rd__share-ic {
+  width: 32px;
+  height: 32px;
+}
+
 .rd__body {
   @include rental.stack;
+  gap: 22px;
+  padding: 0 28px 0;
 }
 
 .rd__gallery,
 .rd__skeleton {
-  height: 460px;
+  height: 580px;
   border-radius: 38px;
   overflow: hidden;
   background: var(--surface);
@@ -24,6 +42,37 @@
 
 .rd__gallery {
   position: relative;
+  margin: 0 -28px;
+  border-radius: 0;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 48% 0 0;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(244, 247, 252, 0) 0%,
+      rgba(244, 247, 252, 0.72) 66%,
+      #f4f7fc 100%
+    );
+  }
+}
+
+.rd__gallery-pill {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 10px 22px;
+  border: 2px solid rgba(255, 255, 255, 0.36);
+  border-radius: var(--r-pill);
+  background: rgba(15, 23, 42, 0.48);
+  color: #ffffff;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .rd__skeleton {
@@ -40,9 +89,10 @@
 }
 
 .rd__photo-count {
+  z-index: 2;
   position: absolute;
-  right: 20px;
-  bottom: 20px;
+  right: 28px;
+  bottom: 84px;
   padding: 6px 14px;
   border-radius: 30px;
   color: #fff;
@@ -106,8 +156,68 @@
   @include rental.panel;
 }
 
-.rd__summary {
+.rd__ticket {
+  position: relative;
+  z-index: 2;
+  margin-top: -64px;
+  padding: 28px 0 22px;
+  gap: 18px;
+  border-radius: 40px;
+}
+
+.rd__ticket--flat {
+  margin-top: 0;
+}
+
+.rd__ticket-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 28px;
+}
+
+.rd__ticket-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+}
+
+.rd__ticket-note,
+.rd__ticket-manage {
+  padding: 0 28px;
+}
+
+.rd__seam {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+
+.rd__seam-line {
+  width: 100%;
+  margin: 0 28px;
+  border-top: 2px dashed var(--gold-border);
+}
+
+.rd__seam-notch {
+  position: absolute;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.rd__seam-notch--left {
+  left: -10px;
+}
+
+.rd__seam-notch--right {
+  right: -10px;
 }
 
 .rd__name {
@@ -118,10 +228,11 @@
 }
 
 .rd__price-row {
+  flex: 0 0 auto;
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  color: var(--brand-deep-2);
+  gap: 4px;
+  color: var(--gold);
 }
 
 .rd__price {
@@ -133,7 +244,7 @@
 .rd__unit,
 .rd__owner-label {
   color: var(--muted-2);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 
 .rd__meta {
@@ -188,8 +299,21 @@
   gap: 6px;
 }
 
+.rd__notice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .rd__notice-title {
   font-weight: 600;
+}
+
+.rd__notice-deposit {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--gold);
 }
 
 .rd__owner {
@@ -222,9 +346,19 @@
   overflow-wrap: anywhere;
 }
 
+.rd__owner-sub {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .rd__owner-badge {
   @include rental.status;
   flex: none;
+  border-radius: var(--r-pill);
+  background: var(--accent-weak);
+  color: var(--brand);
+  font-weight: 600;
 }
 
 .rd__bar {

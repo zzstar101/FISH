@@ -18,11 +18,11 @@
  * 「图标显示尺寸四档的场景口径」（草案，待 Owner 拍板）。
  */
 export const TONES = {
-  brand: '#4285FF', // --brand
-  fg: '#17233D', // --fg
-  muted: '#71809C', // --muted
+  brand: '#2563EB', // --brand
+  fg: '#0F172A', // --fg
+  muted: '#64748B', // --muted
   white: '#FFFFFF', // 深色/品牌色底上的反白
-  danger: '#FF5F6D', // --danger：仅退出登录、警示
+  danger: '#EF4444', // --danger：仅退出登录、警示
 } as const
 
 /** 字形里 `fill="accentColor"` 的填充块：`brand` 下画成半透明品牌蓝（描边同时加粗到 2），其它语义色下不画 */

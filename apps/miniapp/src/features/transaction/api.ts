@@ -18,6 +18,7 @@ import {
   type TransactionReview,
   type TransactionReviewCreateInput,
   TransactionReviewDeleteResponseSchema,
+  type TransactionReviewResponse,
   TransactionReviewResponseSchema,
   type TransactionReviewsResponse,
   TransactionReviewsResponseSchema,
@@ -245,7 +246,7 @@ export async function fetchMyTransactionReview(id: string): Promise<TransactionR
 export async function createTransactionReview(
   id: string,
   input: TransactionReviewCreateInput,
-): Promise<TransactionReview> {
+): Promise<TransactionReviewResponse> {
   const payload = await apiRequest(TRANSACTION_REVIEW_ROUTES.reviewEdge(id), {
     method: 'POST',
     body: input,

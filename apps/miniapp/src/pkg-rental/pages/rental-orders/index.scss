@@ -1,0 +1,36 @@
+@use "@/styles/mixins" as *;
+@use "../../rental-theme" as rental;
+
+.rental-order__quick-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rental-order__quick-link {
+  @include btn-layout(var(--btn-h-md), var(--btn-px-md));
+  @include rental.native-button;
+  min-width: 0;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-body);
+  text-align: left;
+
+  &--pressed {
+    background: var(--accent-faint);
+  }
+}
+
+.rental-order__quick-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+}
+
+.rental-order__quick-arrow {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+}
