@@ -54,11 +54,15 @@ function Center({ userId }: { userId: string }) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
     const schedule = () => {
-      timer = setTimeout(() => {
-        setToday(shanghaiCheckinDay(Date.now()))
-        if (!hidden.current) void reload()
-        schedule()
-      }, millisecondsUntilNextCheckinDay(Date.now()))
+      timer = setTimeout(
+        () => {
+          setToday(shanghaiCheckinDay(Date.now()))
+          if (!hidden.current) void reload()
+          schedule()
+          // Recheck while visible in case the device clock crossed midnight before the database.
+        },
+        Math.min(millisecondsUntilNextCheckinDay(Date.now()), 60_000),
+      )
     }
     schedule()
     return () => clearTimeout(timer)
@@ -95,7 +99,8 @@ function Center({ userId }: { userId: string }) {
   }
 
   if (!data) return <GrowthReadState pending={pending} error={error} retry={() => void reload()} />
-  const checked = (snapshot?.day === today && data.checkin.checkedInToday) || receipt !== null
+  const freshCheckin = snapshot?.day === today ? data.checkin : null
+  const checked = Boolean(freshCheckin?.checkedInToday) || receipt !== null
   const { totalExp, tier } = receipt?.progress ? receipt : data
   const { progressPercent, lockedByVerification, nextTierMinExp } = receipt?.progress ?? data
   const open = (url: string) => {
@@ -174,19 +179,23 @@ function Center({ userId }: { userId: string }) {
               ? '签到中…'
               : checked
                 ? '今日已签到'
-                : `签到 +${data.checkin.todayRewardExp} EXP`}
+                : freshCheckin
+                  ? `签到 +${freshCheckin.todayRewardExp} EXP`
+                  : '签到'}
           </Button>
         </View>
         <View className="growth-page__week">
-          {checkinWeek(streak, checked).map(({ day, complete, bonus, label }) => (
-            <View
-              className={`growth-page__day${complete ? ' is-complete' : ''}${bonus ? ' is-bonus' : ''}`}
-              key={day}
-            >
-              <Text className="growth-page__day-dot">{complete ? '✓' : day}</Text>
-              <Text className="growth-page__day-label">{label}</Text>
-            </View>
-          ))}
+          {freshCheckin
+            ? checkinWeek(streak, checked).map(({ day, complete, bonus, label }) => (
+                <View
+                  className={`growth-page__day${complete ? ' is-complete' : ''}${bonus ? ' is-bonus' : ''}`}
+                  key={day}
+                >
+                  <Text className="growth-page__day-dot">{complete ? '✓' : day}</Text>
+                  <Text className="growth-page__day-label">{label}</Text>
+                </View>
+              ))
+            : null}
         </View>
       </View>
 
