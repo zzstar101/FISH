@@ -69,6 +69,10 @@ export function AdminAdsPage() {
   const [editingAd, setEditingAd] = useState<AdminNativeAd | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const objectUrlRef = useRef<string | null>(null)
+  const previewKey = approvedImage.trim() ? approvedAdImageKey(approvedImage) : null
+  const previewUrl = approvedImage.trim()
+    ? ads.data?.find((ad) => ad.imageObjectKey === previewKey)?.imageUrl
+    : imagePreview
 
   function revokeObjectUrl() {
     if (objectUrlRef.current) {
@@ -370,10 +374,14 @@ export function AdminAdsPage() {
               />
               允许用户关闭
             </label>
-            {imagePreview ? (
+            {previewUrl ? (
               <section className="col-span-2 w-full max-w-sm" aria-label="广告卡片预览">
-                <NativeAdCard ad={{ ...draft, imageUrl: imagePreview }} preview />
+                <NativeAdCard ad={{ ...draft, imageUrl: previewUrl }} preview />
               </section>
+            ) : previewKey ? (
+              <p className="col-span-2 text-ink-2 text-sm">
+                保存后可在列表查看原图，提交时会检查原图的审核状态。
+              </p>
             ) : null}
             {error ? (
               <p className="col-span-2 text-danger text-sm" role="alert">
