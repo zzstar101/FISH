@@ -6,6 +6,7 @@ import {
   GrowthLedgerResponseSchema,
   GrowthOverviewSchema,
 } from '@fish/contracts/growth/schema'
+import { GROWTH_NOTIFICATION_HEADER } from '@fish/contracts/notifications/routes'
 import { profileResponseSchema } from '@fish/contracts/profile/schema'
 import { backfillGrowth } from '@fish/db/backfill-growth'
 import { createDb } from '@fish/db/client'
@@ -213,12 +214,13 @@ test('认证释放认证前累计 EXP，并在同一事务写入一次升阶通�
     .from(notifications)
     .where(and(eq(notifications.userId, user.userId), eq(notifications.type, 'GROWTH')))
   expect(notices).toEqual([{ payload: { growthEvent: 'TIER_UP', fromTier: 1, toTier: 3 } }])
-  const notificationResponse = await request('/notifications', user)
+  const headers = { cookie: user.cookie, [GROWTH_NOTIFICATION_HEADER]: '1' }
+  const notificationResponse = await app.request('/notifications', { headers })
   expect(notificationResponse.status).toBe(200)
   expect(await notificationResponse.json()).toMatchObject({
     items: [{ type: 'GROWTH', payload: { growthEvent: 'TIER_UP', fromTier: 1, toTier: 3 } }],
   })
-  const unreadResponse = await request('/notifications/unread-count', user)
+  const unreadResponse = await app.request('/notifications/unread-count', { headers })
   expect(unreadResponse.status).toBe(200)
   expect(await unreadResponse.json()).toMatchObject({ unreadCount: 1 })
 })

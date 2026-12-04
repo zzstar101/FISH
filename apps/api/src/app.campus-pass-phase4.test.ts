@@ -171,8 +171,12 @@ test('广告使用审核图片，按位和时间窗排序，登录用户幂等�
     await (await request(ADS_ROUTES.admin, admin)).json(),
   )
   expect(adminRows.items).toHaveLength(5)
+  const legacyAudit = await request(ADMIN_ROUTES.auditLogs, admin)
+  expect(legacyAudit.status).toBe(200)
+  expect(AdminAuditLogPageSchema.parse(await legacyAudit.json()).items).toEqual([])
+
   const audit = await request(
-    `${ADMIN_ROUTES.auditLogs}?targetType=NATIVE_AD_SLOT&targetId=${first.id}`,
+    `${ADMIN_ROUTES.auditLogs}?targetType=NATIVE_AD_SLOT&targetId=${first.id}&includeAdEvents=1`,
     admin,
   )
   expect(audit.status).toBe(200)

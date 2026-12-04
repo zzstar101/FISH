@@ -14,6 +14,7 @@ import { newId } from '@fish/db/ids'
 import { adminAuditLogs } from '@fish/db/schema/admin'
 import { conversations } from '@fish/db/schema/conversations'
 import { userRestrictions } from '@fish/db/schema/governance'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { messages } from '@fish/db/schema/messages'
 import { notifications } from '@fish/db/schema/notifications'
@@ -783,11 +784,25 @@ test('管理员出结论：争议终态 + 审计行 + 双方各一条通知', as
   const order = await seedOrder()
   const { dispute } = await createDispute(order.publicId, renter)
 
-  const response = await post(`/admin/rental-disputes/${dispute.id}/resolve`, adminUser, {
+  const upheldDisputes = async (userId: string) => {
+    const [profile] = await db
+      .select({ count: userGrowthProfiles.upheldDisputeCount })
+      .from(userGrowthProfiles)
+      .where(eq(userGrowthProfiles.userId, userId))
+    return profile?.count ?? 0
+  }
+  const ownerBefore = await upheldDisputes(owner.userId)
+  const renterBefore = await upheldDisputes(renter.userId)
+  const path = `/admin/rental-disputes/${dispute.id}/resolve`
+  const conclusion = {
     resolution: 'UPHELD',
     reason: '证据显示归还时有明显损坏',
-  })
+  }
+  const response = await post(path, adminUser, conclusion)
   expect(response.status).toBe(204)
+  await expectError(await post(path, adminUser, conclusion), 409, 'RENTAL_DISPUTE_CONFLICT')
+  expect(await upheldDisputes(owner.userId)).toBe(ownerBefore + 1)
+  expect(await upheldDisputes(renter.userId)).toBe(renterBefore)
 
   const detail = RentalDisputeDetailSchema.parse(
     await (await get(routes.detail(dispute.id), renter)).json(),

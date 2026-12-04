@@ -104,8 +104,8 @@ const AUDIT_TARGET_ID_SPECS = {
   DISPUTE: { label: '目标 ID', prefix: 'dsp_', schema: DisputeIdSchema },
   FEEDBACK: { label: '目标 ID', prefix: 'fbk_', schema: FeedbackIdSchema },
   USER_RESTRICTION: { label: '目标 ID', prefix: 'rst_', schema: UserRestrictionIdSchema },
-  // #710：租赁争议是独立前缀（`rdp_`）。
   NATIVE_AD_SLOT: { label: '目标 ID', prefix: 'nad_', schema: NativeAdSlotIdSchema },
+  // #710：租赁争议是独立前缀（`rdp_`）。
   RENTAL_DISPUTE: { label: '目标 ID', prefix: 'rdp_', schema: RentalDisputeIdSchema },
 } as const satisfies Record<AdminAuditTargetType, PublicIdSpec>
 

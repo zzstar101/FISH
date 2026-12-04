@@ -34,8 +34,8 @@ const targets = {
   USER_RESTRICTION: { prefix: PUBLIC_ID_PREFIX.userRestriction, table: 'user_restrictions' },
   DISPUTE: { prefix: PUBLIC_ID_PREFIX.dispute, table: 'disputes' },
   FEEDBACK: { prefix: PUBLIC_ID_PREFIX.feedback, table: 'feedback' },
-  // #710：租赁争议是独立表与独立前缀（`rdp_`）。
   NATIVE_AD_SLOT: { prefix: PUBLIC_ID_PREFIX.nativeAdSlot, table: 'native_ad_slots' },
+  // #710：租赁争议是独立表与独立前缀（`rdp_`）。
   RENTAL_DISPUTE: { prefix: PUBLIC_ID_PREFIX.rentalDispute, table: 'rental_disputes' },
 } as const satisfies Record<AdminAuditTargetType, { prefix: PublicIdPrefix; table: string }>
 
