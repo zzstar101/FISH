@@ -1,10 +1,12 @@
 import type { Db } from '@fish/db/client'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { users } from '@fish/db/schema/users'
 import { listingViewHistory } from '@fish/db/schema/view-history'
 import { and, desc, eq, gte, lt, or, type SQL, sql } from 'drizzle-orm'
+import { compactPassColumn } from '../growth/public-pass'
 import type { ListingCardSource } from '../listings/card'
 import type { ViewHistoryCursor } from './cursor'
 
@@ -92,6 +94,7 @@ export function createSqlViewHistoryStore(db: Db): ViewHistoryStore {
               nickname: users.nickname,
               avatarUrl: users.avatarUrl,
               authStatus: users.authStatus,
+              pass: compactPassColumn,
             },
             // 封面只认 `sort_order = 0`（#6 契约 §1：下标即 sortOrder，0 才是封面）。
             coverObjectKey: sql<
@@ -110,6 +113,7 @@ export function createSqlViewHistoryStore(db: Db): ViewHistoryStore {
           .from(listingViewHistory)
           .innerJoin(listings, eq(listings.id, listingViewHistory.listingId))
           .innerJoin(users, eq(users.id, listings.sellerId))
+          .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
           .where(and(...conditions))
           .orderBy(desc(listingViewHistory.lastViewedAt), desc(listings.id))
           // 多取一行用于判断"还有没有下一页"，返回前丢掉（与 listings feed / 收藏同款）。

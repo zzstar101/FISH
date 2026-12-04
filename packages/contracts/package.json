@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./growth/routes": "./src/growth/routes.ts",
+    "./growth/schema": "./src/growth/schema.ts",
+    "./growth/cosmetics": "./src/growth/cosmetics.ts",
     "./*": "./src/*.ts"
   },
   "scripts": {

@@ -9,6 +9,8 @@ import {
   notificationDisputeEventSchema,
   notificationDisputeScopeSchema,
   notificationDtoSchema,
+  notificationGrowthEventSchema,
+  notificationGrowthTierSchema,
   notificationOutcomeSchema,
   notificationTxEventSchema,
 } from '@fish/contracts/notifications/schema'
@@ -88,6 +90,9 @@ function projectPayload(raw: unknown): NotificationPayload | null {
   const outcome = notificationOutcomeSchema.safeParse(value.outcome)
   const resolution = DisputeResolutionSchema.safeParse(value.resolution)
   const subject = notificationAccountSubjectSchema.safeParse(value.subject)
+  const growthEvent = notificationGrowthEventSchema.safeParse(value.growthEvent)
+  const fromTier = notificationGrowthTierSchema.safeParse(value.fromTier)
+  const toTier = notificationGrowthTierSchema.safeParse(value.toTier)
   return {
     ...(matchId ? { matchId } : {}),
     ...(listingId ? { listingId } : {}),
@@ -105,6 +110,9 @@ function projectPayload(raw: unknown): NotificationPayload | null {
     ...(outcome.success ? { outcome: outcome.data } : {}),
     ...(resolution.success ? { resolution: resolution.data } : {}),
     ...(subject.success ? { subject: subject.data } : {}),
+    ...(growthEvent.success ? { growthEvent: growthEvent.data } : {}),
+    ...(fromTier.success ? { fromTier: fromTier.data } : {}),
+    ...(toTier.success ? { toTier: toTier.data } : {}),
   }
 }
 

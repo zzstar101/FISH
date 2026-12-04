@@ -46,6 +46,7 @@ export const notificationTypeSchema = z.enum([
   'ACCOUNT',
   'DISPUTE',
   'RENTAL',
+  'GROWTH',
 ])
 export type NotificationType = z.infer<typeof notificationTypeSchema>
 
@@ -71,6 +72,9 @@ export type NotificationOutcome = z.infer<typeof notificationOutcomeSchema>
 /** `ACCOUNT` 通知的主题。P1 只有一颗：校园邮箱认证结果。 */
 export const notificationAccountSubjectSchema = z.enum(['VERIFICATION'])
 export type NotificationAccountSubject = z.infer<typeof notificationAccountSubjectSchema>
+
+export const notificationGrowthEventSchema = z.enum(['TIER_UP'])
+export const notificationGrowthTierSchema = z.number().int().min(1).max(6)
 
 /**
  * `DISPUTE` 通知的具体事件（#465）。收件人是**对方**（发起动作的一方不给自己发）：
@@ -113,6 +117,7 @@ export type NotificationDisputeEvent = z.infer<typeof notificationDisputeEventSc
  * - `DISPUTE`：`{ disputeId, transactionId, disputeEvent, resolution? }`（`resolution` 仅 `RESOLVED` 时有）。
  * - `RENTAL`：`{ rentalOrderId, rentalEvent }` 为订单里程碑；
  *   `{ rentalOrderId, rentalReminder }` 为到期 / 逾期提醒（#711，非状态迁移）。
+ * - `GROWTH`：`{ growthEvent: 'TIER_UP', fromTier, toTier }`。
  *
  * DISPUTE 的字段名是 **`disputeEvent`**（与 `TX` 的 `event` 区分）；本 schema 不是 strict，
  *   写错字段名不会报错、只会被静默剥离。
@@ -150,6 +155,9 @@ export const notificationPayloadSchema = z.object({
   outcome: notificationOutcomeSchema.optional(),
   resolution: DisputeResolutionSchema.optional(),
   subject: notificationAccountSubjectSchema.optional(),
+  growthEvent: notificationGrowthEventSchema.optional(),
+  fromTier: notificationGrowthTierSchema.optional(),
+  toTier: notificationGrowthTierSchema.optional(),
 })
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>
 

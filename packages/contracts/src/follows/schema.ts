@@ -1,5 +1,6 @@
 import { AuthStatusSchema } from '@fish/contracts/auth/user'
 import { z } from 'zod'
+import { CompactPassSummarySchema } from '../growth/schema'
 import { UserIdSchema } from '../system/public-id'
 
 /**
@@ -27,6 +28,7 @@ export const FollowedUserSchema = z.object({
   /** 无约束 text 的历史脏值由服务端降级为 `null`（与用户域 / comments 同一取舍）。 */
   avatarUrl: z.url().nullable(),
   authStatus: AuthStatusSchema,
+  pass: CompactPassSummarySchema.optional(),
   /** 互相关注（双向关系）。服务端真值，端上不重算、不缓存成可见状态。 */
   mutual: z.boolean(),
 })

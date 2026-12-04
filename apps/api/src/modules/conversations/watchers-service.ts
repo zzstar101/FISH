@@ -38,6 +38,7 @@ export function createChatWatchersService(
             nickname: row.nickname,
             avatarUrl: publicAvatarUrl(row.avatarUrl),
             authStatus: row.authStatus,
+            ...(row.pass ? { pass: row.pass } : {}),
           },
           startedAt: new Date(row.startedAt).toISOString(),
           // 名单每一行都对应一条确定的会话（一人一条），卖家点名字就是打开它。

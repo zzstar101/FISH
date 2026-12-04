@@ -81,6 +81,8 @@ import { createSqlFollowStore } from './modules/follows/store'
 import { createRestrictionGuard } from './modules/governance/guard'
 import { createGovernanceService } from './modules/governance/service'
 import { createSqlGovernanceStore } from './modules/governance/store'
+import { createGrowthRouter } from './modules/growth/router'
+import { createGrowthService } from './modules/growth/service'
 import { createListingNumberLookup } from './modules/listings/number-lookup'
 import { createListingsRouter } from './modules/listings/router'
 import { createListingService } from './modules/listings/service'
@@ -843,6 +845,12 @@ export function createApp(
     }),
   )
 
+  const growth = createGrowthService(db)
+  app.route(
+    '/',
+    createGrowthRouter({ service: growth, requireAuth: auth.requireAuth, guard: restrictionGuard }),
+  )
+
   // 个人中心（#12 读 / #86 B 写）：读是一个聚合接口，直接查已合并的 listings/wishes/
   // transactions 表，不调用其他 Domain API。user 块取 requireAuth 写入的 Me（avatarUrl
   // 脏值回退在 auth 的 toMe 内完成），storage 复用同一实例拼封面 URL；#86 B 新增的
@@ -852,6 +860,7 @@ export function createApp(
     createProfileRouter({
       service: createProfileService({
         store: createSqlProfileStore(db),
+        readGrowth: growth.overview,
         storage,
         uploads: uploadService,
         // #694 M5：昵称 / 签名按公开 UGC 策略送审（与留言 / 评价同一个 provider 与策略号），

@@ -3,11 +3,13 @@ import type {
   ListingCondition,
   ListingStatus,
 } from '@fish/contracts/listings/schema'
+import type { RentalCard, RentalDetail } from '@fish/contracts/rentals/schema'
 import { RENTAL_MAX_DAYS, type RentalSort } from '@fish/contracts/rentals/schema'
 import type { Db } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { jsonParam } from '@fish/db/json'
 import { newListingNo } from '@fish/db/listing-no'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { jobs } from '@fish/db/schema/jobs'
 import { listingNumbers } from '@fish/db/schema/listing-numbers'
 import { listingImages, listings } from '@fish/db/schema/listings'
@@ -15,6 +17,7 @@ import { listingModerationRecords } from '@fish/db/schema/moderation'
 import { rentalTerms } from '@fish/db/schema/rentals'
 import { users } from '@fish/db/schema/users'
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, or, type SQL, sql } from 'drizzle-orm'
+import { compactPassColumn, publicPassColumn } from '../growth/public-pass'
 import { unavailableRentalDates } from './availability'
 
 /**
@@ -45,7 +48,9 @@ export type RentalEntry = {
     nickname: string
     avatarUrl: string | null
     authStatus: 'UNVERIFIED' | 'VERIFIED'
+    pass?: RentalCard['owner']['pass']
   }
+  ownerCredit?: RentalDetail['ownerCredit']
   coverObjectKey: string | null
   nextAvailableDate: string | null
   wants: number
@@ -208,6 +213,7 @@ const ENTRY_COLUMNS = {
     nickname: users.nickname,
     avatarUrl: users.avatarUrl,
     authStatus: users.authStatus,
+    pass: compactPassColumn,
   },
 } as const
 
@@ -423,6 +429,7 @@ export function createSqlRentalStore(db: Db): RentalStore {
         .from(listings)
         .innerJoin(rentalTerms, eq(rentalTerms.listingId, listings.id))
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .where(and(...conditions))
         .orderBy(...orderBy)
         // 多取一行判 hasMore，返回前丢掉。
@@ -452,10 +459,11 @@ export function createSqlRentalStore(db: Db): RentalStore {
 
     async findRentalDetail(listingId) {
       const rows = await db
-        .select(ENTRY_COLUMNS)
+        .select({ ...ENTRY_COLUMNS, ownerPass: publicPassColumn })
         .from(listings)
         .innerJoin(rentalTerms, eq(rentalTerms.listingId, listings.id))
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .where(and(eq(listings.id, listingId), eq(listings.listingType, 'RENTAL')))
         .limit(1)
 
@@ -475,6 +483,10 @@ export function createSqlRentalStore(db: Db): RentalStore {
         terms: row.terms,
         nextAvailableDate: row.nextAvailableDate,
         owner: row.owner,
+        ownerCredit: row.owner.pass && {
+          level: row.ownerPass.creditLevel,
+          fulfillmentRate: row.ownerPass.fulfillmentRate,
+        },
         coverObjectKey: covers[0]?.objectKey ?? null,
         wants: 0,
         createdAtCursor: row.createdAtCursor,

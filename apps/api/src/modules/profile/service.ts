@@ -1,4 +1,5 @@
 import type { Me } from '@fish/contracts/auth/user'
+import type { GrowthOverview } from '@fish/contracts/growth/schema'
 import {
   type ProfileErrorCode,
   type ProfilePendingChange,
@@ -154,6 +155,7 @@ export function createProfileService({
   storage,
   uploads,
   moderation,
+  readGrowth,
 }: {
   store: ProfileStore
   storage: MediaStorage
@@ -167,21 +169,24 @@ export function createProfileService({
    * TMS 策略号（`TENCENT_TMS_UGC_BIZ_TYPE`），与商品 / 聊天策略号隔离；测试可给假 provider。
    */
   moderation: ProfileModerationPolicy
+  readGrowth?: (userId: string) => Promise<GrowthOverview>
 }): ProfileService {
   return {
     async getProfile(me) {
       const userId = decodePublicId(PUBLIC_ID_PREFIX.user, me.id)
-      const [stats, listingRows, wishRows, txRows, pending] = await Promise.all([
+      const [stats, listingRows, wishRows, txRows, pending, growth] = await Promise.all([
         store.stats(userId),
         store.ownListings(userId, PROFILE_LIST_LIMIT),
         store.ownWishes(userId, PROFILE_LIST_LIMIT),
         store.ownTransactions(userId, PROFILE_LIST_LIMIT),
         store.findPendingProfileChange(userId),
+        readGrowth?.(userId),
       ])
 
       return profileResponseSchema.parse({
         user: me,
         stats,
+        growth,
         // 决策 C（#6 冻结口径）：单行脏数据记日志跳过，不让整个 /profile 打不开。
         listings: listingRows
           .map((row) => toListingCard(row, row.coverObjectKey, storage))

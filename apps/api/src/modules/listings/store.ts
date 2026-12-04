@@ -12,6 +12,7 @@ import { newListingNo } from '@fish/db/listing-no'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
 import { visibleListingConditions } from '@fish/db/recall-store'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { jobs } from '@fish/db/schema/jobs'
 import { listingNumbers } from '@fish/db/schema/listing-numbers'
 import { listingImages, listings } from '@fish/db/schema/listings'
@@ -33,6 +34,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm'
+import { compactPassColumn } from '../growth/public-pass'
 import { isListingReviewMediaKey } from '../uploads/review-media'
 import type { ListingCardSeller } from './card'
 import { recordListingImageReplacement } from './image-cleanup'
@@ -41,7 +43,7 @@ type ListingDbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 export type ListingRow = typeof listings.$inferSelect
 export type ListingImageRow = typeof listingImages.$inferSelect
-export type SellerRow = typeof users.$inferSelect
+export type SellerRow = ListingCardSeller
 
 function rowsOf(result: unknown): Record<string, unknown>[] {
   if (Array.isArray(result)) return result as Record<string, unknown>[]
@@ -839,12 +841,19 @@ export function createSqlListingStore(db: Db): ListingStore {
       const rows = await db
         .select({
           listing: listings,
-          seller: users,
+          seller: {
+            id: users.id,
+            nickname: users.nickname,
+            avatarUrl: users.avatarUrl,
+            authStatus: users.authStatus,
+            pass: compactPassColumn,
+          },
           wants: listingWantsCount(listings.id),
           views: listingViewsCount(listings.id),
         })
         .from(listings)
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .where(eq(listings.id, id))
         .limit(1)
 
@@ -951,6 +960,7 @@ export function createSqlListingStore(db: Db): ListingStore {
             nickname: users.nickname,
             avatarUrl: users.avatarUrl,
             authStatus: users.authStatus,
+            pass: compactPassColumn,
           },
           // 想要数（= 该商品已建会话的买家数，口径见契约 `ListingCardSchema.wants`）：
           // 与卖家 / 封面同一取舍 —— 主查询里一次算完，不给每张卡补一次往返。
@@ -962,6 +972,7 @@ export function createSqlListingStore(db: Db): ListingStore {
         })
         .from(listings)
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .where(and(...conditions))
         .orderBy(...orderBySql(criteria.sort))
         .limit(criteria.limit + 1)
@@ -1000,6 +1011,7 @@ export function createSqlListingStore(db: Db): ListingStore {
             nickname: users.nickname,
             avatarUrl: users.avatarUrl,
             authStatus: users.authStatus,
+            pass: compactPassColumn,
           },
           wants: listingWantsCount(listings.id),
           // 浏览量（近 30 天去重浏览人数）：与「想要数」同一取舍 —— 主查询里一次算完，
@@ -1008,6 +1020,7 @@ export function createSqlListingStore(db: Db): ListingStore {
         })
         .from(listings)
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         // 可见性谓词复用 `@fish/db/recall-store` 的唯一一份定义：召回时复核过的可见性，在这里
         // 是**再次**生效而不是被信任 —— 候选集与真正发出去的卡片之间隔着排序耗时，这中间商品
         // 可能已被下架或治理删除。

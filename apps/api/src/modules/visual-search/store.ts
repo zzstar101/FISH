@@ -3,6 +3,7 @@ import type { Db } from '@fish/db/client'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
 import { favorites } from '@fish/db/schema/favorites'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { users } from '@fish/db/schema/users'
 import { listingVisualEmbeddings } from '@fish/db/schema/visual-embeddings'
@@ -18,6 +19,7 @@ import {
   type VisualQueryImageRow,
 } from '@fish/db/visual-query-store'
 import { and, eq, inArray, ne, type SQL, sql } from 'drizzle-orm'
+import { compactPassColumn } from '../growth/public-pass'
 import type { ListingCardSource } from '../listings/card'
 
 /**
@@ -230,10 +232,12 @@ export function createVisualSearchStore(db: Db): VisualSearchStore {
             nickname: users.nickname,
             avatarUrl: users.avatarUrl,
             authStatus: users.authStatus,
+            pass: compactPassColumn,
           },
         })
         .from(listings)
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .where(and(inArray(listings.id, listingIds), publicListingVisibility()))
 
       for (const row of rows) result.set(row.id, row)

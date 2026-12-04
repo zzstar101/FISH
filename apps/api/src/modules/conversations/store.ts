@@ -1,7 +1,9 @@
+import type { CompactPassSummary } from '@fish/contracts/growth/schema'
 import type { ListingType } from '@fish/contracts/listings/schema'
 import type { Db } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { sql } from 'drizzle-orm'
+import { compactPassSelect, parseCompactPass } from '../growth/public-pass'
 
 /** conversations 表的行（snake_case 与 DB 列名一致）。 */
 export interface ConversationRow {
@@ -61,6 +63,7 @@ export type ChatWatcherRow = {
   nickname: string
   avatarUrl: string | null
   authStatus: 'UNVERIFIED' | 'VERIFIED'
+  pass?: CompactPassSummary | undefined
 }
 
 export interface ConversationStore {
@@ -276,9 +279,11 @@ export function createSqlConversationStore(db: Pick<Db, 'execute'>): Conversatio
         LEFT JOIN LATERAL (
           SELECT c.id, c.created_at,
                  to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor,
-                 u.id AS user_id, u.nickname, u.avatar_url, u.auth_status::text AS auth_status
+                 u.id AS user_id, u.nickname, u.avatar_url, u.auth_status::text AS auth_status,
+                 ${compactPassSelect('u')} AS pass
           FROM conversations c
           JOIN users u ON u.id = c.buyer_id
+          LEFT JOIN user_growth_profiles ON user_growth_profiles.user_id = u.id
           WHERE ${condition} ${after}
           ORDER BY c.created_at DESC, c.id DESC
           LIMIT ${limit + 1}
@@ -298,6 +303,7 @@ export function createSqlConversationStore(db: Pick<Db, 'execute'>): Conversatio
             nickname: row.nickname as string,
             avatarUrl: (row.avatar_url as string | null) ?? null,
             authStatus: row.auth_status as 'UNVERIFIED' | 'VERIFIED',
+            pass: parseCompactPass(row.pass),
           })),
       }
     },

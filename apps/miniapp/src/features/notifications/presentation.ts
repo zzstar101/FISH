@@ -56,6 +56,13 @@ export function notificationAppearance(item: MockNotification): Appearance {
     }
   }
   if (item.type === 'MATCH') return { ...base, icon: 'sparkleBrand' }
+  if (item.type === 'GROWTH') {
+    return {
+      ...base,
+      icon: 'crownBrand',
+      variant: item.payload.growthEvent === 'TIER_UP' ? 'success' : 'brand',
+    }
+  }
   if (item.type === 'MODERATION') {
     return {
       ...base,

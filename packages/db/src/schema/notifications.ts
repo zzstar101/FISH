@@ -4,9 +4,15 @@ import { primaryKey, timestamps } from './common'
 import type { rentalOrderEventType } from './rental-orders'
 import { users } from './users'
 
-/** 通知类型值集尚未冻结（P1 还会加降价通知），故用 text + TS 收窄，不用 pgEnum。
- *  与 `@fish/contracts/notifications/schema` 的 `notificationTypeSchema` 同步扩。 */
-export type NotificationType = 'MATCH' | 'TX' | 'MODERATION' | 'ACCOUNT' | 'DISPUTE' | 'RENTAL'
+/** 通知类型值集尚未冻结（P1 还会加降价通知），故用 text + TS 收窄，不用 pgEnum。 */
+export type NotificationType =
+  | 'MATCH'
+  | 'TX'
+  | 'MODERATION'
+  | 'ACCOUNT'
+  | 'DISPUTE'
+  | 'RENTAL'
+  | 'GROWTH'
 
 /** 跳转所需的实体 ID，文案由客户端按 type 渲染。库里存裸 UUID，读侧转公开 TypeID。 */
 export type NotificationPayload = {
@@ -36,6 +42,9 @@ export type NotificationPayload = {
   outcome?: 'APPROVED' | 'REJECTED'
   /** ACCOUNT：主题（P1 只有校园邮箱认证） */
   subject?: 'VERIFICATION'
+  growthEvent?: 'TIER_UP'
+  fromTier?: number
+  toTier?: number
 }
 
 export const notifications = pgTable(

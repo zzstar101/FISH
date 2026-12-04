@@ -46,6 +46,7 @@ const sampleByType: Record<NotificationDto['type'], NotificationDto> = {
     type: 'DISPUTE',
     payload: { disputeId, transactionId, disputeEvent: 'FILED' },
   }),
+  GROWTH: dto({ type: 'GROWTH', payload: { growthEvent: 'TIER_UP', fromTier: 2, toTier: 3 } }),
 }
 
 describe('decorateNotifications —— 契约枚举的每个 type 都有专属分支', () => {
@@ -63,6 +64,15 @@ describe('decorateNotifications —— 契约枚举的每个 type 都有专属�
         expect(item?.description.length ?? 0).toBeGreaterThan(0)
       }
     }
+  })
+})
+
+describe('GROWTH 升阶通知', () => {
+  test('展示真实新阶位', () => {
+    const [item] = decorateNotifications([sampleByType.GROWTH], null)
+    expect(item?.title).toBe('校园通行证升级')
+    expect(item?.description).toBe('已升级至 LV.3')
+    expect(item?.target).toBeNull()
   })
 })
 

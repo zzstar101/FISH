@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Db } from './client'
+import { refreshReviewCountsForMedia } from './growth/store'
 import { disputes } from './schema/disputes'
 import {
   legacyMediaAuditItems,
@@ -34,7 +35,12 @@ export async function syncLegacyMediaInventoryBatch(
 ): Promise<{ scanned: number; nextCursor: string | null }> {
   const limit = Math.min(1000, Math.max(1, Math.trunc(options.limit ?? 500)))
   const afterKey = options.afterKey ?? null
-  const rows = await db.execute<{ scanned: number; next_cursor: string | null }>(sql`
+  return db.transaction(async (tx) => {
+    const [row] = await tx.execute<{
+      scanned: number
+      next_cursor: string | null
+      review_keys: string[]
+    }>(sql`
     WITH refs AS (
       SELECT
         li.object_key,
@@ -198,18 +204,17 @@ export async function syncLegacyMediaInventoryBatch(
       ),
       inventory_updated_at = now(),
       updated_at = now()
-    RETURNING object_key
+    RETURNING object_key, source_kind, audit_status
     )
     SELECT
       (SELECT count(*)::int FROM inserted) AS scanned,
-      (SELECT max(object_key) FROM keys) AS next_cursor
+      (SELECT max(object_key) FROM keys) AS next_cursor,
+      ARRAY(SELECT object_key FROM inserted WHERE source_kind = 'REVIEW' AND audit_status <> 'AUDITED') AS review_keys
   `)
 
-  const [row] = [...rows]
-  return {
-    scanned: row?.scanned ?? 0,
-    nextCursor: row?.next_cursor ?? null,
-  }
+    await refreshReviewCountsForMedia(tx, row?.review_keys ?? [])
+    return { scanned: row?.scanned ?? 0, nextCursor: row?.next_cursor ?? null }
+  })
 }
 
 /**
@@ -466,6 +471,9 @@ export async function finalizeLegacyMediaAudit(
       })
       .where(eq(legacyMediaAuditItems.id, locked.id))
 
+    if (input.sourceKind === 'REVIEW' && input.decision === 'ALLOW') {
+      await refreshReviewCountsForMedia(tx, [input.objectKey])
+    }
     if (input.decision === 'ALLOW' || input.sourceKind !== 'LISTING') {
       return { status: 'audited' as const, decision: input.decision, listingsAffected: 0 }
     }

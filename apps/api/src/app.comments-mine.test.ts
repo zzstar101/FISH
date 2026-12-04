@@ -131,7 +131,7 @@ describe('app 级接线：本人留言读 + 删除', () => {
     expect(item?.listing.id).toBe(listingPublicId)
     expect(item?.listing.moderationStatus).toBeNull()
     // 卖家公开子集（#191）：卡片必须带 seller，端上才能直接渲染卖家而不再回查。
-    // 只允许四个公开字段 —— 多一个就是学号 / 密码哈希 / 邮箱从卡片往外漏。
+    // 只允许公开身份字段与通行证摘要 —— 多一个就是学号 / 密码哈希 / 邮箱从卡片往外漏。
     const cardSeller = item?.listing.seller
     expect(cardSeller?.id.startsWith('usr_')).toBe(true)
     expect(cardSeller?.nickname).toBe('留言验收卖家')
@@ -141,6 +141,7 @@ describe('app 级接线：本人留言读 + 删除', () => {
       'avatarUrl',
       'id',
       'nickname',
+      'pass',
     ])
     expect(item?.comment.listingId).toBe(listingPublicId)
     expect(item?.comment.parentId).toBeNull()

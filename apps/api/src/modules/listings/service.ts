@@ -247,17 +247,13 @@ export function createListingService(deps: {
    * 而 500（与 `apps/api/src/modules/auth/service.ts` 的 `toMe` 同一取舍）。
    * #86 F：校区已从产品与数据模型整体移除，卖家投影不再有任何校区字段。
    */
-  function toSeller(row: {
-    id: string
-    nickname: string
-    avatarUrl: string | null
-    authStatus: 'UNVERIFIED' | 'VERIFIED'
-  }): ListingSeller {
+  function toSeller(row: ListingCardSeller): ListingSeller {
     return {
       id: encodePublicId(PUBLIC_ID_PREFIX.user, row.id),
       nickname: row.nickname,
       avatarUrl: publicAvatarUrl(row.avatarUrl),
       authStatus: row.authStatus,
+      ...(row.pass ? { pass: row.pass } : {}),
     }
   }
 
@@ -358,12 +354,7 @@ export function createListingService(deps: {
 
   async function toDetail(input: {
     listing: ListingRow
-    seller: {
-      id: string
-      nickname: string
-      avatarUrl: string | null
-      authStatus: 'UNVERIFIED' | 'VERIFIED'
-    }
+    seller: ListingCardSeller
     images: ListingImageRow[]
     wants: number
     views: number

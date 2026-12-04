@@ -203,6 +203,19 @@ function decorateNotification(
       target: rentalOrderId ? { kind: 'rentalOrder', orderId: rentalOrderId } : null,
     }
   }
+  if (item.type === 'GROWTH') {
+    const tierUp = item.payload.growthEvent === 'TIER_UP'
+    return {
+      ...item,
+      title: tierUp ? '校园通行证升级' : '成长进度有更新',
+      description:
+        tierUp && item.payload.toTier !== undefined
+          ? `已升级至 LV.${item.payload.toTier}`
+          : '你的成长进度有更新',
+      tone: tierUp ? 'mint' : 'warn',
+      target: null,
+    }
+  }
   return { ...item, title: '新通知', description: '', tone: 'warn', target: null }
 }
 

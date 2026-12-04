@@ -131,6 +131,7 @@ test('wish 侧：排除 OFFLINE 商品（items 与 total 都不算它），否�
       nickname: '匹配读路径测试',
       avatarUrl: null,
       authStatus: 'UNVERIFIED',
+      pass: { tier: 1, avatarFrame: 'frame_lv1', featuredSeller: false },
     })
   })
 })

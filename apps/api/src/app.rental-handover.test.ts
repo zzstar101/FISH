@@ -19,6 +19,7 @@ import { ApiErrorSchema } from '@fish/contracts/system/error'
 import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { userRestrictions } from '@fish/db/schema/governance'
+import { userExpLedger, userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { notifications } from '@fish/db/schema/notifications'
 import {
@@ -227,6 +228,21 @@ test('取物和归还各需双方独立确认，提前归还只释放归还日�
   expect(returned).toMatchObject({ status: 'COMPLETED', returnedOn: today, overdueDays: 0 })
   expect(returned.returnedAt).not.toBeNull()
   expect(await action(confirmReturn, owner)).toEqual(returned)
+  const awards = await db
+    .select({ userId: userExpLedger.userId, delta: userExpLedger.deltaExp })
+    .from(userExpLedger)
+    .where(and(eq(userExpLedger.refId, order.id), eq(userExpLedger.sourceType, 'RENTAL_COMPLETED')))
+    .orderBy(userExpLedger.userId)
+  expect(awards).toEqual(
+    [owner.userId, renter.userId].sort().map((userId) => ({ userId, delta: 30 })),
+  )
+  for (const userId of [owner.userId, renter.userId]) {
+    const [growth] = await db
+      .select()
+      .from(userGrowthProfiles)
+      .where(eq(userGrowthProfiles.userId, userId))
+    expect(growth?.completedTradeCount).toBe(1)
+  }
   expect(await datesFor(order.id)).toEqual([
     addRentalDays(today, -2),
     addRentalDays(today, -1),

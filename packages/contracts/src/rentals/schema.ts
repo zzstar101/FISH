@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CompactPassSummarySchema, CreditLevelSchema } from '../growth/schema'
 import { ListingConditionSchema, PriceCentsSchema } from '../listings/schema'
 import { ListingIdSchema, UserIdSchema } from '../system/public-id'
 
@@ -149,6 +150,7 @@ export const RentalCardSchema = z.object({
     nickname: z.string(),
     avatarUrl: z.url().nullable(),
     authStatus: z.enum(['UNVERIFIED', 'VERIFIED']),
+    pass: CompactPassSummarySchema.optional(),
   }),
   /** 从北京时间今天起，满足最短租期的最早取物日。商品不可公开预约时为 null。 */
   nextAvailableDate: z.iso.date().nullable(),
@@ -158,6 +160,12 @@ export type RentalCard = z.infer<typeof RentalCardSchema>
 
 /** 详情在卡片上追加：描述、图片、规则全文、是否本人。 */
 export const RentalDetailSchema = RentalCardSchema.extend({
+  ownerCredit: z
+    .object({
+      level: CreditLevelSchema,
+      fulfillmentRate: z.number().int().min(0).max(100).nullable(),
+    })
+    .optional(),
   description: z.string(),
   /**
    * 图片。与 `ListingImageSchema` 字段对齐，但**不暴露** `objectKey` 之外的审核细节：

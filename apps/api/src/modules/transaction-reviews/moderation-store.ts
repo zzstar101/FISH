@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { MAX_IMAGE_BYTES } from '@fish/contracts/listings/schema'
 import type { ModerationDecision } from '@fish/contracts/moderation/schema'
 import type { Db } from '@fish/db/client'
+import { refreshReviewCountsForMedia } from '@fish/db/growth/store'
 import { newId } from '@fish/db/ids'
 import { jsonParam } from '@fish/db/json'
 import { adminAuditLogs } from '@fish/db/schema/admin'
@@ -450,6 +451,10 @@ export function createSqlReviewModerationStore(
               updated_at = clock_timestamp()
           WHERE id = ${recordId}::uuid
         `)
+
+        if (decision === 'ALLOW' && nextFinalKey) {
+          await refreshReviewCountsForMedia(tx, [nextFinalKey])
+        }
 
         await tx.insert(adminAuditLogs).values({
           id: newId(),

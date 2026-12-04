@@ -7,6 +7,7 @@ import { jsonParam } from '@fish/db/json'
 import { adminAuditLogs } from '@fish/db/schema/admin'
 import { type SQL, sql } from 'drizzle-orm'
 import { createdAtCursorText, cursorCondition } from '../admin/cursor'
+import { recordGrowthCreditEvent } from '../growth/store'
 
 /**
  * Disputes store（#465）：交易争议的全部 SQL。
@@ -868,6 +869,9 @@ export function createSqlDisputeStore(
         })
 
         // 结论对**双方**都有意义（管理员不是当事人），所以两边各写一条；与状态变更同事务。
+        if (input.resolution === 'UPHELD') {
+          await recordGrowthCreditEvent(tx, String(updatedRow.respondent_id), 'upheldDisputeCount')
+        }
         for (const userId of [String(updatedRow.initiator_id), String(updatedRow.respondent_id)]) {
           await notify?.(tx, {
             userId,

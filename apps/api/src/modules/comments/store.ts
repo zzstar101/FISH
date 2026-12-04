@@ -3,9 +3,11 @@ import { newId } from '@fish/db/ids'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
 import { comments } from '@fish/db/schema/comments'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { users } from '@fish/db/schema/users'
 import { and, asc, desc, eq, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
+import { compactPassColumn } from '../growth/public-pass'
 import type { ListingCardSource } from '../listings/card'
 
 /**
@@ -134,6 +136,7 @@ const myCommentColumns = {
     nickname: users.nickname,
     avatarUrl: users.avatarUrl,
     authStatus: users.authStatus,
+    pass: compactPassColumn,
   },
   coverObjectKey: sql<
     string | null
@@ -228,6 +231,7 @@ export function createSqlCommentStore(db: Db): CommentStore {
         .from(comments)
         .innerJoin(listings, eq(listings.id, comments.listingId))
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .where(and(...conditions))
         .orderBy(desc(comments.createdAt), desc(comments.id))
         .limit(limit)

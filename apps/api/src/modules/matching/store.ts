@@ -3,11 +3,13 @@ import { MATCH_SCORE_THRESHOLD } from '@fish/contracts/matching/schema'
 import type { Db } from '@fish/db/client'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { matches } from '@fish/db/schema/matches'
 import { users } from '@fish/db/schema/users'
 import { wishes } from '@fish/db/schema/wishes'
 import { and, desc, eq, gte, ne, sql } from 'drizzle-orm'
+import { compactPassColumn } from '../growth/public-pass'
 import type { ListingCardSource } from '../listings/card'
 
 /**
@@ -174,11 +176,13 @@ export function createSqlMatchingStore(db: Db): MatchingStore {
             nickname: users.nickname,
             avatarUrl: users.avatarUrl,
             authStatus: users.authStatus,
+            pass: compactPassColumn,
           },
         })
         .from(matches)
         .innerJoin(listings, eq(listings.id, matches.listingId))
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .innerJoin(wishes, eq(wishes.id, matches.wishId))
         .where(
           and(

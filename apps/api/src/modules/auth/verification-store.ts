@@ -2,6 +2,7 @@ import type { Db } from '@fish/db/client'
 import { users } from '@fish/db/schema/users'
 import { campusEmailVerifications } from '@fish/db/schema/verifications'
 import { and, count, desc, eq, gte, isNull, ne } from 'drizzle-orm'
+import { recordCampusVerification } from '../growth/store'
 import type { VerificationCodeCodec } from './verification-provider'
 
 /**
@@ -84,7 +85,7 @@ export interface VerificationStore {
   >
   /** 验证成功事务内调用：绑邮箱 + 升级状态（评审二轮 P2-3 的原子前置条件在实现里）。 */
   bindEmailAndVerify(
-    executor: VerificationExecutor,
+    executor: Parameters<Parameters<Db['transaction']>[0]>[0],
     userId: string,
     email: string,
   ): Promise<'BOUND' | 'EMAIL_TAKEN' | 'ALREADY_VERIFIED'>
@@ -324,7 +325,9 @@ export function createVerificationStore(db: Db): VerificationStore {
         .set({ campusEmail: email, authStatus: 'VERIFIED', verifiedAt: new Date() })
         .where(and(eq(users.id, userId), isNull(users.campusEmail)))
         .returning({ id: users.id })
-      return bound.length > 0 ? 'BOUND' : 'ALREADY_VERIFIED'
+      if (bound.length === 0) return 'ALREADY_VERIFIED'
+      await recordCampusVerification(executor, userId)
+      return 'BOUND'
     },
 
     async loadStatus(executor, userId) {

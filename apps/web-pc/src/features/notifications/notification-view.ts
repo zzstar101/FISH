@@ -34,6 +34,7 @@ export function notificationTarget(item: NotificationDto): NotificationTarget {
     // 一律 `none` —— 指向尚不存在的路由等于给用户一个必然 404 的入口。
     case 'ACCOUNT':
     case 'RENTAL':
+    case 'GROWTH':
       return { kind: 'none' }
     case 'MATCH': {
       const listingId = item.payload.listingId?.trim()
@@ -145,6 +146,15 @@ export function notificationCopy(item: NotificationDto): {
         emoji: '⚖️',
         title: '交易争议有更新',
         description: disputeEventCopy(item.payload.disputeEvent, item.payload.resolution),
+      }
+    case 'GROWTH':
+      return {
+        emoji: '🏅',
+        title: item.payload.growthEvent === 'TIER_UP' ? '校园通行证升级' : '成长进度有更新',
+        description:
+          item.payload.growthEvent === 'TIER_UP' && item.payload.toTier !== undefined
+            ? `已升级至 LV.${item.payload.toTier}。`
+            : '你的成长进度有更新。',
       }
   }
 }

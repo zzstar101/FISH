@@ -56,6 +56,7 @@ function toFollowedUser(row: FollowingRow): FollowedUser {
     nickname: row.nickname,
     avatarUrl: publicAvatarUrl(row.avatarUrl),
     authStatus: row.authStatus,
+    ...(row.pass ? { pass: row.pass } : {}),
     mutual: row.mutual,
   }
 }

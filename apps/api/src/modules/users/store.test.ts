@@ -114,6 +114,7 @@ test('findPublicUser 只 SELECT 公开列，不返回任何私有列', async () 
       'createdAt',
       'id',
       'nickname',
+      'pass',
       'signature',
       'uid',
     ])
@@ -218,6 +219,7 @@ test("listListings(…, 'ACTIVE', …) 只出 ACTIVE + APPROVED，时间倒序�
         nickname: '卖家',
         avatarUrl: null,
         authStatus: 'UNVERIFIED',
+        pass: { tier: 1, avatarFrame: 'frame_lv1', featuredSeller: false },
       })
 
       // 浏览量（近 30 天去重浏览人数）：卡片上与「想要数」并列的另一个计数，同一个主查询带出。

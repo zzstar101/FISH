@@ -90,6 +90,10 @@ describe('notification view', () => {
     expect(
       notificationCopy(item({ subject: 'VERIFICATION', outcome: 'APPROVED' }, 'ACCOUNT')),
     ).toEqual({ emoji: '🎓', title: '校园认证通过', description: '已完成校园认证。' })
+    expect(
+      notificationCopy(item({ growthEvent: 'TIER_UP', fromTier: 2, toTier: 3 }, 'GROWTH')),
+    ).toEqual({ emoji: '🏅', title: '校园通行证升级', description: '已升级至 LV.3。' })
+    expect(notificationTarget(item({ growthEvent: 'TIER_UP' }, 'GROWTH'))).toEqual({ kind: 'none' })
   })
 
   /*

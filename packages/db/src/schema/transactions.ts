@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   check,
   foreignKey,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -49,6 +50,8 @@ export const transactions = pgTable(
     sellerConfirmedAt: timestamptz('seller_confirmed_at'),
     completedAt: timestamptz('completed_at'),
     cancelledAt: timestamptz('cancelled_at'),
+    // Historical cancellations may have no known initiator.
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
     ...timestamps(),
   },
   (table) => [
@@ -61,6 +64,15 @@ export const transactions = pgTable(
     uniqueIndex('transactions_listing_id_live_uq')
       .on(table.listingId)
       .where(sql`${table.status} IN ('PENDING_MEETUP', 'COMPLETED')`),
+    index('transactions_growth_completed_buyer_idx')
+      .on(table.buyerId, table.completedAt)
+      .where(sql`${table.status} = 'COMPLETED'`),
+    index('transactions_growth_completed_seller_idx')
+      .on(table.sellerId, table.completedAt)
+      .where(sql`${table.status} = 'COMPLETED'`),
+    index('transactions_growth_cancelled_by_idx')
+      .on(table.cancelledBy)
+      .where(sql`${table.status} = 'CANCELLED' AND ${table.cancelledBy} IS NOT NULL`),
     check('transactions_amount_cents_non_negative', sql`${table.amountCents} >= 0`),
     check(
       'transactions_buyer_id_differs_from_seller_id',
@@ -72,6 +84,10 @@ export const transactions = pgTable(
       // COMPLETED 缺 completed_at / CANCELLED 缺 cancelled_at 均被拒绝）。
       'transactions_completed_at_matches_status',
       sql`(${table.status} = 'COMPLETED') = (${table.completedAt} IS NOT NULL)`,
+    ),
+    check(
+      'transactions_cancelled_by_requires_cancelled',
+      sql`${table.cancelledBy} IS NULL OR ${table.status} = 'CANCELLED'`,
     ),
     check(
       'transactions_cancelled_at_matches_status',

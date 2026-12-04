@@ -6,6 +6,7 @@ import { profileModerationRecords } from '@fish/db/schema/profile-moderation'
 import { users } from '@fish/db/schema/users'
 import { and, eq, sql } from 'drizzle-orm'
 import type { UserRow } from '../auth/me'
+import { compactPassSelect, parseCompactPass } from '../growth/public-pass'
 import type { ListingCardSeller } from '../listings/card'
 import {
   insertProfileModerationRecord,
@@ -192,9 +193,11 @@ export function createSqlProfileStore(db: Db): ProfileStore {
                ${listingWantsCount(sql.raw('l.id'))} AS wants,
                ${listingViewsCount(sql.raw('l.id'))} AS views,
                u.id AS seller_id, u.nickname AS seller_nickname,
-               u.avatar_url AS seller_avatar_url, u.auth_status::text AS seller_auth_status
+               u.avatar_url AS seller_avatar_url, u.auth_status::text AS seller_auth_status,
+               ${compactPassSelect('u')} AS seller_pass
         FROM listings l
         INNER JOIN users u ON u.id = l.seller_id
+        LEFT JOIN user_growth_profiles ON user_growth_profiles.user_id = u.id
         WHERE l.seller_id = ${userId} AND l.listing_type = 'SALE'
         ORDER BY l.created_at DESC, l.id DESC
         LIMIT ${limit}
@@ -221,6 +224,7 @@ export function createSqlProfileStore(db: Db): ProfileStore {
           nickname: row.seller_nickname as string,
           avatarUrl: (row.seller_avatar_url as string | null) ?? null,
           authStatus: row.seller_auth_status as ProfileListingRow['seller']['authStatus'],
+          pass: parseCompactPass(row.seller_pass),
         },
       }))
     },

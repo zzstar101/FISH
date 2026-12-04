@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { GROWTH_ROUTES } from '@fish/contracts/growth/routes'
+import { GrowthOverviewSchema } from '@fish/contracts/growth/schema'
 import { createDb, type Db } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { reserveTestListingNo } from '@fish/db/testing/listing-no'
@@ -173,12 +175,24 @@ describe('管理端交易评价图片待审（#694 M5c）', () => {
     adminCookie = await loginAs(ADMIN_ID)
     buyerCookie = await loginAs(BUYER_ID)
     sellerCookie = await loginAs(SELLER_ID)
+    for (const rating of ['POSITIVE', 'NEGATIVE']) {
+      const sale = await createTransaction()
+      const review = await app.request(
+        `/transactions/${sale.publicId}/review`,
+        postAs(buyerCookie, { rating }),
+      )
+      expect(review.status).toBe(201)
+    }
     const txn = await createTransaction()
     transactionPublicId = txn.publicId
     const created = await createReviewWithPendingImage(buyerCookie, transactionPublicId)
     privateKey = created.privateKey
     reviewEdge = created.reviewEdge
     queuePath = '/admin/reviews/moderation'
+    const overview = await app.request(GROWTH_ROUTES.overview, {
+      headers: { cookie: sellerCookie },
+    })
+    expect(GrowthOverviewSchema.parse(await overview.json()).credit.goodRate).toBeNull()
   })
 
   test('匿名 401、普通用户 403，队列/决策/媒体都不放行', async () => {
@@ -284,6 +298,10 @@ describe('管理端交易评价图片待审（#694 M5c）', () => {
       items: { review: { images: { url: string; moderationDecision?: string }[] } }[]
     }
     expect(sellerBody.items).toHaveLength(1)
+    const overview = await app.request(GROWTH_ROUTES.overview, {
+      headers: { cookie: sellerCookie },
+    })
+    expect(GrowthOverviewSchema.parse(await overview.json()).credit.goodRate).toBe(67)
     const images = sellerBody.items[0]?.review.images ?? []
     expect(images.map((image) => image.moderationDecision)).toEqual(['ALLOW'])
     expect(images[0]?.url).toContain('/api/uploads/media/')

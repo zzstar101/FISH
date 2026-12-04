@@ -60,23 +60,9 @@ function listingRow(overrides: Partial<ListingRow> = {}): ListingRow {
 function sellerRow(overrides: Partial<SellerRow> = {}): SellerRow {
   return {
     id: SELLER_ID,
-    uid: '1000000001',
     nickname: '阿岚',
     avatarUrl: null,
-    // #287：users 新增可空 signature 列，oldest fixture 也带默认值。
-    signature: null,
     authStatus: 'VERIFIED',
-    verifiedAt: CREATED_AT,
-    campusEmail: null,
-    phone: null,
-    createdAt: CREATED_AT,
-    updatedAt: CREATED_AT,
-    // #73：users.role 新增 NOT NULL DEFAULT 'USER'，oldest fixture 也带默认值。
-    role: 'USER',
-    // #464：users 新增账号注销三列，最老的 fixture 也带默认值（ACTIVE = 从未申请注销）。
-    accountStatus: 'ACTIVE',
-    deletionRequestedAt: null,
-    purgeScheduledAt: null,
     ...overrides,
   }
 }
