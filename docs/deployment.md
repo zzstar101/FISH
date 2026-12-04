@@ -1031,6 +1031,11 @@ systemctl stop fish-worker fish-api
 # 4) 迁移（先于启动新代码）
 sudo -u fish -H /usr/local/bin/bun run db:migrate
 
+# 首次开放成长记账时，传入停写后保存的数据库切换时间。重跑使用原值。
+if [ -n "${FISH_GROWTH_CUTOVER:-}" ]; then
+  sudo -u fish -H /usr/local/bin/bun run db:backfill-growth "$FISH_GROWTH_CUTOVER"
+fi
+
 # 5) 前端产物
 sudo -u fish -H /usr/local/bin/bun run build
 rsync -a --delete /srv/fish/apps/web-pc/dist/ /var/www/fish-pc/
@@ -1055,6 +1060,8 @@ curl -fsS http://127.0.0.1:3000/health
 ```
 
 本脚本是**幂等**的：任何一步失败后修好原因重新执行即可，不需要额外回退动作。
+
+首次开启校园成长记账前，先停止 API 和 Worker，等旧事务结束，从数据库读取并保存带时区、保留微秒的切换时间。以 `FISH_GROWTH_CUTOVER` 将原值传入本脚本，成长回填会在迁移后、启动服务前执行。遇到失败时沿用同一时间重跑。常规升级时无需设置该变量。见[校园成长回填步骤](campus-pass-backend-spec.md#6-存量回填与一致性运维)。
 
 第 6 步（#620 起）回填历史图片的列表缩略图：原图与缩略图是**两个独立对象**（不是给原图拼
 `?imageMogr2/...` 查询参数 —— 实测当前生产 CDN 会忽略它并返回原字节），所以只有上传/人工放行时

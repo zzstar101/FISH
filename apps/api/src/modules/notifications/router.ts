@@ -1,12 +1,16 @@
-import { RENTAL_NOTIFICATION_HEADER } from '@fish/contracts/notifications/routes'
+import {
+  GROWTH_NOTIFICATION_HEADER,
+  RENTAL_NOTIFICATION_HEADER,
+} from '@fish/contracts/notifications/routes'
 import { notificationListQuerySchema } from '@fish/contracts/notifications/schema'
 import { errorBody, validationDetails } from '@fish/contracts/system/error'
 import { decodePublicId, isPublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { type NotificationService, NotificationServiceError } from './service'
+import type { NotificationCapabilities } from './store'
 
-type NotificationsVariables = { userId: string; includeRental: boolean }
+type NotificationsVariables = { userId: string; capabilities: NotificationCapabilities }
 type NotificationsContext = Context<{ Variables: NotificationsVariables }>
 
 export type NotificationUserIdResolver = (context: NotificationsContext) => string | undefined
@@ -47,8 +51,12 @@ export function createNotificationsRouter({ service, getUserId }: NotificationsR
     // `UNAUTHENTICATED` 与 auth 的 requireAuth 用同一个码：前端只有这一个「跳登录」信号。
     if (!userId) return c.json(errorBody('UNAUTHENTICATED', '请先登录'), 401)
     c.set('userId', userId)
-    c.set('includeRental', c.req.header(RENTAL_NOTIFICATION_HEADER) === '1')
+    c.set('capabilities', {
+      rental: c.req.header(RENTAL_NOTIFICATION_HEADER) === '1',
+      growth: c.req.header(GROWTH_NOTIFICATION_HEADER) === '1',
+    })
     c.header('Vary', RENTAL_NOTIFICATION_HEADER, { append: true })
+    c.header('Vary', GROWTH_NOTIFICATION_HEADER, { append: true })
     await next()
   })
 
@@ -61,7 +69,7 @@ export function createNotificationsRouter({ service, getUserId }: NotificationsR
       )
     }
     return c.json(
-      await service.listNotifications(c.get('userId'), parsed.data, c.get('includeRental')),
+      await service.listNotifications(c.get('userId'), parsed.data, c.get('capabilities')),
       200,
     )
   })
@@ -69,7 +77,7 @@ export function createNotificationsRouter({ service, getUserId }: NotificationsR
   // 未读数是静态路径，与 `POST /:id/read` 不冲突（后者只注册了 POST）。放在通配参数路由
   // 之前是惯例：将来若加 `GET /:id`，这里不必依赖注册顺序的巧合。
   app.get('/unread-count', async (c) => {
-    return c.json(await service.getUnreadCount(c.get('userId'), c.get('includeRental')), 200)
+    return c.json(await service.getUnreadCount(c.get('userId'), c.get('capabilities')), 200)
   })
 
   app.post('/:id/read', async (c) => {
@@ -77,7 +85,7 @@ export function createNotificationsRouter({ service, getUserId }: NotificationsR
     if (!id) return c.json(errorBody('NOTIFICATION_NOT_FOUND', '通知不存在'), 404)
 
     try {
-      return c.json(await service.markRead(c.get('userId'), id, c.get('includeRental')), 200)
+      return c.json(await service.markRead(c.get('userId'), id, c.get('capabilities')), 200)
     } catch (error) {
       return toErrorResponse(c, error)
     }

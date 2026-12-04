@@ -23,6 +23,7 @@ import {
 } from '@fish/contracts/chat/schema'
 import type { ListingType } from '@fish/contracts/listings/schema'
 import {
+  GROWTH_NOTIFICATION_HEADER,
   NOTIFICATION_ROUTES,
   RENTAL_NOTIFICATION_HEADER,
 } from '@fish/contracts/notifications/routes'
@@ -212,7 +213,10 @@ export async function markConversationRead(conversationId: string): Promise<Conv
 
 /* ------------------------------------------------------------ 通知 */
 
-const notificationHeaders = { [RENTAL_NOTIFICATION_HEADER]: '1' }
+const notificationHeaders = {
+  [RENTAL_NOTIFICATION_HEADER]: '1',
+  [GROWTH_NOTIFICATION_HEADER]: '1',
+}
 
 export async function fetchNotifications(cursor?: string): Promise<NotificationListResponse> {
   const payload = await apiRequest(NOTIFICATION_ROUTES.base, {
