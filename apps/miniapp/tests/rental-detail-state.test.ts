@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { canBookRental, rentalTopNotice } from '../src/pkg-rental/pages/rental-detail/state'
+import {
+  canBookRental,
+  rentalCalendarDateIntent,
+  rentalTopNotice,
+} from '../src/pkg-rental/pages/rental-detail/state'
 
 describe('出租详情预约判定与顶部状态文案', () => {
   test('非出租人视角下 moderationStatus 为 null 或 APPROVED 允许预约，其余拒绝分支全部拦截', () => {
@@ -61,4 +65,11 @@ describe('出租详情预约判定与顶部状态文案', () => {
       }),
     ).toBeNull()
   })
+})
+
+test('页内日历优先调整合法归还日，保留已选取物日', () => {
+  const day = { selectingEnd: true, embedded: true, validStart: true, validReturn: true }
+  expect(rentalCalendarDateIntent(day)).toBe('return')
+  expect(rentalCalendarDateIntent({ ...day, validReturn: false })).toBe('pickup')
+  expect(rentalCalendarDateIntent({ ...day, validReturn: false, embedded: false })).toBeNull()
 })

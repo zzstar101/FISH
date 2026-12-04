@@ -154,11 +154,11 @@ describe('txStageView —— ③ 已接受、待面交', () => {
     // 成交价取交易行（15000），不是挂价（18000）
     expect(seller?.bubble?.amountCents).toBe(15000)
     expect(seller?.bubble?.actions).toEqual([
-      { label: '查看交易', variant: 'ghost', action: { kind: 'orders' } },
+      { label: '查看交易', variant: 'ghost', action: { kind: 'code', transactionId: 'txn_1' } },
       { label: '打开交易码', variant: 'primary', action: { kind: 'code', transactionId: 'txn_1' } },
     ])
     expect(buyer?.bubble?.actions).toEqual([
-      { label: '查看交易', variant: 'ghost', action: { kind: 'orders' } },
+      { label: '查看交易', variant: 'ghost', action: { kind: 'code', transactionId: 'txn_1' } },
       { label: '开启扫码', variant: 'primary', action: { kind: 'scan' } },
     ])
   })

@@ -1,3 +1,25 @@
+import type { GrowthCheckinResponse, GrowthOverview } from '@fish/contracts/growth/schema'
+
+export type SavedCheckin = {
+  basedOn: Pick<GrowthOverview, 'checkin'>
+  receipt: GrowthCheckinResponse
+  day: number
+}
+
+export function shanghaiCheckinDay(nowMs: number): number {
+  return Math.floor((nowMs + 8 * 60 * 60 * 1000) / 86_400_000)
+}
+
+export function currentCheckinReceipt(
+  saved: SavedCheckin | null,
+  overview: Pick<GrowthOverview, 'checkin'> | null,
+  nowMs: number,
+) {
+  return saved && saved.basedOn === overview && saved.day === shanghaiCheckinDay(nowMs)
+    ? saved.receipt
+    : null
+}
+
 export type CheckinWeekDay = {
   day: number
   complete: boolean

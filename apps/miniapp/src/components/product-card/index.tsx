@@ -309,7 +309,13 @@ export default function ProductCard({
         */}
         {seller ? (
           <View className="pcard__seller" onClick={handleOpenSeller}>
-            <UserAvatar className="pcard__avatar" src={seller.avatarUrl} lazyLoad />
+            <UserAvatar
+              className="pcard__avatar"
+              frame={seller.pass?.avatarFrame}
+              frameSize="compact"
+              src={seller.avatarUrl}
+              lazyLoad
+            />
             <Text className="pcard__who">{seller.nickname}</Text>
             {seller.pass ? (
               <Text className={`pcard__level pcard__level--lv${seller.pass.tier}`}>

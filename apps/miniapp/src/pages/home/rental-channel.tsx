@@ -3,6 +3,7 @@ import { Button, Image, Input, ScrollView, Text, View } from '@tarojs/components
 import { ICONS } from '@/assets/lib-icons'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
+import UserAvatar from '@/components/user-avatar'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { formatRentalAvailability, RENTAL_PRODUCT_TYPES } from '@/features/rental/product-types'
 import { conditionLabel } from '@/lib/listing-labels'
@@ -168,7 +169,6 @@ export function RentalFilters({
 
 function RentalGalleryCard({ item, onOpen }: { item: RentalCard; onOpen: (id: string) => void }) {
   const avail = formatRentalAvailability(item.nextAvailableDate)
-  const initial = item.owner.nickname.trim().slice(0, 1) || '鱼'
 
   return (
     <View className="home__rcard" onClick={() => onOpen(item.id)}>
@@ -203,17 +203,13 @@ function RentalGalleryCard({ item, onOpen }: { item: RentalCard; onOpen: (id: st
             {item.minDays}–{item.maxDays}天 · {conditionLabel(item.condition)}
           </Text>
           <View className="home__rcard-owner">
-            <View className="home__rcard-av">
-              {item.owner.avatarUrl ? (
-                <Image
-                  className="home__rcard-av-img"
-                  src={item.owner.avatarUrl}
-                  mode="aspectFill"
-                />
-              ) : (
-                <Text className="home__rcard-av-ch">{initial}</Text>
-              )}
-            </View>
+            <UserAvatar
+              className="home__rcard-av"
+              frame={item.owner.pass?.avatarFrame}
+              frameSize="compact"
+              src={item.owner.avatarUrl}
+              lazyLoad
+            />
             <Text className="home__rcard-owner-name">{item.owner.nickname}</Text>
             {item.owner.authStatus === 'VERIFIED' ? (
               <View className="home__rcard-verified" />

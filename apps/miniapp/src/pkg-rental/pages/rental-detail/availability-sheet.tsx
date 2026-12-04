@@ -11,6 +11,7 @@ import { fetchRentalAvailability } from '@/features/rental/orders-api'
 import { formatAmount } from '@/lib/money'
 import { availableReturns, pickupMonthQuery } from './availability'
 import RentalCalendar, { rentalMonth } from './calendar'
+import { rentalCalendarDateIntent } from './state'
 import './availability-sheet.scss'
 
 export default function AvailabilitySheet({
@@ -154,22 +155,8 @@ export default function AvailabilitySheet({
     }
   }
 
-  function selectDate(date: string) {
-    if (selectingEnd) {
-      const validEnd = Boolean(
-        returnRange && date >= returnRange.earliest && date <= returnRange.latest,
-      )
-      if (embedded && (endDateExclusive || !validEnd) && starts?.has(date)) {
-        const range = starts.get(date)
-        if (!range) return
-        setStartDate(date)
-        setEndDate('')
-        onSelectionChange?.(null)
-        setDisplayDate(range.earliest)
-        setSelectingEnd(true)
-        return
-      }
-      if (!validEnd) return
+  function selectDate(date: string, intent: 'pickup' | 'return') {
+    if (intent === 'return') {
       setEndDate(date)
       onSelectionChange?.({ startDate, endDateExclusive: date })
       return
@@ -255,13 +242,12 @@ export default function AvailabilitySheet({
             const validReturn = Boolean(
               returnRange && date >= returnRange.earliest && date <= returnRange.latest,
             )
-            const enabled = selectingEnd
-              ? embedded
-                ? endDateExclusive
-                  ? validStart || validReturn
-                  : validReturn || validStart
-                : validReturn
-              : validStart
+            const intent = rentalCalendarDateIntent({
+              selectingEnd,
+              embedded,
+              validStart,
+              validReturn,
+            })
             const isStart = Boolean(startDate && date === startDate)
             const isEnd = Boolean(endDateExclusive && date === endDateExclusive)
             const selected = isStart || isEnd
@@ -285,11 +271,11 @@ export default function AvailabilitySheet({
                 key={date}
                 id={`rental-day-${date}`}
                 className={`rd-av__day${rangeClass}`}
-                disabled={!enabled}
+                disabled={intent === null}
                 aria-label={date}
                 aria-pressed={selected}
                 onClick={() => {
-                  if (enabled) selectDate(date)
+                  if (intent) selectDate(date, intent)
                 }}
               >
                 {Number(date.slice(8))}

@@ -15,6 +15,7 @@ import { markWishesDirty } from '@/features/wish/refresh'
 import { categoryLabel, WISH_CATEGORIES } from '@/lib/listing-labels'
 import { isApiError } from '@/lib/request'
 import { routeParam } from '@/lib/route-param'
+import { POOL_MIN_COUNT } from '@/lib/wish-pool'
 import type { MockWish } from '@/mock/types'
 import './index.scss'
 
@@ -263,6 +264,12 @@ export default function WishPublish() {
             placeholder="成色要求、可接受的替代型号、面交时间…"
             onInput={(event) => setDescription(event.detail.value)}
           />
+        </View>
+
+        <View className="wp__field">
+          <Text className="wp__sw-sub">
+            同一关键词和分类至少有 {POOL_MIN_COUNT} 位同学求购时，会以汇总形式公开展示。
+          </Text>
         </View>
 
         {/* ---------------- 匹配偏好 ---------------- */}

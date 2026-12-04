@@ -932,16 +932,6 @@ $home-catnav-height: 96px;
   flex-shrink: 0;
 }
 
-.home__rcard-av-img {
-  width: 100%;
-  height: 100%;
-}
-
-.home__rcard-av-ch {
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-}
-
 .home__rcard-owner-name {
   @include ellipsis;
   font-size: var(--fs-2xs);

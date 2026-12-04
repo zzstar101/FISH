@@ -145,7 +145,6 @@ export type TxBarTone = 'is-plain' | 'is-warn' | 'is-pending' | 'is-ok'
 /** 动作区的语义：点它到底做什么。组件按 `kind` 分流，纯函数不碰 Taro。 */
 export type TxBarAction =
   | { kind: 'listing' }
-  | { kind: 'orders' }
   | { kind: 'confirm'; amountCents: number | null }
   /** 卖家拒绝买家的面交申请（只写一条 `tx.rejected` 消息，商品仍在售） */
   | { kind: 'reject' }
@@ -561,7 +560,7 @@ export function txStageView(input: {
       amountCents: currentTx.amountCents,
       detail: `${confirmationProgress} · ${ownConfirmation ? '等待对方完成确认' : '请完成本方确认'}`,
       actions: [
-        { label: '查看交易', variant: 'ghost', action: { kind: 'orders' } },
+        { label: '查看交易', variant: 'ghost', action: { kind: 'code', transactionId } },
         {
           label: role === 'seller' ? '打开交易码' : '开启扫码',
           variant: 'primary',

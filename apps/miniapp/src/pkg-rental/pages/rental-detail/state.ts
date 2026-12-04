@@ -31,3 +31,14 @@ export function rentalTopNotice(input: RentalVisibilityState): string | null {
   if (input.status !== 'ACTIVE') return '当前已下架，其他用户看不到这件出租'
   return null
 }
+
+export function rentalCalendarDateIntent(input: {
+  selectingEnd: boolean
+  embedded: boolean
+  validStart: boolean
+  validReturn: boolean
+}): 'pickup' | 'return' | null {
+  if (input.selectingEnd && input.validReturn) return 'return'
+  if ((!input.selectingEnd || input.embedded) && input.validStart) return 'pickup'
+  return null
+}

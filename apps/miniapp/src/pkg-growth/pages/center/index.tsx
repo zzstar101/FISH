@@ -1,5 +1,4 @@
 import { COSMETIC_CATALOG } from '@fish/contracts/growth/cosmetics'
-import type { GrowthCheckinResponse, GrowthOverview } from '@fish/contracts/growth/schema'
 import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import { useRef, useState } from 'react'
@@ -12,7 +11,12 @@ import { campusPassSkin } from '@/features/profile/campus-pass'
 import { checkIn, fetchGrowth } from '../../api'
 import { GrowthPageShell, GrowthReadState } from '../../page-shell'
 import { errorMessage, useGrowthData } from '../../use-growth-data'
-import { checkinWeek } from './checkin-week'
+import {
+  checkinWeek,
+  currentCheckinReceipt,
+  type SavedCheckin,
+  shanghaiCheckinDay,
+} from './checkin-week'
 import '@/components/campus-pass-card/index.scss'
 
 function Center({ userId }: { userId: string }) {
@@ -20,12 +24,8 @@ function Center({ userId }: { userId: string }) {
   const { user: authUser } = useAuth()
   const dataRef = useRef(data)
   dataRef.current = data
-  const [saved, setSaved] = useState<{
-    basedOn: GrowthOverview
-    receipt: GrowthCheckinResponse
-  } | null>(null)
-  const receipt =
-    saved && data && (saved.basedOn === data || !data.checkin.checkedInToday) ? saved.receipt : null
+  const [saved, setSaved] = useState<SavedCheckin | null>(null)
+  const receipt = currentCheckinReceipt(saved, data, Date.now())
   const hidden = useRef(false)
   useDidHide(() => {
     hidden.current = true
@@ -41,12 +41,13 @@ function Center({ userId }: { userId: string }) {
 
   async function submit() {
     if (!dataRef.current || checkRunning.current || !current()) return
+    const day = shanghaiCheckinDay(Date.now())
     checkRunning.current = true
     setChecking(true)
     try {
       const result = await checkIn()
       if (!current()) return
-      if (dataRef.current) setSaved({ basedOn: dataRef.current, receipt: result })
+      if (dataRef.current) setSaved({ basedOn: dataRef.current, receipt: result, day })
       void Taro.showToast({
         title: result.alreadyCheckedIn
           ? '今日已签到'

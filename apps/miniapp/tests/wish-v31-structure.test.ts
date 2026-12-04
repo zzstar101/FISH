@@ -55,3 +55,11 @@ describe('晴光锦鲤许愿池', () => {
     expect(consumeWishesDirty()).toBe(false)
   })
 })
+
+test('提交愿望前提示公开聚合的字段和触发条件', async () => {
+  const source = await Bun.file(
+    new URL('../src/pkg-social/pages/wish-publish/index.tsx', import.meta.url),
+  ).text()
+  expect(source).toContain('同一关键词和分类至少有 {POOL_MIN_COUNT} 位同学求购时')
+  expect(source.indexOf('会以汇总形式公开展示')).toBeLessThan(source.indexOf('发布愿望</Text>'))
+})

@@ -4202,14 +4202,6 @@ export default function Conversation() {
   ) => {
     event.stopPropagation()
     if (action.kind === 'listing') return openListing()
-    if (action.kind === 'orders') {
-      const url =
-        conversation.role === 'buyer'
-          ? '/pkg-trade/pages/orders-buy/index'
-          : '/pkg-trade/pages/orders-sell/index'
-      void Taro.navigateTo({ url })
-      return
-    }
     if (action.kind === 'confirm') return confirmProposal(action.amountCents)
     if (action.kind === 'reject') return declineProposal()
     if (action.kind === 'code') return openMeetup(action.transactionId)
