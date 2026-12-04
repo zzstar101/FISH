@@ -958,6 +958,16 @@ hostname（`packages/db/src/seed.ts:405-411`）——生产库正好是 `127.0.0
 
 ### 7.2 日常发布
 
+首次从旧版本升级并启用校园成长记账时，先停止 API 和 Worker，等旧事务结束，从数据库读取并保存带时区、保留微秒的切换时间。按下方脚本发布，让成长回填在迁移之后、恢复写入之前执行。见[校园成长回填步骤](campus-pass-backend-spec.md#6-存量回填与一致性运维)。
+
+将保存的时间赋给当前 shell 的 `cutover`，再运行：
+
+```bash
+sudo FISH_GROWTH_CUTOVER="$cutover" /usr/local/bin/fish-deploy
+```
+
+失败后重跑沿用原值。日常发布继续使用 `sudo /usr/local/bin/fish-deploy`。
+
 ```bash
 #!/usr/bin/env bash
 # 建议存为 /usr/local/bin/fish-deploy，sudo 执行（chmod +x）
@@ -1019,6 +1029,13 @@ REF=${FISH_REF:-origin/main}
 
 # 1) 取代码。放在停服务之前：这一步失败（网络/ref 打错）不该带来任何停机。
 sudo -u fish -H git fetch --all --tags
+GROWTH_BACKFILL=packages/db/src/backfill-growth.ts
+if [ -z "${FISH_GROWTH_CUTOVER:-}" ] &&
+   ! sudo -u fish -H git cat-file -e "HEAD:$GROWTH_BACKFILL" 2>/dev/null &&
+   sudo -u fish -H git cat-file -e "$REF:$GROWTH_BACKFILL" 2>/dev/null; then
+  echo "首次启用校园成长记账，请按 §7.2 停写并记录数据库切换时间，再传入 FISH_GROWTH_CUTOVER。" >&2
+  exit 1
+fi
 sudo -u fish -H git checkout -f "$REF"
 
 # 2) 依赖。不要裁剪 devDependencies，理由见 §4。
@@ -1060,8 +1077,6 @@ curl -fsS http://127.0.0.1:3000/health
 ```
 
 本脚本是**幂等**的：任何一步失败后修好原因重新执行即可，不需要额外回退动作。
-
-首次开启校园成长记账前，先停止 API 和 Worker，等旧事务结束，从数据库读取并保存带时区、保留微秒的切换时间。以 `FISH_GROWTH_CUTOVER` 将原值传入本脚本，成长回填会在迁移后、启动服务前执行。遇到失败时沿用同一时间重跑。常规升级时无需设置该变量。见[校园成长回填步骤](campus-pass-backend-spec.md#6-存量回填与一致性运维)。
 
 第 6 步（#620 起）回填历史图片的列表缩略图：原图与缩略图是**两个独立对象**（不是给原图拼
 `?imageMogr2/...` 查询参数 —— 实测当前生产 CDN 会忽略它并返回原字节），所以只有上传/人工放行时
