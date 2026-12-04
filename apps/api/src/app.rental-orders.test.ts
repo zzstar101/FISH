@@ -32,6 +32,7 @@ import { createDb } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { conversations } from '@fish/db/schema/conversations'
 import { userRestrictions } from '@fish/db/schema/governance'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { notifications } from '@fish/db/schema/notifications'
 import {
@@ -483,15 +484,27 @@ test('重叠接单只赢一单且零部分占用，相邻租期可以接单，�
     Array.from({ length: 4 }, (_, index) => addRentalDays(winner.startDate, index)),
   )
 
+  const faultCancellations = async (actor: TestUserSession) => {
+    const [profile] = await db
+      .select({ count: userGrowthProfiles.faultCancelCount })
+      .from(userGrowthProfiles)
+      .where(eq(userGrowthProfiles.userId, actor.userId))
+    return profile?.count ?? 0
+  }
+  const ownerBefore = await faultCancellations(owner)
   const cancelled = await post(routes.cancel(winner.id), owner)
   expect(RentalOrderSchema.parse(await cancelled.json()).status).toBe('CANCELLED')
+  expect((await post(routes.cancel(winner.id), owner)).status).toBe(200)
+  expect(await faultCancellations(owner)).toBe(ownerBefore + 1)
   expect((await occupancies(listing.id)).map((row) => row.orderId)).toEqual([orderUuid(next.id)])
   const loserActor =
     loser.renterId === encodePublicId(PUBLIC_ID_PREFIX.user, renter.userId) ? renter : otherRenter
+  const loserBefore = await faultCancellations(loserActor)
   expect(
     RentalOrderSchema.parse(await (await post(routes.withdraw(loser.id), loserActor)).json())
       .status,
   ).toBe('WITHDRAWN')
+  expect(await faultCancellations(loserActor)).toBe(loserBefore)
 })
 
 test('最早可租日要求连续满足最短租期，归还当天可再次预约', async () => {

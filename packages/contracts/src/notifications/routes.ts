@@ -10,6 +10,7 @@
  */
 /** 旧客户端按固定类型解析整页，显式声明后才返回租赁通知及对应未读数。 */
 export const RENTAL_NOTIFICATION_HEADER = 'X-Fish-Rental-Notifications'
+export const GROWTH_NOTIFICATION_HEADER = 'X-Fish-Growth-Notifications'
 
 export const NOTIFICATION_ROUTES = {
   /** GET 本人的通知列表（`created_at DESC, id DESC`，`limit` 默认 20 / 上限 50）。 */
