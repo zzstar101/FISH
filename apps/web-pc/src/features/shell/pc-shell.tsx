@@ -12,9 +12,9 @@ import { TopBar } from './top-bar'
  */
 export function PcShell({ children }: { children?: ReactNode }) {
   return (
-    <div className="min-h-dvh">
+    <div className="pc-canvas-c-plus min-h-dvh">
       <TopBar />
-      <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[232px_minmax(0,1fr)] gap-7 px-8 py-7">
+      <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[244px_minmax(0,1fr)] gap-7 px-8 py-7">
         <SideNav />
         <main className="min-w-0">{children === undefined ? <Outlet /> : children}</main>
       </div>

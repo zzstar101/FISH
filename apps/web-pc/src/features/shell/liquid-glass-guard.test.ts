@@ -16,7 +16,8 @@ const shell = await Bun.file(new URL('./pc-shell.tsx', import.meta.url)).text()
 
 /** 取选择器对应的规则块；选择器可能只是选择器列表里的一项。 */
 function rule(selector: string, source = styles): string {
-  const pattern = new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^{}]*\\{[^}]*\\}`)
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp(`${escaped}(?![\\w-])[^{}]*\\{[^}]*\\}`)
   return source.match(pattern)?.[0] ?? ''
 }
 
@@ -40,6 +41,10 @@ test('.pc-glass 不声明会让折射静默失效的属性', () => {
   // 未分层规则会盖掉组件上的 Tailwind 类，顶栏会失去 sticky。
   expect(surface).not.toContain('position')
   expect(surface).not.toContain('z-index')
+})
+
+test('.pc-glass-l 独立保留方案指定的磨砂效果', () => {
+  expect(rule('.pc-glass-l')).toContain('backdrop-filter')
 })
 
 test('.pc-glass 位于 components 层内，Tailwind 工具类才能覆盖它', () => {

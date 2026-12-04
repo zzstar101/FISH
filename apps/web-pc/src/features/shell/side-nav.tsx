@@ -2,7 +2,6 @@ import { LiquidGlassLayer } from '@fish/ui/liquid-glass'
 import { Link } from '@tanstack/react-router'
 import {
   Bookmark,
-  Compass,
   Heart,
   History,
   Home,
@@ -15,6 +14,8 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useAdminMe } from '../../features/admin/admin-queries'
+import { NativeAdCard } from '../../features/ads/native-ad-card'
+import { useDismissNativeAd, useNativeAds } from '../../features/ads/queries'
 import { useAuth } from '../auth/auth-provider'
 import { RENTAL_ENTRY_ENABLED } from '../rental/flag'
 
@@ -49,6 +50,9 @@ export function SideNav() {
   // 管理后台入口按服务端身份展示（#467）：`/admin/me` 对非管理员 403，入口不渲染。
   const adminMe = useAdminMe(me !== null)
   const isAdmin = adminMe.data !== undefined
+  const sidebarAds = useNativeAds('pc_sidebar')
+  const dismissSidebarAd = useDismissNativeAd('pc_sidebar')
+  const sidebarAd = sidebarAds.data?.[0]
 
   return (
     <aside className="sticky top-24 self-start">
@@ -94,17 +98,11 @@ export function SideNav() {
         </nav>
       </div>
 
-      <div className="mt-7 rounded-2xl border border-white/70 bg-white/72 p-4 backdrop-blur-md">
-        <div className="flex items-center gap-2 font-semibold text-sm">
-          <Compass className="size-4 text-brand" />
-          当前进度
+      {sidebarAd ? (
+        <div className="mt-6">
+          <NativeAdCard ad={sidebarAd} onDismiss={() => dismissSidebarAd.mutate(sidebarAd.id)} />
         </div>
-        <p className="mt-2 text-ink-2 text-xs leading-5">
-          当前已接通登录、PC Web
-          外壳、首页商品流、搜索筛选、商品详情、消息中心、发布、通知、个人中心与订单、许愿墙与匹配、
-          我的收藏、我的关注、我的评论、浏览记录、他人主页、举报与我的举报。
-        </p>
-      </div>
+      ) : null}
     </aside>
   )
 }
