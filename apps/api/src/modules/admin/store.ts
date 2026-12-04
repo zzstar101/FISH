@@ -295,6 +295,7 @@ export type ListListingsCriteria = {
 }
 
 export type ListAuditLogsCriteria = {
+  includeAdEvents: boolean
   actorId: string | undefined
   action: AdminAuditAction | undefined
   targetType: AdminAuditTargetType | undefined
@@ -942,6 +943,11 @@ export function createSqlAdminStore(db: Db, moderation: ModerationStore): AdminS
 
     async listAuditLogs(criteria) {
       const conditions: SQL[] = []
+      // 旧管理台按固定动作与目标类型解析整页，在分页前排除它无法读取的广告记录。
+      if (!criteria.includeAdEvents) {
+        conditions.push(sql`${adminAuditLogs.action} <> 'AD_STATUS_CHANGED'`)
+        conditions.push(sql`${adminAuditLogs.targetType} <> 'NATIVE_AD_SLOT'`)
+      }
       if (criteria.actorId) conditions.push(eq(adminAuditLogs.actorUserId, criteria.actorId))
       if (criteria.action) conditions.push(eq(adminAuditLogs.action, criteria.action))
       if (criteria.targetType) conditions.push(eq(adminAuditLogs.targetType, criteria.targetType))

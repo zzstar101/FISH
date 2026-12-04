@@ -110,6 +110,7 @@ export type AdminListingListQuery = {
 }
 
 export type AdminAuditLogListQuery = {
+  includeAdEvents?: '1'
   actorId?: string
   action?: AdminAuditAction
   targetType?: AdminAuditTargetType
@@ -665,6 +666,7 @@ export function createAdminService({
       const rows = await store.listAuditLogs({
         actorId: query.actorId ? decodePublicId(PUBLIC_ID_PREFIX.user, query.actorId) : undefined,
         action: query.action,
+        includeAdEvents: query.includeAdEvents === '1',
         targetType: query.targetType,
         targetId: targetId?.id,
         targetTable: targetId?.table,

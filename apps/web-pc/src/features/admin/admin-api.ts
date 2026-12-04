@@ -518,6 +518,7 @@ export type AdminAuditFilters = {
 
 export function adminAuditPath(filters: AdminAuditFilters, cursor?: string): string {
   return adminQueryPath(ADMIN_ROUTES.auditLogs, {
+    includeAdEvents: '1',
     actorId: filters.actorId,
     action: filters.action,
     targetType: filters.targetType,
