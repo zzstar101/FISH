@@ -26,7 +26,7 @@ function latestSnapshot(): Snapshot {
 }
 
 /**
- * pgvector 维度的硬约束（原 `packages/db/AGENTS.md` 用文字描述）：
+ * pgvector 维度的硬约束：
  * 1. `embeddings.embedding` 必须是 `vector(1536)`，不能写裸 `vector`（不校验维度、HNSW 也建不了）；
  * 2. `dimensions` 列必须有 `= 1536` 的 CHECK；
  * 3. 第一版不建 ANN 索引 —— 需要真实数据量 + `explain (analyze)` 证据后再加。

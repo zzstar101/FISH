@@ -5,17 +5,10 @@ import { dirname, join, resolve } from 'node:path'
 const ROOT = join(import.meta.dir, '..')
 
 /** 这些文件是 agent 会读的入口；它们的命令与链接必须可执行/可解析。 */
-export const AGENT_DOCS = [
-  'AGENTS.md',
-  'README.md',
-  'apps/miniapp/AGENTS.md',
-  'packages/db/AGENTS.md',
-  'docs/architecture.md',
-  'docs/miniapp-dev-workflow.md',
-] as const
+export const AGENT_DOCS = ['AGENTS.md', 'docs/miniapp-dev-workflow.md'] as const
 
 /** 根指令的上下文预算：超过就说明又在一本正经地复述代码。 */
-export const MAX_ROOT_AGENTS_BYTES = 7000
+export const MAX_ROOT_AGENTS_BYTES = 1200
 
 interface Manifest {
   name: string
@@ -94,6 +87,6 @@ test('agent 文档中的相对链接都能解析', () => {
   expect(brokenRelativeLinks(ROOT, AGENT_DOCS)).toEqual([])
 })
 
-test('根 AGENTS.md 不超过 7000 字节（超过说明又在复述代码）', () => {
+test('根 AGENTS.md 不超过 1200 字节（超过说明又在复述代码）', () => {
   expect(statSync(join(ROOT, 'AGENTS.md')).size).toBeLessThanOrEqual(MAX_ROOT_AGENTS_BYTES)
 })

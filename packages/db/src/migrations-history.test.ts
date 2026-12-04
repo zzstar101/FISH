@@ -32,7 +32,7 @@ function sha256(path: string): string {
 /**
  * 冻结**已合入**的 migration 历史（tag / when / SQL / snapshot 的字节哈希）。
  *
- * 这条规则原先写在 `AGENTS.md` / `packages/db/AGENTS.md`：已合入迁移的 tag、when、
+ * 这条规则原先只是 agent 指令：已合入迁移的 tag、when、
  * 文件内容一个字节都不改，新迁移只能由 `generate` 追加。文字约束容易被忽略，
  * 这里把历史快照变成可执行断言；新迁移不在锁里，因此正常追加不会失败。
  */

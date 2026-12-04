@@ -12,7 +12,8 @@
       "!**/dist",
       "!**/src/routeTree.gen.ts",
       "!packages/db/src/migrations",
-      "!docs/rental-availability-preview.html"
+      "!docs/rental-availability-preview.html",
+      "!artifacts/agent-text-audit/**"
     ]
   },
   "formatter": {

@@ -85,6 +85,7 @@ export function findUnsupportedFishImports(root: string): string[] {
   const specifiers = /(?:from\s+|import\s*)['"](@fish\/[^'"]+)['"]/g
   const failures: string[] = []
   for (const file of files) {
+    if (!existsSync(join(root, file))) continue // 工作区里已删除、尚未提交的文件
     const source = readFileSync(join(root, file), 'utf8')
     for (const match of source.matchAll(specifiers)) {
       const specifier = match[1]
@@ -128,7 +129,9 @@ test('不引入 ESLint / Prettier 配置或依赖', () => {
   for (const manifest of manifests) {
     for (const field of ['dependencies', 'devDependencies'] as const) {
       const deps = manifest[field] ?? {}
-      expect(Object.keys(deps).filter((name) => /^(?:eslint|prettier)(?:$|[-/])/.test(name))).toEqual([])
+      expect(
+        Object.keys(deps).filter((name) => /^(?:eslint|prettier)(?:$|[-/])/.test(name)),
+      ).toEqual([])
     }
   }
   expect(existsSync(join(ROOT, 'eslint.config.js'))).toBe(false)
