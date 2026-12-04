@@ -18,6 +18,29 @@ export type RentalDisputeConversationLookup = {
   failed: boolean
 }
 
+export async function findRentalConversation(
+  listingId: string,
+  counterpartId: string,
+  isCurrent = () => true,
+): Promise<string | null> {
+  const seenCursors = new Set<string>()
+  let cursor: string | undefined
+  while (isCurrent()) {
+    const page = await fetchConversationPage(cursor, 'RENTAL')
+    if (!isCurrent()) return null
+    const matched = page.items.find(
+      (conversation) =>
+        conversation.listingId === listingId && conversation.counterpart.id === counterpartId,
+    )
+    if (matched) return matched.id
+    const next = page.nextCursor
+    if (next === null || seenCursors.has(next)) break
+    seenCursors.add(next)
+    cursor = next
+  }
+  return null
+}
+
 /** 找到 viewer 与订单对方围绕该商品的那条 RENTAL 会话。 */
 export async function findRentalDisputeConversation(
   order: RentalDisputeOrderSummary,
@@ -25,19 +48,8 @@ export async function findRentalDisputeConversation(
 ): Promise<RentalDisputeConversationLookup> {
   const counterpartId = viewerId === order.owner.id ? order.renter.id : order.owner.id
   try {
-    let cursor: string | undefined
-    while (true) {
-      const page = await fetchConversationPage(cursor, 'RENTAL')
-      const matched = page.items.find(
-        (conversation) =>
-          conversation.listingId === order.listingId &&
-          conversation.counterpart.id === counterpartId,
-      )
-      if (matched !== undefined) return { conversationId: matched.id, failed: false }
-      const next = page.nextCursor
-      if (next === null || next === cursor) return { conversationId: null, failed: false }
-      cursor = next
-    }
+    const conversationId = await findRentalConversation(order.listingId, counterpartId)
+    return { conversationId, failed: false }
   } catch (error) {
     reportFailure('租赁争议关联会话读取', error, false)
     return { conversationId: null, failed: true }

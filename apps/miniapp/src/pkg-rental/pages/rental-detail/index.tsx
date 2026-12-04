@@ -9,7 +9,6 @@ import NavBar from '@/components/nav-bar'
 import TopBar from '@/components/top-bar'
 import UserAvatar from '@/components/user-avatar'
 import { useAuth } from '@/features/auth/store'
-import { fetchConversationPage } from '@/features/chat/api'
 import { creditLabel } from '@/features/growth/presentation'
 import {
   fetchRentalDetail,
@@ -17,6 +16,7 @@ import {
   onlineRental,
   RENTAL_LISTING_STATUS_CHANGED,
 } from '@/features/rental/api'
+import { findRentalConversation } from '@/features/rental/disputes-conversation'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { fetchOwnerRentalAvailability } from '@/features/rental/orders-api'
 import { conditionLabel } from '@/lib/listing-labels'
@@ -195,25 +195,11 @@ export default function RentalDetailPage() {
     contactRunningRef.current = true
     setContactBusy(true)
     try {
-      const seenCursors = new Set<string>()
-      let cursor: string | undefined
-      let matchedId: string | null = null
-      for (let pageIndex = 0; pageIndex < 50; pageIndex += 1) {
-        const page = await fetchConversationPage(cursor, 'RENTAL')
-        if (request !== detailRequest.current) return
-        const matched = page.items.find(
-          (conversation) =>
-            conversation.listingId === detail.id && conversation.counterpart.id === detail.owner.id,
-        )
-        if (matched !== undefined) {
-          matchedId = matched.id
-          break
-        }
-        const next = page.nextCursor
-        if (next === null || seenCursors.has(next)) break
-        seenCursors.add(next)
-        cursor = next
-      }
+      const matchedId = await findRentalConversation(
+        detail.id,
+        detail.owner.id,
+        () => request === detailRequest.current,
+      )
       if (request !== detailRequest.current) return
       if (matchedId) {
         await Taro.navigateTo({
