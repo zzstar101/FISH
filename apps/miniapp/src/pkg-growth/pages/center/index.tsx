@@ -1,7 +1,7 @@
 import { COSMETIC_CATALOG } from '@fish/contracts/growth/cosmetics'
 import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CAMPUS_ASSETS } from '@/assets/page-illustrations/campus'
 import UserAvatar from '@/components/user-avatar'
 import { useAuth } from '@/features/auth/store'
@@ -14,13 +14,28 @@ import { errorMessage, useGrowthData } from '../../use-growth-data'
 import {
   checkinWeek,
   currentCheckinReceipt,
+  millisecondsUntilNextCheckinDay,
   type SavedCheckin,
   shanghaiCheckinDay,
 } from './checkin-week'
 import '@/components/campus-pass-card/index.scss'
 
+async function fetchCheckinOverview() {
+  const day = shanghaiCheckinDay(Date.now())
+  const overview = await fetchGrowth()
+  return { day, overview }
+}
+
 function Center({ userId }: { userId: string }) {
-  const { data, error, pending, reload, current } = useGrowthData(userId, fetchGrowth)
+  const {
+    data: snapshot,
+    error,
+    pending,
+    reload,
+    current,
+  } = useGrowthData(userId, fetchCheckinOverview)
+  const data = snapshot?.overview ?? null
+  const [today, setToday] = useState(() => shanghaiCheckinDay(Date.now()))
   const { user: authUser } = useAuth()
   const dataRef = useRef(data)
   dataRef.current = data
@@ -31,10 +46,23 @@ function Center({ userId }: { userId: string }) {
     hidden.current = true
   })
   useDidShow(() => {
+    setToday(shanghaiCheckinDay(Date.now()))
     if (!hidden.current) return
     hidden.current = false
     void reload()
   })
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = () => {
+      timer = setTimeout(() => {
+        setToday(shanghaiCheckinDay(Date.now()))
+        if (!hidden.current) void reload()
+        schedule()
+      }, millisecondsUntilNextCheckinDay(Date.now()))
+    }
+    schedule()
+    return () => clearTimeout(timer)
+  }, [reload])
   const [checking, setChecking] = useState(false)
   const checkRunning = useRef(false)
   const navRunning = useRef(false)
@@ -67,7 +95,7 @@ function Center({ userId }: { userId: string }) {
   }
 
   if (!data) return <GrowthReadState pending={pending} error={error} retry={() => void reload()} />
-  const checked = data.checkin.checkedInToday || receipt !== null
+  const checked = (snapshot?.day === today && data.checkin.checkedInToday) || receipt !== null
   const { totalExp, tier } = receipt?.progress ? receipt : data
   const { progressPercent, lockedByVerification, nextTierMinExp } = receipt?.progress ?? data
   const open = (url: string) => {

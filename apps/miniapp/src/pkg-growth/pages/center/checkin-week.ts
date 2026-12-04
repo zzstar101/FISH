@@ -6,8 +6,15 @@ export type SavedCheckin = {
   day: number
 }
 
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000
+const DAY_MS = 86_400_000
+
 export function shanghaiCheckinDay(nowMs: number): number {
-  return Math.floor((nowMs + 8 * 60 * 60 * 1000) / 86_400_000)
+  return Math.floor((nowMs + SHANGHAI_OFFSET_MS) / DAY_MS)
+}
+
+export function millisecondsUntilNextCheckinDay(nowMs: number): number {
+  return (shanghaiCheckinDay(nowMs) + 1) * DAY_MS - SHANGHAI_OFFSET_MS - nowMs
 }
 
 export function currentCheckinReceipt(

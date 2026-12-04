@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   checkinWeek,
   currentCheckinReceipt,
+  millisecondsUntilNextCheckinDay,
   shanghaiCheckinDay,
 } from '../src/pkg-growth/pages/center/checkin-week'
 
@@ -43,4 +44,10 @@ test('签到回执只覆盖本次概览，上海跨日后可再次签到', () =>
   expect(currentCheckinReceipt(saved, overview, beforeMidnight)).toBe(receipt)
   expect(currentCheckinReceipt(saved, { ...overview }, beforeMidnight)).toBeNull()
   expect(currentCheckinReceipt(saved, overview, beforeMidnight + 1)).toBeNull()
+})
+
+test('常驻成长中心在上海零点安排下一次刷新', () => {
+  const midnight = Date.parse('2026-12-04T16:00:00.000Z')
+  expect(millisecondsUntilNextCheckinDay(midnight - 1)).toBe(1)
+  expect(millisecondsUntilNextCheckinDay(midnight)).toBe(86_400_000)
 })
