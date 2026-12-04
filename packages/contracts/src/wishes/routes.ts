@@ -14,6 +14,7 @@
 export const WISH_ROUTES = {
   base: '/wishes',
   pool: '/wishes/pool',
+  trending: '/wishes/trending',
   detail: (id: string) => `/wishes/${id}`,
   close: (id: string) => `/wishes/${id}/close`,
   fulfill: (id: string) => `/wishes/${id}/fulfill`,

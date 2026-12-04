@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./ads/routes": "./src/ads/routes.ts",
+    "./ads/schema": "./src/ads/schema.ts",
     "./growth/routes": "./src/growth/routes.ts",
     "./growth/schema": "./src/growth/schema.ts",
     "./growth/cosmetics": "./src/growth/cosmetics.ts",

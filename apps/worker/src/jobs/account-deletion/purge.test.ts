@@ -3,6 +3,7 @@ import { DELETED_ACCOUNT_NICKNAME } from '@fish/contracts/account-deletion/schem
 import { createDb, type Db } from '@fish/db/client'
 import { newId } from '@fish/db/ids'
 import { adminAuditLogs } from '@fish/db/schema/admin'
+import { nativeAdSlots, userAdDismissals } from '@fish/db/schema/ads'
 import { aiPolishRequests } from '@fish/db/schema/ai-polish-requests'
 import { comments } from '@fish/db/schema/comments'
 import { conversations } from '@fish/db/schema/conversations'
@@ -214,6 +215,19 @@ async function seedPrivateData(seeded: Seeded): Promise<void> {
   await db
     .insert(userCosmeticUnlocks)
     .values({ userId, cosmeticCode: 'event_card', unlockSource: 'TEST' })
+  const adId = newId()
+  await db.insert(nativeAdSlots).values({
+    id: adId,
+    placement: 'feed_card',
+    imageObjectKey: 'fixture.png',
+    title: '样本',
+    subtitle: '样本副标题',
+    benefitText: '查看详情',
+    sponsorLabel: '推广',
+    targetUrl: '/pages/home/index',
+    createdBy: counterpartyId,
+  })
+  await db.insert(userAdDismissals).values({ userId, adId })
   // #462：订阅消息的授权记账（按 user_id）与投递行（按收件人）都属于本人私域数据。
   await db.insert(subscribeMessageGrants).values([
     { userId, kind: 'CHAT', remaining: 2 },
@@ -363,6 +377,8 @@ describe('到期去标识化：整份隐私清掉，历史证据留下', () => {
     expect(outcome.counts.growthProfiles).toBe(1)
     expect(outcome.counts.growthLedgerEntries).toBe(1)
     expect(outcome.counts.cosmeticUnlocks).toBe(1)
+    expect(outcome.counts.adDismissals).toBe(1)
+    expect(await db.$count(userAdDismissals, eq(userAdDismissals.userId, userId))).toBe(0)
     expect(await db.$count(userGrowthProfiles, eq(userGrowthProfiles.userId, userId))).toBe(0)
     expect(await db.$count(userExpLedger, eq(userExpLedger.userId, userId))).toBe(0)
     expect(await db.$count(userCosmeticUnlocks, eq(userCosmeticUnlocks.userId, userId))).toBe(0)

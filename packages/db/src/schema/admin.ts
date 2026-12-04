@@ -36,6 +36,7 @@ export const adminAuditActionEnum = pgEnum('admin_audit_action', [
   /** #710 RNT-06：管理员强制处置租赁订单（下架 / 终止）。 */
   'RENTAL_ORDER_OVERRIDE',
   /** #694 M8：人工处理存量图片补审（放行 / 拒绝）。 */
+  'AD_STATUS_CHANGED',
   'LEGACY_MEDIA_AUDIT_DECISION',
 ])
 
@@ -53,6 +54,7 @@ export const adminAuditTargetTypeEnum = pgEnum('admin_audit_target_type', [
   'PROFILE_MODERATION_RECORD',
   'REVIEW_MODERATION_RECORD',
   /** #694 M8：存量图片补审记录（legacy_media_audit_items）。 */
+  'NATIVE_AD_SLOT',
   'LEGACY_MEDIA_AUDIT_ITEM',
   /** #710 RNT-06：租赁争议（rental_disputes）。与 `DISPUTE`（交易争议）分开，前缀也不同。 */
   'RENTAL_DISPUTE',

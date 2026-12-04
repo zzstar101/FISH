@@ -118,8 +118,15 @@ export const PROFILE_ERROR_CODES = [
 ] as const
 export type ProfileErrorCode = (typeof PROFILE_ERROR_CODES)[number]
 
+export const rentalSummarySchema = z.object({
+  activeOrderCount: z.number().int().nonnegative(),
+  upcomingHandoverCount: z.number().int().nonnegative(),
+})
+export type RentalSummary = z.infer<typeof rentalSummarySchema>
+
 export const profileResponseSchema = z.object({
   growth: GrowthOverviewSchema.optional(),
+  rentalSummary: rentalSummarySchema.optional(),
   /** 认证域的 Me（requireAuth 产出）：头像、昵称、认证状态都在这里。 */
   user: MeSchema,
   stats: profileStatsSchema,

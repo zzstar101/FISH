@@ -96,6 +96,7 @@ export type AdminRouterOptions = {
    */
   chatModerationRouter?: Hono<{ Variables: AuthVariables }>
   /** 许愿墙待审子路由（#694 M5），同样必须在 catch-all 之前挂载。 */
+  adsRouter?: Hono<{ Variables: AuthVariables }>
   wishModerationRouter?: Hono<{ Variables: AuthVariables }>
   /** 用户资料待审子路由（#694 M5），同样必须在 catch-all 之前挂载。 */
   profileModerationRouter?: Hono<{ Variables: AuthVariables }>
@@ -777,6 +778,7 @@ export function createAdminRouter(options: AdminRouterOptions) {
   if (options.chatModerationRouter) {
     router.route('/chat-moderation', options.chatModerationRouter)
   }
+  if (options.adsRouter) router.route('/ads', options.adsRouter)
   if (options.wishModerationRouter) {
     router.route('/wishes/moderation', options.wishModerationRouter)
   }

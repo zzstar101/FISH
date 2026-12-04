@@ -13,6 +13,7 @@ import { HealthResponseSchema } from '@fish/contracts/system/health'
 import type { UserPresence } from '@fish/contracts/users/schema'
 import { VIEW_HISTORY_ROUTES } from '@fish/contracts/view-history/routes'
 import { VISUAL_QUERY_PRESIGN_EXPIRES_SECONDS } from '@fish/contracts/visual/schema'
+import { WISH_ROUTES } from '@fish/contracts/wishes/routes'
 import { createDb } from '@fish/db/client'
 import { countListingEmbeddingsByModel } from '@fish/db/embedding-store'
 import {
@@ -51,6 +52,8 @@ import { createOptionalIdentityDeletionGuard } from './modules/account-deletion/
 import { createAccountDeletionModule } from './modules/account-deletion/router'
 import { isAccountDeletionBlockedWrite } from './modules/account-deletion/write-policy'
 import { createAdminModule } from './modules/admin/module'
+import { createAdsRouter } from './modules/ads/router'
+import { createAdsService } from './modules/ads/service'
 import { createAiPolishModule } from './modules/ai/module'
 import {
   createDevEmailVerificationProvider,
@@ -184,6 +187,7 @@ import { createSqlWishModerationStore } from './modules/wishes/moderation-store'
 import { createWishesRouter } from './modules/wishes/router'
 import { createWishService } from './modules/wishes/service'
 import { createSqlWishStore } from './modules/wishes/store'
+import { createTrendingWishes } from './modules/wishes/trending'
 import { createDefaultLatencyRecorder } from './observability/latency'
 import { createRecommendationProcessMetrics } from './observability/recommendation-metrics'
 import { API_VERSION } from './version'
@@ -613,6 +617,16 @@ export function createApp(
   //
   // `createModeration` 是工厂而非实例：每次 confirm 现绑一个 provider，注入的 `loadImage`
   // 直接回放本次已经读到的字节，对象存储只读一次（provider 内部重试只重放 IMS 调用）。
+  const ads = createAdsService(db, storage)
+  app.route(
+    '/',
+    createAdsRouter({
+      service: ads,
+      resolveViewerId: auth.resolveViewerId,
+      requireAuth: auth.requireAuth,
+    }),
+  )
+
   const uploadService = createUploadService({
     storage,
     mediaObjects,
@@ -900,12 +914,15 @@ export function createApp(
       { loadImage: () => Promise.reject(new Error('wish moderation does not read images')) },
     ),
   )
+  const trendingWishes = createTrendingWishes(db)
+  app.get(WISH_ROUTES.trending, trendingWishes.handle)
   const wishStore = createSqlWishStore(db)
   const wishMatchQueue = createDbWishMatchQueue(db)
   const wishService = createWishService({
     store: wishStore,
     matchQueue: wishMatchQueue,
     moderation: wishModerationPolicy,
+    onPoolChanged: trendingWishes.invalidate,
   })
   const wishes = createWishesRouter({
     store: wishStore,
@@ -1206,6 +1223,7 @@ export function createApp(
   const reviewModerationService = createReviewModerationService({ store: reviewModerationStore })
   const admin = createAdminModule({
     db,
+    ads,
     storage,
     chatModeration: chatModerationService,
     wishModeration: wishModerationService,

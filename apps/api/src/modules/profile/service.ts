@@ -174,19 +174,22 @@ export function createProfileService({
   return {
     async getProfile(me) {
       const userId = decodePublicId(PUBLIC_ID_PREFIX.user, me.id)
-      const [stats, listingRows, wishRows, txRows, pending, growth] = await Promise.all([
-        store.stats(userId),
-        store.ownListings(userId, PROFILE_LIST_LIMIT),
-        store.ownWishes(userId, PROFILE_LIST_LIMIT),
-        store.ownTransactions(userId, PROFILE_LIST_LIMIT),
-        store.findPendingProfileChange(userId),
-        readGrowth?.(userId),
-      ])
+      const [stats, listingRows, wishRows, txRows, pending, growth, rentalSummary] =
+        await Promise.all([
+          store.stats(userId),
+          store.ownListings(userId, PROFILE_LIST_LIMIT),
+          store.ownWishes(userId, PROFILE_LIST_LIMIT),
+          store.ownTransactions(userId, PROFILE_LIST_LIMIT),
+          store.findPendingProfileChange(userId),
+          readGrowth?.(userId),
+          store.rentalSummary?.(userId),
+        ])
 
       return profileResponseSchema.parse({
         user: me,
         stats,
         growth,
+        ...(rentalSummary ? { rentalSummary } : {}),
         // 决策 C（#6 冻结口径）：单行脏数据记日志跳过，不让整个 /profile 打不开。
         listings: listingRows
           .map((row) => toListingCard(row, row.coverObjectKey, storage))

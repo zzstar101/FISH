@@ -14,6 +14,7 @@ import {
   FeedbackIdSchema,
   ListingIdSchema,
   ModerationRecordIdSchema,
+  NativeAdSlotIdSchema,
   ProfileModerationRecordIdSchema,
   RentalDisputeIdSchema,
   ReportIdSchema,
@@ -153,6 +154,7 @@ export const AdminAuditTargetTypeSchema = z.enum([
   'PROFILE_MODERATION_RECORD',
   'REVIEW_MODERATION_RECORD',
   /** #710 RNT-06：租赁争议（`rdp_`）。与交易争议的 `DISPUTE`（`dsp_`）分开。 */
+  'NATIVE_AD_SLOT',
   'RENTAL_DISPUTE',
 ])
 export type AdminAuditTargetType = z.infer<typeof AdminAuditTargetTypeSchema>
@@ -170,6 +172,7 @@ export const AdminAuditTargetIdSchema = z.union([
   ProfileModerationRecordIdSchema,
   ReviewModerationRecordIdSchema,
   RentalDisputeIdSchema,
+  NativeAdSlotIdSchema,
 ])
 
 const auditTargetIdByType = {
@@ -184,6 +187,7 @@ const auditTargetIdByType = {
   WISH_MODERATION_RECORD: WishModerationRecordIdSchema,
   PROFILE_MODERATION_RECORD: ProfileModerationRecordIdSchema,
   REVIEW_MODERATION_RECORD: ReviewModerationRecordIdSchema,
+  NATIVE_AD_SLOT: NativeAdSlotIdSchema,
   RENTAL_DISPUTE: RentalDisputeIdSchema,
 } satisfies Record<AdminAuditTargetType, (typeof AdminAuditTargetIdSchema.options)[number]>
 
@@ -393,6 +397,7 @@ export const AdminAuditActionSchema = z.enum([
   /** #710 RNT-06：管理员查看租赁争议证据（同一管理员 + 同一争议只记首次）。 */
   'RENTAL_EVIDENCE_VIEWED',
   /** #710 RNT-06：管理员强制处置租赁订单（下架 / 终止）。 */
+  'AD_STATUS_CHANGED',
   'RENTAL_ORDER_OVERRIDE',
 ])
 export type AdminAuditAction = z.infer<typeof AdminAuditActionSchema>

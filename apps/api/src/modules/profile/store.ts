@@ -1,4 +1,5 @@
 import type { ListingCard } from '@fish/contracts/listings/schema'
+import { type RentalSummary, rentalSummarySchema } from '@fish/contracts/profile/schema'
 import type { Db } from '@fish/db/client'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
@@ -93,6 +94,7 @@ export interface ProfilePendingRow {
 }
 
 export interface ProfileStore {
+  rentalSummary?(userId: string): Promise<RentalSummary>
   stats(userId: string): Promise<ProfileStatsRow>
   ownListings(userId: string, limit: number): Promise<ProfileListingRow[]>
   ownWishes(userId: string, limit: number): Promise<ProfileWishRow[]>
@@ -145,6 +147,20 @@ function rowsOf(result: unknown): Record<string, unknown>[] {
 
 export function createSqlProfileStore(db: Db): ProfileStore {
   return {
+    async rentalSummary(userId) {
+      const [summary] = await db.execute<RentalSummary>(sql`
+        SELECT count(*)::int AS "activeOrderCount",
+          count(*) FILTER (WHERE
+            (status = 'ACCEPTED' AND (first_pickup_confirmed_at IS NOT NULL OR end_date_exclusive > (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date))
+            OR (status = 'IN_USE' AND returned_at IS NULL)
+          )::int AS "upcomingHandoverCount"
+        FROM rental_orders
+        WHERE (owner_id = ${userId} OR renter_id = ${userId})
+          AND (status IN ('ACCEPTED', 'IN_USE') OR (status = 'REQUESTED' AND expires_at > statement_timestamp()))
+      `)
+      if (!summary) throw new Error('租赁档期统计缺失')
+      return rentalSummarySchema.parse(summary)
+    },
     async stats(userId) {
       // 统计口径必须与列表口径一致，否则个人中心会出现「统计 N 条、列表 M 条」的自相矛盾。
       // 只跟着 ownWishes 的**可表示性**过滤（category 非空）走：预算为 NULL 的愿望是真实

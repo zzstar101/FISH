@@ -1,6 +1,8 @@
 import type { Db } from '@fish/db/client'
 import type { MiddlewareHandler } from 'hono'
 import type { LatencyRecorder } from '../../observability/latency'
+import { createAdminAdsRouter } from '../ads/router'
+import type { createAdsService } from '../ads/service'
 import type { AuthVariables } from '../auth/middleware'
 import { createDisputesRouter } from '../disputes/router'
 import { createDisputeService } from '../disputes/service'
@@ -51,6 +53,7 @@ import { createSqlAdminStore } from './store'
  */
 export function createAdminModule(options: {
   db: Db
+  ads?: ReturnType<typeof createAdsService>
   storage: MediaStorage
   requireAuth: MiddlewareHandler<{ Variables: AuthVariables }>
   governance: GovernanceService
@@ -133,6 +136,7 @@ export function createAdminModule(options: {
           requireAdmin,
         })
       : undefined,
+    adsRouter: options.ads ? createAdminAdsRouter(options.ads) : undefined,
     wishModerationRouter: options.wishModeration
       ? createWishModerationRouter({
           service: options.wishModeration,
