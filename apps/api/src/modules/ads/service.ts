@@ -1,9 +1,10 @@
-import type {
-  AdPlacement,
-  AdStatus,
-  CreateNativeAd,
-  NativeAdSlot,
-  UpdateNativeAd,
+import {
+  type AdPlacement,
+  type AdStatus,
+  type CreateNativeAd,
+  type NativeAdSlot,
+  NativeAdTargetSchema,
+  type UpdateNativeAd,
 } from '@fish/contracts/ads/schema'
 import { ALLOWED_IMAGE_MIME, MAX_IMAGE_BYTES } from '@fish/contracts/listings/schema'
 import type { Db } from '@fish/db/client'
@@ -55,12 +56,7 @@ function validateCopy(
   if (result.decision !== 'ALLOW')
     throw new AdError(422, 'AD_COPY_INVALID', '广告文案未通过内容检查')
 
-  const target = input.targetUrl
-  if (target.includes(String.fromCharCode(0)))
-    throw new AdError(422, 'AD_TARGET_INVALID', '请填写小程序页面路径或 HTTPS 链接')
-  const internal = /^\/(?:pages|pkg-[a-z0-9-]+)\/(?:[a-z0-9-]+\/)+index(?:\?[^\s#]+)?$/.test(target)
-  const external = /^https:\/\/[^\s\\]+$/i.test(target) ? URL.parse(target) : null
-  if (!internal && (!external || external.username || external.password))
+  if (!NativeAdTargetSchema.safeParse(input.targetUrl).success)
     throw new AdError(422, 'AD_TARGET_INVALID', '请填写小程序页面路径或 HTTPS 链接')
 }
 

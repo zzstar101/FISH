@@ -1,10 +1,17 @@
-import { type AdPlacement, AdPlacementSchema, type AdStatus } from '@fish/contracts/ads/schema'
+import {
+  type AdPlacement,
+  AdPlacementSchema,
+  type AdStatus,
+  ApprovedAdImageKeySchema,
+  NativeAdTargetSchema,
+} from '@fish/contracts/ads/schema'
 import { Button } from '@fish/ui/button'
 import { Card } from '@fish/ui/card'
 import { Input } from '@fish/ui/input'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { currentSessionGeneration } from '../../lib/session-cache'
 import { uploadListingImage } from '../publish/api'
+import { approvedAdImageKey } from './ad-image'
 import type { AdminNativeAd } from './api'
 import { NativeAdCard } from './native-ad-card'
 import {
@@ -55,6 +62,7 @@ export function AdminAdsPage() {
   const [saving, setSaving] = useState(false)
   const submission = useRef<AbortController | null>(null)
   const [file, setFile] = useState<File | null>(null)
+  const [approvedImage, setApprovedImage] = useState('')
   const [imagePreview, setImagePreview] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [listError, setListError] = useState<string | null>(null)
@@ -85,6 +93,7 @@ export function AdminAdsPage() {
     setEditingAd(null)
     setDraft(emptyDraft)
     setFile(null)
+    setApprovedImage('')
     setImagePreview('')
     setError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -107,6 +116,7 @@ export function AdminAdsPage() {
       dismissible: ad.dismissible,
     })
     setFile(null)
+    setApprovedImage('')
     setImagePreview(ad.imageUrl)
     setError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -116,8 +126,18 @@ export function AdminAdsPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submission.current) return
-    if (!file && !editingAd) {
-      setError('请选择广告图片')
+    const targetUrl = NativeAdTargetSchema.safeParse(draft.targetUrl)
+    if (!targetUrl.success) {
+      setError('请填写小程序页面路径或 HTTPS 链接')
+      return
+    }
+    const selectedKey = approvedImage.trim() ? approvedAdImageKey(approvedImage) : null
+    if (approvedImage.trim() && !selectedKey) {
+      setError('请填写已通过审核的公开原图链接或对象键')
+      return
+    }
+    if (!file && !selectedKey && !editingAd) {
+      setError('请上传广告图片或选用已过审原图')
       return
     }
     const parsedPriority = Number(draft.priority)
@@ -144,15 +164,27 @@ export function AdminAdsPage() {
         subtitle: draft.subtitle.trim(),
         benefitText: draft.benefitText.trim(),
         sponsorLabel: draft.sponsorLabel,
-        targetUrl: draft.targetUrl.trim(),
+        targetUrl: targetUrl.data,
         dismissible: draft.dismissible,
         priority: parsedPriority,
         startsAt,
         endsAt,
       }
-      const imageObjectKey = file
-        ? await uploadListingImage(file, { isCurrent, signal: controller.signal })
-        : undefined
+      let imageObjectKey = selectedKey
+      if (file) {
+        const uploaded = await uploadListingImage(file, { isCurrent, signal: controller.signal })
+        if (!isCurrent()) return
+        const key = ApprovedAdImageKeySchema.safeParse(uploaded)
+        if (!key.success) {
+          revokeObjectUrl()
+          setFile(null)
+          if (fileInputRef.current) fileInputRef.current.value = ''
+          setImagePreview(editingAd?.imageUrl ?? '')
+          setError('新图片尚未通过审核，广告未保存。请改用已过审原图。')
+          return
+        }
+        imageObjectKey = key.data
+      }
       if (!isCurrent()) return
       const fields = imageObjectKey ? { ...baseFields, imageObjectKey } : baseFields
       if (editingAd) {
@@ -278,7 +310,9 @@ export function AdminAdsPage() {
                   revokeObjectUrl()
                   const next = event.target.files?.[0] ?? null
                   setFile(next)
+                  setError(null)
                   if (next) {
+                    setApprovedImage('')
                     const url = URL.createObjectURL(next)
                     objectUrlRef.current = url
                     setImagePreview(url)
@@ -287,8 +321,27 @@ export function AdminAdsPage() {
                   }
                 }}
                 ref={fileInputRef}
-                required={!editingAd}
                 type="file"
+              />
+            </label>
+            <label className="col-span-2 grid gap-1.5 text-sm" htmlFor="native-ad-approved-image">
+              或使用已过审原图
+              <Input
+                id="native-ad-approved-image"
+                maxLength={2048}
+                onChange={(event) => {
+                  setApprovedImage(event.target.value)
+                  setError(null)
+                  if (event.target.value.trim() && file) {
+                    revokeObjectUrl()
+                    setFile(null)
+                    setImagePreview(editingAd?.imageUrl ?? '')
+                    if (fileInputRef.current) fileInputRef.current.value = ''
+                  }
+                }}
+                placeholder="从管理台商品详情复制已过审的原图链接，或填写对象键"
+                type="text"
+                value={approvedImage}
               />
             </label>
             <label className="grid gap-1.5 text-sm">
@@ -322,7 +375,11 @@ export function AdminAdsPage() {
                 <NativeAdCard ad={{ ...draft, imageUrl: imagePreview }} preview />
               </section>
             ) : null}
-            {error ? <p className="col-span-2 text-danger text-sm">{error}</p> : null}
+            {error ? (
+              <p className="col-span-2 text-danger text-sm" role="alert">
+                {error}
+              </p>
+            ) : null}
             <div className="col-span-2 flex items-center gap-2.5">
               <Button disabled={saving}>
                 {saving ? '正在保存…' : editingAd ? '保存修改' : '创建广告'}

@@ -1,3 +1,4 @@
+import { isPublicListingKey } from '@fish/shared/media-keys'
 import { z } from 'zod'
 import { NativeAdSlotIdSchema, UserIdSchema } from '../system/public-id'
 
@@ -38,6 +39,27 @@ const copyText = (max: number) =>
     .min(1)
     .refine((value) => !value.includes(String.fromCharCode(0)), '文案包含无效字符')
     .refine((value) => [...value].length <= max, `最多 ${max} 个字符`)
+
+export const ApprovedAdImageKeySchema = z.string().refine(isPublicListingKey)
+
+export const NativeAdTargetSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine((target) => {
+    if (target.includes(String.fromCharCode(0))) return false
+    if (/^\/(?:pages|pkg-[a-z0-9-]+)\/(?:[a-z0-9-]+\/)+index(?:\?[^\s#]+)?$/.test(target)) {
+      return true
+    }
+    if (!/^https:\/\/[^\s\\]+$/i.test(target)) return false
+    try {
+      const url = new URL(target)
+      return !url.username && !url.password
+    } catch {
+      return false
+    }
+  }, '请填写小程序页面路径或 HTTPS 链接')
 
 export const CreateNativeAdSchema = z.strictObject({
   placement: AdPlacementSchema,
