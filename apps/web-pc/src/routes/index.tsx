@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, LoadingState } from '@fish/ui/states'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { NativeAdCard } from '../features/ads/native-ad-card'
 import { useDismissNativeAd, useNativeAds, useTrendingWishes } from '../features/ads/queries'
+import { useAuth } from '../features/auth/auth-provider'
 import { AnnouncementBar } from '../features/home/announcement-bar'
 import { PcListingCard } from '../features/listings/listing-card'
 import { useHomeFeed } from '../features/listings/queries'
@@ -19,6 +20,7 @@ type FeedCard = { item: ListingCard; pageIndex: number; position: number }
 const WORKBENCH_CATEGORIES = Object.entries(CATEGORY_LABEL) as [ListingCategory, string][]
 
 function HomePage() {
+  const { me } = useAuth()
   const feed = useHomeFeed()
   const { hiddenIds, hideListing } = useHiddenListings()
   const pages = feed.data?.pages ?? []
@@ -37,6 +39,7 @@ function HomePage() {
   const visibleCards = cards.filter((card) => !hiddenIds.has(card.item.id))
   const requestId = pages[0]?.requestId ?? null
   const feedAd = feedAds.data?.[0]
+  const featured = visibleCards[0]?.item
 
   return (
     <div>
@@ -83,13 +86,23 @@ function HomePage() {
               </Link>
             ))}
           </div>
+          {featured ? (
+            <Link
+              className="mt-4 flex min-w-0 items-center gap-2 text-sm text-brand hover:underline"
+              params={{ listingId: featured.id }}
+              to="/listing/$listingId"
+            >
+              <span className="shrink-0 font-semibold">精选</span>
+              <span className="truncate">{featured.title}</span>
+            </Link>
+          ) : null}
         </div>
 
         <div className="pc-glass-gold flex flex-col justify-between rounded-[28px] p-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="size-2 rounded-full bg-gold-bright" />
-              <h2 className="font-semibold text-base text-gold">许愿回响雷达</h2>
+              <h2 className="font-semibold text-base text-gold-ink">许愿回响雷达</h2>
             </div>
             <Link className="font-medium text-brand text-xs hover:underline" to="/wish">
               去许愿墙 →
@@ -110,7 +123,7 @@ function HomePage() {
                 >
                   <span className="min-w-0 truncate font-medium text-ink">{item.keyword}</span>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-xs ${index === 0 ? 'bg-gold-soft text-gold' : 'bg-brand-soft text-brand'}`}
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-xs ${index === 0 ? 'bg-gold-soft text-gold-ink' : 'bg-brand-soft text-brand'}`}
                   >
                     {categoryLabel(item.category)} · {item.wisherCount} 人
                   </span>
@@ -146,7 +159,7 @@ function HomePage() {
                 <NativeAdCard
                   ad={feedAd}
                   key={`feed-ad-${feedAd.id}`}
-                  onDismiss={() => dismissFeedAd.mutate(feedAd.id)}
+                  onDismiss={me ? () => dismissFeedAd.mutate(feedAd.id) : undefined}
                 />
               ) : null}
             </div>

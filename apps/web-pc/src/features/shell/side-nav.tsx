@@ -100,7 +100,10 @@ export function SideNav() {
 
       {sidebarAd ? (
         <div className="mt-6">
-          <NativeAdCard ad={sidebarAd} onDismiss={() => dismissSidebarAd.mutate(sidebarAd.id)} />
+          <NativeAdCard
+            ad={sidebarAd}
+            onDismiss={me ? () => dismissSidebarAd.mutate(sidebarAd.id) : undefined}
+          />
         </div>
       ) : null}
     </aside>

@@ -3,6 +3,7 @@ import { Button } from '@fish/ui/button'
 import { Card } from '@fish/ui/card'
 import { Input } from '@fish/ui/input'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { currentSessionGeneration } from '../../lib/session-cache'
 import { uploadListingImage } from '../publish/api'
 import type { AdminNativeAd } from './api'
 import { NativeAdCard } from './native-ad-card'
@@ -40,12 +41,19 @@ function dateTimeLocal(value: string | null): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
+function readScheduleInput(value: string, original: string | null): string | null {
+  if (value === dateTimeLocal(original)) return original
+  return value ? new Date(value).toISOString() : null
+}
+
 export function AdminAdsPage() {
   const ads = useAdminNativeAds()
   const create = useCreateNativeAd()
   const update = useUpdateNativeAd()
   const changeStatus = useSetNativeAdStatus()
   const [draft, setDraft] = useState(emptyDraft)
+  const [saving, setSaving] = useState(false)
+  const submission = useRef<AbortController | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -63,6 +71,7 @@ export function AdminAdsPage() {
 
   useEffect(
     () => () => {
+      submission.current?.abort()
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current)
         objectUrlRef.current = null
@@ -82,6 +91,7 @@ export function AdminAdsPage() {
   }
 
   function editAd(ad: AdminNativeAd) {
+    if (submission.current) return
     revokeObjectUrl()
     setEditingAd(ad)
     setDraft({
@@ -105,6 +115,7 @@ export function AdminAdsPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submission.current) return
     if (!file && !editingAd) {
       setError('请选择广告图片')
       return
@@ -114,12 +125,19 @@ export function AdminAdsPage() {
       setError('优先级必须是整数')
       return
     }
-    if (draft.startsAt && draft.endsAt && new Date(draft.endsAt) <= new Date(draft.startsAt)) {
-      setError('结束时间必须晚于开始时间')
-      return
-    }
+    const generation = currentSessionGeneration()
+    const controller = new AbortController()
+    const isCurrent = () => !controller.signal.aborted && generation === currentSessionGeneration()
+    submission.current = controller
+    setSaving(true)
     setError(null)
     try {
+      const startsAt = readScheduleInput(draft.startsAt, editingAd?.startsAt ?? null)
+      const endsAt = readScheduleInput(draft.endsAt, editingAd?.endsAt ?? null)
+      if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+        setError('结束时间必须晚于开始时间')
+        return
+      }
       const baseFields = {
         placement: draft.placement,
         title: draft.title.trim(),
@@ -129,12 +147,13 @@ export function AdminAdsPage() {
         targetUrl: draft.targetUrl.trim(),
         dismissible: draft.dismissible,
         priority: parsedPriority,
-        startsAt: draft.startsAt ? new Date(draft.startsAt).toISOString() : null,
-        endsAt: draft.endsAt ? new Date(draft.endsAt).toISOString() : null,
+        startsAt,
+        endsAt,
       }
       const imageObjectKey = file
-        ? await uploadListingImage(file, { isCurrent: () => true })
+        ? await uploadListingImage(file, { isCurrent, signal: controller.signal })
         : undefined
+      if (!isCurrent()) return
       const fields = imageObjectKey ? { ...baseFields, imageObjectKey } : baseFields
       if (editingAd) {
         await update.mutateAsync({ id: editingAd.id, input: fields })
@@ -142,9 +161,12 @@ export function AdminAdsPage() {
         if (!imageObjectKey) throw new Error('请选择广告图片')
         await create.mutateAsync({ ...fields, imageObjectKey })
       }
-      resetForm()
+      if (isCurrent()) resetForm()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '保存失败，请重试')
+      if (isCurrent()) setError(cause instanceof Error ? cause.message : '保存失败，请重试')
+    } finally {
+      submission.current = null
+      if (!controller.signal.aborted) setSaving(false)
     }
   }
 
@@ -157,161 +179,167 @@ export function AdminAdsPage() {
 
       <Card className="border border-white/75 bg-white/85 p-6 shadow-[0_18px_50px_rgba(53,85,126,.1)]">
         <h2 className="font-semibold text-lg">{editingAd ? '编辑广告' : '创建广告'}</h2>
-        <form className="mt-5 grid grid-cols-2 gap-4" onSubmit={(event) => void submit(event)}>
-          <label className="grid gap-1.5 text-sm" htmlFor="native-ad-placement">
-            投放位置
-            <select
-              className="h-10 rounded-lg border border-line bg-white px-3"
-              id="native-ad-placement"
-              onChange={(event) =>
-                setDraft({ ...draft, placement: event.target.value as AdPlacement })
-              }
-              value={draft.placement}
-            >
-              {AdPlacementSchema.options.map((placement) => (
-                <option key={placement} value={placement}>
-                  {placementLabels[placement]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            赞助标识
-            <select
-              className="h-10 rounded-lg border border-line bg-white px-3"
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  sponsorLabel: event.target.value as typeof draft.sponsorLabel,
-                })
-              }
-              value={draft.sponsorLabel}
-            >
-              {sponsors.map((sponsor) => (
-                <option key={sponsor}>{sponsor}</option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1.5 text-sm" htmlFor="native-ad-title">
-            标题（最多 14 字）
-            <Input
-              id="native-ad-title"
-              maxLength={14}
-              onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-              required
-              value={draft.title}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm" htmlFor="native-ad-subtitle">
-            副标题（最多 18 字）
-            <Input
-              id="native-ad-subtitle"
-              maxLength={18}
-              onChange={(event) => setDraft({ ...draft, subtitle: event.target.value })}
-              required
-              value={draft.subtitle}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm" htmlFor="native-ad-benefit">
-            利益点（最多 12 字）
-            <Input
-              id="native-ad-benefit"
-              maxLength={12}
-              onChange={(event) => setDraft({ ...draft, benefitText: event.target.value })}
-              required
-              value={draft.benefitText}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm" htmlFor="native-ad-target-url">
-            目标链接
-            <Input
-              id="native-ad-target-url"
-              maxLength={2048}
-              onChange={(event) => setDraft({ ...draft, targetUrl: event.target.value })}
-              placeholder="https://… 或 /pkg-…/index 页面路径"
-              required
-              type="text"
-              value={draft.targetUrl}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm" htmlFor="native-ad-priority">
-            优先级
-            <Input
-              id="native-ad-priority"
-              onChange={(event) => setDraft({ ...draft, priority: event.target.value })}
-              type="number"
-              value={draft.priority}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            广告图片（JPG / PNG / WebP）
-            <input
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(event) => {
-                revokeObjectUrl()
-                const next = event.target.files?.[0] ?? null
-                setFile(next)
-                if (next) {
-                  const url = URL.createObjectURL(next)
-                  objectUrlRef.current = url
-                  setImagePreview(url)
-                } else {
-                  setImagePreview(editingAd?.imageUrl ?? '')
+        <form
+          aria-busy={saving}
+          className="mt-5 grid grid-cols-2 gap-4"
+          onSubmit={(event) => void submit(event)}
+        >
+          <fieldset className="contents" disabled={saving}>
+            <label className="grid gap-1.5 text-sm" htmlFor="native-ad-placement">
+              投放位置
+              <select
+                className="h-10 rounded-lg border border-line bg-white px-3"
+                id="native-ad-placement"
+                onChange={(event) =>
+                  setDraft({ ...draft, placement: event.target.value as AdPlacement })
                 }
-              }}
-              ref={fileInputRef}
-              required={!editingAd}
-              type="file"
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            开始时间
-            <input
-              className="h-10 rounded-lg border border-line bg-white px-3"
-              onChange={(event) => setDraft({ ...draft, startsAt: event.target.value })}
-              type="datetime-local"
-              value={draft.startsAt}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            结束时间
-            <input
-              className="h-10 rounded-lg border border-line bg-white px-3"
-              onChange={(event) => setDraft({ ...draft, endsAt: event.target.value })}
-              type="datetime-local"
-              value={draft.endsAt}
-            />
-          </label>
-          <label className="col-span-2 flex items-center gap-2 text-sm">
-            <input
-              checked={draft.dismissible}
-              onChange={(event) => setDraft({ ...draft, dismissible: event.target.checked })}
-              type="checkbox"
-            />
-            允许用户关闭
-          </label>
-          {imagePreview ? (
-            <img
-              alt="广告图片预览"
-              className="col-span-2 max-h-52 w-full rounded-xl object-cover"
-              src={imagePreview}
-            />
-          ) : null}
-          {error ? <p className="col-span-2 text-danger text-sm">{error}</p> : null}
-          <div className="col-span-2 flex items-center gap-2.5">
-            <Button disabled={create.isPending || update.isPending}>
-              {create.isPending || update.isPending
-                ? '正在保存…'
-                : editingAd
-                  ? '保存修改'
-                  : '创建广告'}
-            </Button>
-            {editingAd ? (
-              <Button onClick={resetForm} type="button" variant="outline">
-                取消编辑
-              </Button>
+                value={draft.placement}
+              >
+                {AdPlacementSchema.options.map((placement) => (
+                  <option key={placement} value={placement}>
+                    {placementLabels[placement]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              赞助标识
+              <select
+                className="h-10 rounded-lg border border-line bg-white px-3"
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    sponsorLabel: event.target.value as typeof draft.sponsorLabel,
+                  })
+                }
+                value={draft.sponsorLabel}
+              >
+                {sponsors.map((sponsor) => (
+                  <option key={sponsor}>{sponsor}</option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm" htmlFor="native-ad-title">
+              标题（最多 14 字）
+              <Input
+                id="native-ad-title"
+                maxLength={14}
+                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                required
+                value={draft.title}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm" htmlFor="native-ad-subtitle">
+              副标题（最多 18 字）
+              <Input
+                id="native-ad-subtitle"
+                maxLength={18}
+                onChange={(event) => setDraft({ ...draft, subtitle: event.target.value })}
+                required
+                value={draft.subtitle}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm" htmlFor="native-ad-benefit">
+              利益点（最多 12 字）
+              <Input
+                id="native-ad-benefit"
+                maxLength={12}
+                onChange={(event) => setDraft({ ...draft, benefitText: event.target.value })}
+                required
+                value={draft.benefitText}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm" htmlFor="native-ad-target-url">
+              目标链接
+              <Input
+                id="native-ad-target-url"
+                maxLength={2048}
+                onChange={(event) => setDraft({ ...draft, targetUrl: event.target.value })}
+                placeholder="https://… 或 /pkg-…/index 页面路径"
+                required
+                type="text"
+                value={draft.targetUrl}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm" htmlFor="native-ad-priority">
+              优先级
+              <Input
+                id="native-ad-priority"
+                onChange={(event) => setDraft({ ...draft, priority: event.target.value })}
+                type="number"
+                value={draft.priority}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              广告图片（JPG / PNG / WebP）
+              <input
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => {
+                  revokeObjectUrl()
+                  const next = event.target.files?.[0] ?? null
+                  setFile(next)
+                  if (next) {
+                    const url = URL.createObjectURL(next)
+                    objectUrlRef.current = url
+                    setImagePreview(url)
+                  } else {
+                    setImagePreview(editingAd?.imageUrl ?? '')
+                  }
+                }}
+                ref={fileInputRef}
+                required={!editingAd}
+                type="file"
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              开始时间
+              <input
+                className="h-10 rounded-lg border border-line bg-white px-3"
+                onChange={(event) => setDraft({ ...draft, startsAt: event.target.value })}
+                type="datetime-local"
+                value={draft.startsAt}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              结束时间
+              <input
+                className="h-10 rounded-lg border border-line bg-white px-3"
+                onChange={(event) => setDraft({ ...draft, endsAt: event.target.value })}
+                type="datetime-local"
+                value={draft.endsAt}
+              />
+            </label>
+            <label className="col-span-2 flex items-center gap-2 text-sm">
+              <input
+                checked={draft.dismissible}
+                onChange={(event) => setDraft({ ...draft, dismissible: event.target.checked })}
+                type="checkbox"
+              />
+              允许用户关闭
+            </label>
+            {imagePreview ? (
+              <section className="col-span-2 w-full max-w-sm" aria-label="广告卡片预览">
+                <NativeAdCard ad={{ ...draft, imageUrl: imagePreview }} preview />
+              </section>
             ) : null}
-          </div>
+            {error ? <p className="col-span-2 text-danger text-sm">{error}</p> : null}
+            <div className="col-span-2 flex items-center gap-2.5">
+              <Button disabled={saving}>
+                {saving ? '正在保存…' : editingAd ? '保存修改' : '创建广告'}
+              </Button>
+              {editingAd ? (
+                <Button
+                  onClick={() => {
+                    if (!submission.current) resetForm()
+                  }}
+                  type="button"
+                  variant="outline"
+                >
+                  取消编辑
+                </Button>
+              ) : null}
+            </div>
+          </fieldset>
         </form>
       </Card>
 
@@ -336,6 +364,7 @@ export function AdminAdsPage() {
               <NativeAdCard ad={ad} />
               <Button
                 className="mt-3 w-full"
+                disabled={saving}
                 onClick={() => editAd(ad)}
                 type="button"
                 variant="outline"

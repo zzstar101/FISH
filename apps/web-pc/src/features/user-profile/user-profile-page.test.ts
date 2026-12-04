@@ -191,7 +191,7 @@ describe('UserProfilePage', () => {
           avatarFrame: 'frame_lv5',
           featuredSeller: true,
           cardSkin: 'skin_lv5',
-          title: '鎏金鲲',
+          title: 'title_lv5',
           creditLevel: 'EXCELLENT',
           fulfillmentRate: 96,
           goodRate: 98,

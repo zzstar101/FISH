@@ -26,7 +26,15 @@ function resolvePcAdHref(targetUrl: string): string | null {
   return `/pc${targetUrl}`
 }
 
-export function NativeAdCard({ ad, onDismiss }: { ad: NativeAdSlot; onDismiss?: () => void }) {
+export function NativeAdCard({
+  ad,
+  onDismiss,
+  preview = false,
+}: {
+  ad: Omit<NativeAdSlot, 'id' | 'placement'>
+  onDismiss?: (() => void) | undefined
+  preview?: boolean
+}) {
   const href = resolvePcAdHref(ad.targetUrl)
   const external = href ? /^https?:\/\//i.test(href) : false
 
@@ -41,9 +49,9 @@ export function NativeAdCard({ ad, onDismiss }: { ad: NativeAdSlot; onDismiss?: 
       <div className="px-4 pt-1 pb-4">
         <h3 className="line-clamp-1 font-semibold text-[15px] text-ink">{ad.title}</h3>
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="shrink-0 font-semibold text-gold text-xs">{ad.benefitText}</span>
+          <span className="shrink-0 font-semibold text-gold-ink text-xs">{ad.benefitText}</span>
           <span className="min-w-0 truncate text-ink-3 text-xs">
-            {href ? ad.subtitle : '请在鱼小应小程序内查看'}
+            {href || preview ? ad.subtitle : '请在鱼小应小程序内查看'}
           </span>
         </div>
       </div>
@@ -66,7 +74,7 @@ export function NativeAdCard({ ad, onDismiss }: { ad: NativeAdSlot; onDismiss?: 
           <X className="size-3.5" />
         </button>
       ) : null}
-      {href ? (
+      {href && !preview ? (
         <a
           className="block"
           href={href}

@@ -1,4 +1,3 @@
-import { COSMETIC_CATALOG } from '@fish/contracts/growth/cosmetics'
 import type { ProfilePendingChange } from '@fish/contracts/profile/schema'
 import { Badge } from '@fish/ui/badge'
 import { Button } from '@fish/ui/button'
@@ -75,10 +74,6 @@ function ProfileContent({ ownerId }: { ownerId: string }) {
   // `?? null`：PC 与 API 独立发版，旧 API 没有 pending 字段时页面不许炸。
   const pending = profile.data.pending ?? null
   const growth = profile.data.growth
-  const equippedTitle = growth?.appearance.equippedTitle
-  const passTitle = equippedTitle
-    ? COSMETIC_CATALOG.find((item) => item.code === equippedTitle && item.slot === 'title')?.name
-    : undefined
 
   async function handleLogout() {
     setLogoutError(null)
@@ -163,7 +158,7 @@ function ProfileContent({ ownerId }: { ownerId: string }) {
                 tier: growth.tier,
                 cardSkin: growth.appearance.equippedCardSkin ?? `skin_lv${growth.tier}`,
                 avatarFrame: growth.appearance.equippedAvatarFrame ?? `frame_lv${growth.tier}`,
-                title: passTitle ?? null,
+                title: growth.appearance.equippedTitle,
                 featuredSeller: growth.featuredSeller,
                 creditLevel: growth.credit.level,
                 fulfillmentRate: growth.credit.fulfillmentRate,

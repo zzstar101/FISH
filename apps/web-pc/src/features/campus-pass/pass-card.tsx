@@ -1,3 +1,4 @@
+import { COSMETIC_CATALOG } from '@fish/contracts/growth/cosmetics'
 import type { GrowthOverview } from '@fish/contracts/growth/schema'
 import { UserAvatar } from '@fish/ui/user-avatar'
 import { type ReactNode, useState } from 'react'
@@ -83,7 +84,9 @@ export function CampusPassCard({
   footerExtra?: ReactNode
 }) {
   const effectiveTier: GrowthTier = pass?.tier ?? (verified ? 2 : 1)
-  const tierTitle = pass?.title ?? TIER_NAMES[effectiveTier]
+  const tierTitle =
+    COSMETIC_CATALOG.find((item) => item.slot === 'title' && item.code === pass?.title)?.name ??
+    TIER_NAMES[effectiveTier]
   const isCommemorative = pass?.cardSkin === 'skin_campus_commemorative'
   const skinTier = pass?.cardSkin?.match(/^skin_lv([1-6])$/)?.[1]
   const cardTier: GrowthTier = skinTier ? (Number(skinTier) as GrowthTier) : effectiveTier

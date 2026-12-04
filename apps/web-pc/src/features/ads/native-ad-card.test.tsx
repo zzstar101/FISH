@@ -7,8 +7,6 @@ describe('PC 端原生琉璃广告卡片', () => {
     const html = renderToStaticMarkup(
       <NativeAdCard
         ad={{
-          id: 'nad_01j90000000000000000000001',
-          placement: 'feed_card',
           imageUrl: 'https://example.com/ad.jpg',
           title: '校园教育优惠',
           subtitle: '凭学生认证享专属礼遇',
@@ -32,8 +30,6 @@ describe('PC 端原生琉璃广告卡片', () => {
     const rentalHtml = renderToStaticMarkup(
       <NativeAdCard
         ad={{
-          id: 'nad_01j90000000000000000000002',
-          placement: 'pc_sidebar',
           imageUrl: 'https://example.com/ad2.jpg',
           title: '数码租赁',
           subtitle: '副标题',
@@ -49,8 +45,6 @@ describe('PC 端原生琉璃广告卡片', () => {
     const unmappedHtml = renderToStaticMarkup(
       <NativeAdCard
         ad={{
-          id: 'nad_01j90000000000000000000003',
-          placement: 'pc_sidebar',
           imageUrl: 'https://example.com/ad3.jpg',
           title: '成长活动',
           subtitle: '副标题',

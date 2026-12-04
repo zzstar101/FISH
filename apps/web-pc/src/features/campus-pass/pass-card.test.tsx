@@ -12,7 +12,7 @@ describe('PC 端广应科校园通行证卡片', () => {
           tier: 5,
           cardSkin: 'skin_lv5',
           avatarFrame: 'frame_lv5',
-          title: '鎏金鲲',
+          title: 'title_lv5',
           featuredSeller: true,
           creditLevel: 'EXCELLENT',
           fulfillmentRate: 100,

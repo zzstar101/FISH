@@ -17,7 +17,12 @@ export const adKeys = {
 }
 
 export function useNativeAds(placement: AdPlacement) {
-  return useQuery({ queryKey: adKeys.public(placement), queryFn: () => fetchNativeAds(placement) })
+  return useQuery({
+    queryKey: adKeys.public(placement),
+    queryFn: () => fetchNativeAds(placement),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  })
 }
 
 export function useTrendingWishes() {

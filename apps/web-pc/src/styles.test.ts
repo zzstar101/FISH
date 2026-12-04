@@ -61,6 +61,9 @@ test('shadcn 桥接的 --muted-foreground 仍指向 --color-ink-3', () => {
 test('晴光水韵令牌与玻璃画布已并入 PC 样式表', () => {
   expect(token('--color-brand')).toBe('#2563eb')
   expect(token('--color-gold')).toBe('#b4721e')
+  const goldInk = token('--color-gold-ink')
+  expect(contrast(goldInk, token('--color-surface'))).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(goldInk, token('--color-gold-soft'))).toBeGreaterThanOrEqual(4.5)
   expect(styles).toContain('.pc-canvas-c-plus {')
   expect(styles).toContain('.pc-glass-gold {')
 })
