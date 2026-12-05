@@ -1,0 +1,517 @@
+{
+  "version": 1,
+  "note": "历史 migration 的 tag/when/SQL/snapshot 内容哈希锁；只追加新条目，已有条目永不改写。",
+  "entries": [
+    {
+      "tag": "0000_init",
+      "when": 1789194150002,
+      "breakpoints": true,
+      "sqlSha256": "6d9f3d493068320b18f9ad89ddc6124230cdaff4ca7c6547ca83b363101a99a3",
+      "snapshotSha256": "e8898392da110b7edabf3c0c3b0f5791c17d29fbb9c5287be5a3e4c7a7232a53"
+    },
+    {
+      "tag": "0001_wealthy_viper",
+      "when": 1789196387907,
+      "breakpoints": true,
+      "sqlSha256": "788b0d9521ffd82390f24a1e6ff1e68a27bdb2ef51f42f410bc03743a1a26de1",
+      "snapshotSha256": "b21c5263bfe1a9e6918572c431306cd5d79a3d0972f8ec2a28e03076cf4415ac"
+    },
+    {
+      "tag": "0002_slimy_the_watchers",
+      "when": 1789198479298,
+      "breakpoints": true,
+      "sqlSha256": "aad4821c07109e5f1af895c6af496dc0a3c7d661f9e04a2a01515a8739ba1dbe",
+      "snapshotSha256": "1b3a18e8c78c843c2fcec845eaf6a401f6641911c2c6dc90b1b2395c1c788538"
+    },
+    {
+      "tag": "0003_sparkling_dagger",
+      "when": 1789204228572,
+      "breakpoints": true,
+      "sqlSha256": "e1ce1bcc20fe01f63c9c284fe549901c0b61dc1b6f54f5e9e3978cd9b9aa3f74",
+      "snapshotSha256": "d0995e76211c8735c67afc52590e7de13bc661c545ba01b1e0a1a0b74b5cd698"
+    },
+    {
+      "tag": "0004_orange_lilandra",
+      "when": 1789209704138,
+      "breakpoints": true,
+      "sqlSha256": "18805c1a90f4d3388ec573bd51815f46732934687ec85fcf7294ce823c9a7ab7",
+      "snapshotSha256": "9100ab33cfc45dbb6ff6fbe1ef3e62e7a231b86df48b18f5bd9d040033fa0f52"
+    },
+    {
+      "tag": "0005_good_bullseye",
+      "when": 1789573183722,
+      "breakpoints": true,
+      "sqlSha256": "b0aa33812a5325c6226f7a2c31bf25e3d8f6ab7bb271162c038c10c86a34648d",
+      "snapshotSha256": "b7d8d951ef5057ce7ab4c229581cf02b63c4b45e84cda1e6f918aa1221448745"
+    },
+    {
+      "tag": "0006_open_onslaught",
+      "when": 1789605362047,
+      "breakpoints": true,
+      "sqlSha256": "ccf425e88efeb55c38d4ef051cdc8f96caa6bd09e3b3824ccabe9d3fede1714b",
+      "snapshotSha256": "fcffbe34a30e3e7f074ba129660cd096acc6e2583dd08fffe4d43c5a5cde4a02"
+    },
+    {
+      "tag": "0007_faulty_energizer",
+      "when": 1789615362047,
+      "breakpoints": true,
+      "sqlSha256": "fbd984b488c4fea2896d9b40a901e3d8483753b2330bb741cc1f2da210f70266",
+      "snapshotSha256": "52ff9628fe02a3aea0bac58771e32d300d612a42ef021dc6576c3695933ea80b"
+    },
+    {
+      "tag": "0008_amused_preak",
+      "when": 1789701494195,
+      "breakpoints": true,
+      "sqlSha256": "a565a6a295f278f227ec1e05d51f7c0a6c789091e26e59a206daa242562db898",
+      "snapshotSha256": "bc2659847124374000ab4293775ae820025c87afb49319e5abe7ed4c40a5d88b"
+    },
+    {
+      "tag": "0009_flimsy_alex_wilder",
+      "when": 1789722232532,
+      "breakpoints": true,
+      "sqlSha256": "71108537a029817f7b7d7e3ab23c9d0f8be0d627e8291404d3333ee766b2719d",
+      "snapshotSha256": "3f42f0cd8918d07c470595fb5297387531be7b7961afe77585f10caa42272b5e"
+    },
+    {
+      "tag": "0010_lovely_darkstar",
+      "when": 1789797556741,
+      "breakpoints": true,
+      "sqlSha256": "91b79e0d51c95440e15de04900a395d33493509394ddb11320a134b8bcd8ce4b",
+      "snapshotSha256": "a17faa031e802caf53e3bc3646f45760b200dd926dbf52e0a14ad5d382236a71"
+    },
+    {
+      "tag": "0011_rich_winter_soldier",
+      "when": 1789812732126,
+      "breakpoints": true,
+      "sqlSha256": "e99d2b877efde36f1a60977677b3310d72e528231afd788c6798f69072dba3da",
+      "snapshotSha256": "5f280c0d502b745afe545a4db0a636b98fbc4f5d7546fcdbe737608660c0fb36"
+    },
+    {
+      "tag": "0012_brave_spiral",
+      "when": 1789823961280,
+      "breakpoints": true,
+      "sqlSha256": "db1a783aa37bcc627daa0584d716c0b07b744d7044e47e594063e243b0a28f7d",
+      "snapshotSha256": "f524a2c10c4518939f42f4b6233dcb1dc39cc7348dad320004075e7b38c7c333"
+    },
+    {
+      "tag": "0013_peaceful_texas_twister",
+      "when": 1789834793671,
+      "breakpoints": true,
+      "sqlSha256": "cb3807e07650866b59979dc53d209a3dae94815b8c847eb559dc15c3ba1389d9",
+      "snapshotSha256": "2314cfcec37b241dc5aa00a994a0dd14f6ea44561d5cb7b9f9bb1da0d03a939f"
+    },
+    {
+      "tag": "0014_strong_lorna_dane",
+      "when": 1789952523633,
+      "breakpoints": true,
+      "sqlSha256": "105e85033ee1be1c471286ef3f7e0ddedb750ebec8ba3785586055bde9c12d0f",
+      "snapshotSha256": "c2e07bf46fafdaaa71522a49459195fc2148226f8ca0b75a1d0ad780d080d248"
+    },
+    {
+      "tag": "0015_purge_expired_meetup_tokens",
+      "when": 1790041862589,
+      "breakpoints": true,
+      "sqlSha256": "46ea820a580f8f0da4e4c570449bbab1b6de669cdad4437139ab531be19c8d61",
+      "snapshotSha256": "7bce6f3609a543cc944383cad2f8a9ac0516336354f4f5d41a0de495fe5524ef"
+    },
+    {
+      "tag": "0016_greedy_omega_sentinel",
+      "when": 1790041886619,
+      "breakpoints": true,
+      "sqlSha256": "9cf89a4cd6fe5c2418f9b2a4bddb8e58395b973a6a82a220c3212592aac5c69e",
+      "snapshotSha256": "ed369f4e23f3559948f28f8ecf6ba9a9d4caa450ddf59716840b670492ae5902"
+    },
+    {
+      "tag": "0017_fair_beast",
+      "when": 1790080750675,
+      "breakpoints": true,
+      "sqlSha256": "a68ebec534f08e3fa60c9b51b9cc9c8d7c68f7b6d1da3ff9da201c82c9bd8b26",
+      "snapshotSha256": "fcb716d3e5520e0f9c2d1fe14df2bb83a1caec786fbd6aa678c3123ed65895ea"
+    },
+    {
+      "tag": "0018_lame_sir_ram",
+      "when": 1790080787230,
+      "breakpoints": true,
+      "sqlSha256": "6367112a30eca3148ddc733dc67a545e2bdaebd8cf5d1e48653f362dd79828b6",
+      "snapshotSha256": "1a551f1e35daea9f5c5b3116711f6f24a9f60b7cbb89acf781eb4561bb2dff03"
+    },
+    {
+      "tag": "0019_magical_ghost_rider",
+      "when": 1790244241466,
+      "breakpoints": true,
+      "sqlSha256": "4186b428f22a064a68953c2adc69ff57b9050127dbb378acfcf3528a24a35a17",
+      "snapshotSha256": "99dd69ad6ae623dc8d2e6ebdb126f09dca7368943aa77d166f4edf845ce961f0"
+    },
+    {
+      "tag": "0020_real_golden_guardian",
+      "when": 1790338280355,
+      "breakpoints": true,
+      "sqlSha256": "8e173919b3715c38ff247fae8aa6f71874def6e94c559f6f5f6696e9b00bfcb4",
+      "snapshotSha256": "af3fbaa6171ca842e79372d447fc4aa597666f08ff322e4e078ef9a41453e40a"
+    },
+    {
+      "tag": "0021_whole_mister_sinister",
+      "when": 1790338897625,
+      "breakpoints": true,
+      "sqlSha256": "12eec84a4e7c083aa4f180512dee2be318197d1eb15d599d7bdab48f0c868880",
+      "snapshotSha256": "fbe04e149d087373bfc83b76cce9958bb2d4c85542d74570799bfc6a8e256018"
+    },
+    {
+      "tag": "0022_lethal_oracle",
+      "when": 1790341206554,
+      "breakpoints": true,
+      "sqlSha256": "14ff836e384efeb2434a7de1d14af17e2871378b4a073c41c0efe0f6a281e783",
+      "snapshotSha256": "5add2ac6b31ed7279bf318745ad5d7d52a71f8d692fda4b9104ae2b56981c780"
+    },
+    {
+      "tag": "0023_open_nightcrawler",
+      "when": 1790343041911,
+      "breakpoints": true,
+      "sqlSha256": "86e40abf4437bde949d8ecdead746a501bf0759cffc240ca46a5d831bfc2c1dd",
+      "snapshotSha256": "279bd6fcce0074726f4d9f75e29e788d73ce33e3986038bb19dbb948571b53dd"
+    },
+    {
+      "tag": "0024_cultured_mentallo",
+      "when": 1790351276062,
+      "breakpoints": true,
+      "sqlSha256": "424b1b343da8c49c8dbe5e5013ed994e2db67011a76de27d0ce262396e17e30c",
+      "snapshotSha256": "f184c1bb3992ce9ea9825e4a28e835b37c347732e4b7ff73dd9650c81707fe0e"
+    },
+    {
+      "tag": "0025_shallow_mimic",
+      "when": 1790351823799,
+      "breakpoints": true,
+      "sqlSha256": "e501966db25eebfd7d6517b301dc91f5ba91d7320a2ace15a83cc3fed53aff78",
+      "snapshotSha256": "2b85b5b80ec1fd3069d9263853a7be3ae228602f1a7397c3502666a9c2a632f3"
+    },
+    {
+      "tag": "20260928133210_special_ego",
+      "when": 1790573530653,
+      "breakpoints": true,
+      "sqlSha256": "5414d9ca1661c5b842b8d61a71d554f694d6b2d9795c7ca31312df3e8ef8d03d",
+      "snapshotSha256": "254e592b39be94528494b12fcc20527f4ddc0e9f6310689768bea48d03424830"
+    },
+    {
+      "tag": "20260928134309_crazy_captain_flint",
+      "when": 1790574189698,
+      "breakpoints": true,
+      "sqlSha256": "dc3d335e8266ca1db17c67a8671a90fa524349173449cd990499ba06b3fde949",
+      "snapshotSha256": "f434d9d8cb3ee54d7de04f69001d225e3b39cb57b80d3e173f760587a77b6da6"
+    },
+    {
+      "tag": "20260928211315_nappy_william_stryker",
+      "when": 1790601195139,
+      "breakpoints": true,
+      "sqlSha256": "c247f918818722ec3847819f8a9d2fd0fe7482998f42d4c5ee1f07b8aaaee94b",
+      "snapshotSha256": "a9b1e039515d16e0886311e7f66c88e7863be5a58acbbf26bdead2c534cbc833"
+    },
+    {
+      "tag": "20260928213551_misty_madrox",
+      "when": 1790602551014,
+      "breakpoints": true,
+      "sqlSha256": "3d74e8e7a9cd9cb2cdebc6335d6c85655dc06fbfd6732e404bea11e91bba1305",
+      "snapshotSha256": "858b65174f5da6e148c672b2c46746b3b7a5b2e85dc37236b95c7b3d469019fe"
+    },
+    {
+      "tag": "20260928223702_pale_toro",
+      "when": 1790606222348,
+      "breakpoints": true,
+      "sqlSha256": "89b14959890bee3bae9a6c9bb1a7475f51c6eb21c472bced95156a1124b62b67",
+      "snapshotSha256": "f6b4295a53376c0c68bf802b0446cef8fcf7c36bdb858096d1e0620e00886d71"
+    },
+    {
+      "tag": "20260929095728_modern_ultimates",
+      "when": 1790647048884,
+      "breakpoints": true,
+      "sqlSha256": "8996ef458a8331051e5238eeb8a8e92e05b3e7cceb7e2a03b9b9413eb416361c",
+      "snapshotSha256": "7a41272d63ab327c341c36b5b152dd29244fab1af67acd2eba2f497b3da95f80"
+    },
+    {
+      "tag": "20260929100547_woozy_wolfpack",
+      "when": 1790647547177,
+      "breakpoints": true,
+      "sqlSha256": "c0b33f9ec1aa923c41cda30efaa0a288bc68195b42c8efcf0945196260364586",
+      "snapshotSha256": "c840b1fe63b66edd67adb9d9366e6d0765d44c9059ad1bbeae85cec4c98fa3ab"
+    },
+    {
+      "tag": "20260929191103_overrated_zodiak",
+      "when": 1790680263770,
+      "breakpoints": true,
+      "sqlSha256": "afa52f7fa109c2ed5621dd86aa63835fb6b896f067942f064ee92161a3ac4d39",
+      "snapshotSha256": "2d089ef8dae71028c9bc97b94856c692b0bc88c835660e5c592299d535bafcd2"
+    },
+    {
+      "tag": "20261001161514_mighty_madame_web",
+      "when": 1790842514024,
+      "breakpoints": true,
+      "sqlSha256": "f2250fef7134359ec0a5099d3d4969949335b0fc5efabaa95a9f35a739b22e20",
+      "snapshotSha256": "899a7e9f9cc514fb55e610fbe4f5a0e559003593653386bfdc00ac80985517aa"
+    },
+    {
+      "tag": "20261001201644_parched_emma_frost",
+      "when": 1790857004439,
+      "breakpoints": true,
+      "sqlSha256": "503c8a08ccc0ad1aa4312ce525870f2a22eb59f786aa8feb9833010bea48b927",
+      "snapshotSha256": "200e6d1eda30351c40881c4963e217ca60c7633a2ec8d47bfc7467a414d8c711"
+    },
+    {
+      "tag": "20261001205406_gray_triathlon",
+      "when": 1790859246316,
+      "breakpoints": true,
+      "sqlSha256": "1571445e8110847cb1ee69a044ff613c52e573bea9ae9a535c3e522cfcfc66f4",
+      "snapshotSha256": "a8410fe289f7e507d487dbeac1372ced62160e9a4706fc293ead6862425ef50b"
+    },
+    {
+      "tag": "20261001214958_sad_jazinda",
+      "when": 1790862598731,
+      "breakpoints": true,
+      "sqlSha256": "b23ca9e58d6548e28ac1dcc9ec4139713601f8157831a61ccd2f5e28ccc2c0d3",
+      "snapshotSha256": "d04f2d1b46219fca5f22a12a92b1b31d05ef298153ba55af824f27c82e7d5bf6"
+    },
+    {
+      "tag": "20261001220021_wandering_killer_shrike",
+      "when": 1790863221338,
+      "breakpoints": true,
+      "sqlSha256": "b084217c8a384c15ae94d94271b023607b69a8940b025cc51a9e1a561495b390",
+      "snapshotSha256": "956200c742b466231fec943d52ff18d3f757dc537b77f8e80914b7362469621f"
+    },
+    {
+      "tag": "20261001220545_loud_leader",
+      "when": 1790863545880,
+      "breakpoints": true,
+      "sqlSha256": "c3708c8e86d55d8f4fae566c79ef7467f229108ffc64975abaee4585908cf644",
+      "snapshotSha256": "ec3d9087d58532c35f31375709d3651db0632d1d6dcedc80ceb6694993ee1213"
+    },
+    {
+      "tag": "20261002123003_busy_lockheed",
+      "when": 1790915403413,
+      "breakpoints": true,
+      "sqlSha256": "881f773034442614d7636c606b08d27cd0fdfb12ba7fb7f520f8fd711f4f6516",
+      "snapshotSha256": "53188820abfe4e5db8e34e094941ca6a3e8f17877d59cc6d30c6e1fb479cede5"
+    },
+    {
+      "tag": "20261002165919_perfect_scorpion",
+      "when": 1790931559387,
+      "breakpoints": true,
+      "sqlSha256": "a2966c70eb5f09bc66f34f4236bb866647d69eeb6811eb026a4a233060b740e7",
+      "snapshotSha256": "029cfe256713cbd5c354667b2df025ca85db9ffe1a011fc86a4cdd8bb1f2a825"
+    },
+    {
+      "tag": "20261004193147_dedupe_pending_match_listing_jobs",
+      "when": 1791113507706,
+      "breakpoints": true,
+      "sqlSha256": "200da2240085e761d3ee793b111e3cae9637dba7ec840e1a1ce3a70f72f831fc",
+      "snapshotSha256": "09e88d03a1915d7bffca3aeaccd36198354ace99bfba7b1aedfac386a394fa37"
+    },
+    {
+      "tag": "20261004193208_ordinary_bucky",
+      "when": 1791113528444,
+      "breakpoints": true,
+      "sqlSha256": "851fd133291bf03bfd7a652564c7e6ae4208303a225b69727a2fa24ef321566c",
+      "snapshotSha256": "0f90948e4ceb3db8177711b51cb678b2f6c6840b85c038e15164d1cee6f686e6"
+    },
+    {
+      "tag": "20261005212044_smooth_midnight",
+      "when": 1791206444276,
+      "breakpoints": true,
+      "sqlSha256": "a4ecd4b75bdba60fa98e99863e9937fb3815bdfe1a403eceb959d4f8be5a0c57",
+      "snapshotSha256": "ec6180867bfe1079c1fbb79fd3eed3d6badd543021ceb832d46fc7ee2f6db57b"
+    },
+    {
+      "tag": "20261006235712_short_arachne",
+      "when": 1791302232004,
+      "breakpoints": true,
+      "sqlSha256": "2cda67afa51765633e735cb8ccebea80d77f7820d93b8416fd7542766696c12e",
+      "snapshotSha256": "71d13c9329a1df828e0deda6220ecc20a9befd2b8eb2db6adca6f35c5e391c2a"
+    },
+    {
+      "tag": "20261006235925_white_havok",
+      "when": 1791302365457,
+      "breakpoints": true,
+      "sqlSha256": "337d6b4f4a912925d2a388d212b7b6aca770069bf77758365cdac2a2376216de",
+      "snapshotSha256": "74c054d09d19663e423aa08a59ab77f397c68dbd0bf15864a641638315b735c0"
+    },
+    {
+      "tag": "20261008201058_material_big_bertha",
+      "when": 1791461458692,
+      "breakpoints": true,
+      "sqlSha256": "f95a510b1879e87b369485c2642d10ab851b4fb9470d861f528d1272b44fe506",
+      "snapshotSha256": "0d5268cbf0f096cd855a27929133114f7da008d965ca9f83aac3b678e95ebf2a"
+    },
+    {
+      "tag": "20261009031503_violet_kingpin",
+      "when": 1791486903216,
+      "breakpoints": true,
+      "sqlSha256": "96cbe91f3a9693541006470b3ec6341dfc4eb7cef8c6be676ad682bd839c2076",
+      "snapshotSha256": "c8eb30ec04baa5394759837d8e515f6d113145923cdc3b8c33c68309c6f2df09"
+    },
+    {
+      "tag": "20261101225551_modern_pride",
+      "when": 1793544951197,
+      "breakpoints": true,
+      "sqlSha256": "4820bf651c5a8c47bae7eb85122d226d08c0059b22d8ea3da803bc0372503f46",
+      "snapshotSha256": "a24be39c9fb79ba60b536349636f76c024c5220e791f06c9bd740dd386bd824c"
+    },
+    {
+      "tag": "20261102091620_spotty_vision",
+      "when": 1793582180237,
+      "breakpoints": true,
+      "sqlSha256": "07da8537597e4be630d6d7b371f8d8eaee91198cb6ef08ef67a0fbf820b58193",
+      "snapshotSha256": "c065ebf4f0c637808f510f1f8d7b20f71cae07b9b57a1fc6e9525d57c21a4f60"
+    },
+    {
+      "tag": "20261120171516_flimsy_darkhawk",
+      "when": 1795166116575,
+      "breakpoints": true,
+      "sqlSha256": "b43d1ff62f289f7a724b87d274adfb0b2909a80f6fd39c9f2758c11f23022e92",
+      "snapshotSha256": "f8432ce48a01d421ba6aed4070d3059d62a739f2a098f52e9635d43f8c13b7c3"
+    },
+    {
+      "tag": "20261120203213_clean_shen",
+      "when": 1795177933941,
+      "breakpoints": true,
+      "sqlSha256": "f6b23c96f53c13cea7ba560d916ccb0cedf8b632a4ca735264fdc9fae7d0cf0e",
+      "snapshotSha256": "3d6378dde8b443a3fcd18ca3b9cadf516a01a0a0c480e868d3e465431eb375d9"
+    },
+    {
+      "tag": "20261121174528_old_ultimatum",
+      "when": 1795254328367,
+      "breakpoints": true,
+      "sqlSha256": "a540d6ec18ce3ef59d012253ec643b2f0be0e8f2bb583265e8548df09a738f5f",
+      "snapshotSha256": "16ff33ad8682f562030170f0d93086ed7ce9025658216c6eb795d030b6ff6929"
+    },
+    {
+      "tag": "20261122034404_lazy_black_queen",
+      "when": 1795290244310,
+      "breakpoints": true,
+      "sqlSha256": "89f658a66f62634c792054ec25a97c4507e30792e65535a0c66822a8c1b1e798",
+      "snapshotSha256": "b7d1f4f7b73930461051d5eace5f1de6b9ee87cf2294f7875bb9c79ba6c534c9"
+    },
+    {
+      "tag": "20261122040059_cooing_sir_ram",
+      "when": 1795291259790,
+      "breakpoints": true,
+      "sqlSha256": "3f2ce15ad26590b6d82cdd36be6571a20796fa7e46f9cd9abec644f00a41282d",
+      "snapshotSha256": "1c2e1fb244c6bdaaf10ee5ecab67e0a74a81e65944474a37aa13e4e0fffd25e8"
+    },
+    {
+      "tag": "20261122040357_odd_phil_sheldon",
+      "when": 1795291437432,
+      "breakpoints": true,
+      "sqlSha256": "484dc144eb551c77cdbf5be3c47e6ee1d5977a41fae340c249ce7cb3db42ecfc",
+      "snapshotSha256": "1eccd24a86fb4165eb5140329d127b6a6037938dc6c6587d21417cef4848a281"
+    },
+    {
+      "tag": "20261122040715_moaning_mentor",
+      "when": 1795291635156,
+      "breakpoints": true,
+      "sqlSha256": "c6e1ed7ab456c392cab04910bcba8bfd79ad9fc56b36b71596f8f155e9c54817",
+      "snapshotSha256": "051d765fec76a2ba35161597945fc6db75162aceeb99b103bdf81ffcb5dd4bb8"
+    },
+    {
+      "tag": "20261122041238_gigantic_revanche",
+      "when": 1795291958605,
+      "breakpoints": true,
+      "sqlSha256": "0299b3fb58dd2e7dc42a53428d49d76c9fefa9ab0978a4a381554de33df7bb5e",
+      "snapshotSha256": "d5b4eed65c07b13cb8d0df9b2e140f3d5f33644af94376b8b08ea4e6e144ba14"
+    },
+    {
+      "tag": "20261122041646_tough_lord_hawal",
+      "when": 1795292206516,
+      "breakpoints": true,
+      "sqlSha256": "d534bb17800119532ba01784dd4fbe4541351e383c5821e43d31d7d000cf63f5",
+      "snapshotSha256": "4292c469166fb3fc9346fa9a7450d3aa88ee7b0622e5547573caccb768dbf311"
+    },
+    {
+      "tag": "20261122041931_cooing_the_twelve",
+      "when": 1795292371154,
+      "breakpoints": true,
+      "sqlSha256": "cf238b953da24e16f8e73a5162d8c59a0090c4568e1ebb72b5a3475a87045f82",
+      "snapshotSha256": "37382f1beab3e85faac85b8c593015f81841be17d5a99f063833ca7b84c84f08"
+    },
+    {
+      "tag": "20261122042342_tricky_absorbing_man",
+      "when": 1795292622581,
+      "breakpoints": true,
+      "sqlSha256": "0e55b648035805ab3488a801437ffe40aabaf29d30513a744e9a68959ebb8117",
+      "snapshotSha256": "292fbca9cac2652941c7d27b6fbf99e817c8d0864f61b5b15c9e2d9eb5a5f034"
+    },
+    {
+      "tag": "20261122143358_fat_madame_masque",
+      "when": 1795329238291,
+      "breakpoints": true,
+      "sqlSha256": "69d7f1d1e4453caeaf1b99a7a1dbd0adfbe02bb791045eb7ebebd3749a58dbb1",
+      "snapshotSha256": "7ac3190aa94c811255f166394b54a4353ce19864864ce20af52f15b873dc8a94"
+    },
+    {
+      "tag": "20261122152758_demonic_cobalt_man",
+      "when": 1795332478189,
+      "breakpoints": true,
+      "sqlSha256": "4cec0f15eee0ffa5e7cd43edeeca951c1f5786606a69ceb4d9de39d00db3ef9f",
+      "snapshotSha256": "256e9401a2c7f860413e4aebbf03daeb2f9f9affc7c3705004c28fba047f0196"
+    },
+    {
+      "tag": "20261122171950_productive_kree",
+      "when": 1795339190568,
+      "breakpoints": true,
+      "sqlSha256": "4d0d551c09446b12c101c2ef06459de428603c22713e705f270894af8521120a",
+      "snapshotSha256": "4a426f59366c8e46836868d2e8e8eb4ad92644a024aa909ec0f17ae0d0c1cead"
+    },
+    {
+      "tag": "20261122185256_windy_jazinda",
+      "when": 1795344776754,
+      "breakpoints": true,
+      "sqlSha256": "b2200e7bed520ee3f48b898cdfd51167219d3bc1d1c481fc94549b459c08f01b",
+      "snapshotSha256": "95abeb0dcf458650be612029db8f1f25eaf7a8bd80e7edbbddb7c3757d826b11"
+    },
+    {
+      "tag": "20261123114708_absurd_black_bolt",
+      "when": 1795405628876,
+      "breakpoints": true,
+      "sqlSha256": "05827633956db963e582d1951e4f278e4d5c7e7ebfee130738f9958832e2504a",
+      "snapshotSha256": "5e99e027441cd0d92be9cc5cdb0d87db07a23c276bfd949c37502dce78230456"
+    },
+    {
+      "tag": "20261123163145_dear_stryfe",
+      "when": 1795422705250,
+      "breakpoints": true,
+      "sqlSha256": "c9c47a1941c2e5659a3590c35b87f53dc8dc87a55208862f21dda9931e3febde",
+      "snapshotSha256": "6bf330039d466ebe2b433b7382d5475180e916134045e6ffa01ec69cbbb49d4b"
+    },
+    {
+      "tag": "20261123170322_breezy_the_anarchist",
+      "when": 1795424602704,
+      "breakpoints": true,
+      "sqlSha256": "02a27ada4a0de4a9f08dfdb38e58216059dfbcbf360b38829d42ddf4e9f4f2ed",
+      "snapshotSha256": "684d68b1366028959e6d7de6d6253a4b0be1da291a67218ed8e2c8177e3e282e"
+    },
+    {
+      "tag": "20261123221425_odd_scarlet_witch",
+      "when": 1795443265687,
+      "breakpoints": true,
+      "sqlSha256": "2ec79946f6ab57bd6122d8d22c6b67f7cf6494b92d701c621a28a775d6b98742",
+      "snapshotSha256": "9b02fe653503741b6a1833bacf2d0aba2490fb22ed171d16bbcee8098ea73e32"
+    },
+    {
+      "tag": "20261127110503_dashing_hedge_knight",
+      "when": 1795748703721,
+      "breakpoints": true,
+      "sqlSha256": "b9583895c4cc65fff4625937d6230bc5c7c01565b9e988584e68d3cf9c03a952",
+      "snapshotSha256": "7b80d99ca34f36970110aa9304fcafc607d3415b039c71015d5bf82bb272e0d5"
+    },
+    {
+      "tag": "20261130135331_chief_fallen_one",
+      "when": 1796018011232,
+      "breakpoints": true,
+      "sqlSha256": "ce9e880e4ce8aa2ec2d535ceb268fb12e82fe429142aacdae2d1a71cb8c77554",
+      "snapshotSha256": "febb0ee1176539576b2cca47291e6e8a8b6539fbc90c81470d9bc733814d3c14"
+    },
+    {
+      "tag": "20261205002512_lowly_blazing_skull",
+      "when": 1796401512958,
+      "breakpoints": true,
+      "sqlSha256": "5b7d823917a62aeb76f8cfe0e7dae8c0b0ad160284a968cdd15882a95951d783",
+      "snapshotSha256": "2c1b080520381002edc626d84f4f42d1f046baa19436ecfb249cf5751ce25959"
+    }
+  ]
+}

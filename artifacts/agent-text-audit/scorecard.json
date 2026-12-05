@@ -1,0 +1,86 @@
+{
+  "tasks": {
+    "t1": {
+      "A": {
+        "runs": [
+          100,
+          100,
+          100
+        ],
+        "median": 100,
+        "range": [
+          100,
+          100
+        ]
+      },
+      "B": {
+        "runs": [
+          98,
+          99,
+          100
+        ],
+        "median": 99,
+        "range": [
+          98,
+          100
+        ]
+      },
+      "C": {
+        "runs": [
+          99,
+          100,
+          100
+        ],
+        "median": 100,
+        "range": [
+          99,
+          100
+        ]
+      },
+      "A_minus_B": 1,
+      "B_minus_C": -1
+    },
+    "t2": {
+      "A": {
+        "runs": [
+          96,
+          97,
+          99
+        ],
+        "median": 97,
+        "range": [
+          96,
+          99
+        ]
+      },
+      "B": {
+        "runs": [
+          95,
+          96,
+          98
+        ],
+        "median": 96,
+        "range": [
+          95,
+          98
+        ]
+      },
+      "C": {
+        "runs": [
+          94,
+          95,
+          96
+        ],
+        "median": 95,
+        "range": [
+          94,
+          96
+        ]
+      },
+      "A_minus_B": 1,
+      "B_minus_C": 1
+    }
+  },
+  "retention_rule": "A>B and B>C each >=2 pts on both tasks with no negative task",
+  "retained": "none"
+}

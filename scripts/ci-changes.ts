@@ -34,7 +34,7 @@ export interface Flags {
   static: boolean
   /** 需要 Postgres（其中 apps/api 还需要 MinIO）的测试：apps/api、apps/worker、packages/db */
   dbTests: boolean
-  /** 不需要任何服务的单测：apps/web-pc、apps/miniapp、packages/{contracts,shared,ui}、scripts */
+  /** 不需要任何服务的单测：apps/web-pc、apps/miniapp、packages/{contracts,shared,ui} */
   unitTests: boolean
   /** `build:web-pc` + PC preview smoke */
   webPc: boolean
