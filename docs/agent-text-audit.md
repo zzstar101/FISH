@@ -66,6 +66,7 @@
 | `packages/db/src/seed-tables.ts` + `seed-tables.test.ts`；`seed.ts` 调用 `truncateTableNamesFromMigrations()`              | 手写 62 张表的 TRUNCATE 清单；新增表自动进入清理，`SEED_KEPT_TABLES` 仅保留三张台账例外     |
 | `packages/db/src/schema-invariants.test.ts`                                                                                | “pgvector 维度 = 1536、不得建 HNSW/IVFFlat 索引”                                            |
 | `scripts/agent-docs.test.ts`                                                                                               | agent 文档里的 `bun run` 命令/相对链接必须存在；根 AGENTS 预算 ≤1200 B                      |
+| `.github/workflows/ci.yml` 的 `guards` job                                                                                 | 每个 PR 无条件跑 `./scripts`，改 package.json / AGENTS.md 也会执行上述守卫                  |
 
 验证命令：
 
