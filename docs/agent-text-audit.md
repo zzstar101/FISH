@@ -7,7 +7,7 @@
 1. 仓库没有 skill、Cursor 规则或独立 agent 配置；真正进入模型的只有 `AGENTS.md` 层级。审计前根指令 13,685 B，加上两个子目录 AGENTS 与小程序工作流共 26,330 B；最终只保留 **960 B 根 `AGENTS.md`**（-93.0%），删除两个子目录 AGENTS。
 2. 能由机器裁决的规则已改为代码：Biome、仓库守卫测试、迁移历史哈希锁、seed 表清单派生、pgvector 不变量、包管理器 preinstall 守卫、`bun run verify`。文字只保留无法可靠自动化的判断。
 3. 18 次干净消融（2 任务 × A/B/C × 3 次）中，自动探测全部 60/60，独立盲评中位数差值为：A−B = +1/+1 分，B−C = −1/+1 分（T1/T2）。两条预注册保留线均未达到“两个任务都至少 +2”，因此**不保留任何额外 agent 文本层**。
-4. 25 份项目 Markdown（295,712 B，不含本报告）中，18 个会话里实际被打开过的只有 7 份；`docs/deployment.md`、`apps/miniapp/DESIGN.md`、`docs/legacy-media-audit.md` 等大文档基本无人打开。
+4. 26 份项目 Markdown（338,217 B，不含本报告）中，18 个会话里实际被打开过的只有 7 份；`docs/deployment.md`、`apps/miniapp/DESIGN.md`、`docs/legacy-media-audit.md` 等大文档基本无人打开。
 
 ## 1. 盘点
 
@@ -15,8 +15,9 @@
 
 |        字节 | 文件                                                                            | 类  | 说明                           |
 | ----------: | ------------------------------------------------------------------------------- | --- | ------------------------------ |
-|     101,301 | `docs/deployment.md`                                                            | H   | 生产部署手册，不自动注入       |
+|     103,714 | `docs/deployment.md`                                                            | H   | 生产部署手册，不自动注入       |
 |      40,718 | `apps/miniapp/DESIGN.md`                                                        | H   | 产品/交互设计参考              |
+|      39,771 | `docs/campus-pass-backend-spec.md`                                              | H   | 校园通行证/成长体系后端规格    |
 |      27,158 | `apps/miniapp/待设计页面.md`                                                    | H   | 页面设计草稿                   |
 |      17,259 | `README.md`                                                                     | H   | 人类启动手册                   |
 |      15,184 | `apps/miniapp/docs/conversation-bottom-bar.md`                                  | H   | 底栏交互规格                   |
@@ -30,7 +31,7 @@
 |       6,707 | `apps/miniapp/tests/fixtures/542-voice-silence.md`                              | F   | 测试夹具                       |
 |       4,669 | `docs/dev-db-isolation.md`                                                      | H   | 本地 DB 隔离说明               |
 |       4,519 | `docs/architecture.md`                                                          | H   | 架构参考；已从 12,413 B 精简   |
-|       2,726 | `docs/README.md`                                                                | H   | 文档索引                       |
+|       3,047 | `docs/README.md`                                                                | H   | 文档索引                       |
 |       1,718 | `.github/pull_request_template.md`                                              | H   | PR 模板                        |
 |       1,263 | `docs/miniapp-dev-workflow.md`                                                  | L   | 小程序端上门禁；仅根指令链接   |
 |         877 | `apps/web-pc/README.md`                                                         | H   | PC 站说明                      |
@@ -40,7 +41,7 @@
 |         171 | `apps/miniapp/src/pages/transaction/README.md`                                  | H   | 占位说明                       |
 |         171 | `apps/miniapp/src/pkg-browse/pages/listing-detail/README.md`                    | H   | 占位说明                       |
 |         171 | `apps/miniapp/src/pkg-social/pages/conversation/README.md`                      | H   | 占位说明                       |
-| **295,712** | **25 份**（不含本报告）                                                         |     |                                |
+| **338,217** | **26 份**（不含本报告）                                                         |     |                                |
 
 已删除的 agent 文档：`apps/miniapp/AGENTS.md`（原 1,800 B，精简后 774 B）、`packages/db/AGENTS.md`（原 5,599 B，精简后 1,185 B）。`docs/local-lint.md`（6,274 B）在机制化提交中删除；其内容由 `scripts/lint.ts` 和代码注释承载。
 
@@ -55,18 +56,18 @@
 
 ## 2. 已执行的机制化
 
-| 机制                                                                                                                       | 替代的文字                                                                                  |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `biome.json`：`suspicious.noExplicitAny`、`suspicious.noTsIgnore`、`performance.noBarrelFile`、`style.noRestrictedImports` | “禁止 any / ts-ignore / 大型 barrel / 引入 Node 适配层”                                     |
-| `scripts/repo-guards.test.ts`                                                                                              | 依赖黑名单、`postgres` 仅 devDependency、`@fish/*` 只能走 exports、不得引入 ESLint/Prettier |
-| `scripts/package-manager-guard.ts` + root `preinstall`                                                                     | “不要用 npm/pnpm/yarn”                                                                      |
-| `scripts/verify.ts` + `bun run verify`                                                                                     | “按 lint → typecheck → test 顺序验证”                                                       |
-| `packages/db/src/migrations-history.lock.json` + `migrations-history.test.ts`；锁写入器只追加                              | “已合入迁移的 tag/when/SQL/snapshot 一个字节都不改”；改写旧哈希会让 `generate` 失败         |
-| `packages/db/src/migrations-journal.test.ts`（既有）                                                                       | 迁移编号 = UTC+8 时间戳、when 单调、SQL↔journal 双射                                        |
-| `packages/db/src/seed-tables.ts` + `seed-tables.test.ts`；`seed.ts` 调用 `truncateTableNamesFromMigrations()`              | 手写 62 张表的 TRUNCATE 清单；新增表自动进入清理，`SEED_KEPT_TABLES` 仅保留三张台账例外     |
-| `packages/db/src/schema-invariants.test.ts`                                                                                | “pgvector 维度 = 1536、不得建 HNSW/IVFFlat 索引”                                            |
-| `scripts/agent-docs.test.ts`                                                                                               | agent 文档里的 `bun run` 命令/相对链接必须存在；根 AGENTS 预算 ≤1200 B                      |
-| `.github/workflows/ci.yml` 的 `guards` job                                                                                 | 每个 PR 无条件跑 `./scripts`，改 package.json / AGENTS.md 也会执行上述守卫                  |
+| 机制                                                                                                                       | 替代的文字                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `biome.json`：`suspicious.noExplicitAny`、`suspicious.noTsIgnore`、`performance.noBarrelFile`、`style.noRestrictedImports` | “禁止 any / ts-ignore / 大型 barrel / 引入 Node 适配层”                                                   |
+| `scripts/repo-guards.test.ts`                                                                                              | 依赖黑名单、`postgres` 仅 devDependency、`@fish/*` 只能走 exports、不得引入 ESLint/Prettier               |
+| `scripts/package-manager-guard.ts` + root `preinstall`                                                                     | “不要用 npm/pnpm/yarn”                                                                                    |
+| `scripts/verify.ts` + `bun run verify`                                                                                     | “按 lint → typecheck → test 顺序验证”                                                                     |
+| `packages/db/src/migrations-history.lock.json` + `migrations-history.test.ts`；锁写入器只追加                              | “已合入迁移的 tag/when/SQL/snapshot 一个字节都不改”；改写旧哈希会让 `generate` 失败                       |
+| `packages/db/src/migrations-journal.test.ts`（既有）                                                                       | 迁移编号 = UTC+8 时间戳、when 单调、SQL↔journal 双射                                                      |
+| `packages/db/src/seed-tables.ts` + `seed-tables.test.ts`；`seed.ts` 调用 `truncateTableNamesFromMigrations()`              | 手写 62 张表的 TRUNCATE 清单（当前派生 65 张）；新增表自动进入清理，`SEED_KEPT_TABLES` 仅保留三张台账例外 |
+| `packages/db/src/schema-invariants.test.ts`                                                                                | “pgvector 维度 = 1536、不得建 HNSW/IVFFlat 索引”                                                          |
+| `scripts/agent-docs.test.ts`                                                                                               | agent 文档里的 `bun run` 命令/相对链接必须存在；根 AGENTS 预算 ≤1200 B                                    |
+| `.github/workflows/ci.yml` 的 `guards` job                                                                                 | 每个 PR 无条件跑 `./scripts`，改 package.json / AGENTS.md 也会执行上述守卫                                |
 
 验证命令：
 
@@ -118,7 +119,7 @@ bun run verify   # lint → typecheck → test；需要先 db:up
 
 - 18/18 次只注入了根 `AGENTS.md`；子目录 AGENTS 为空，未发生条件文本混入。
 - 实际被打开过的文档（按会话计）：`CONTRIBUTING.md` ×3、`README.md` ×3、`AGENTS.md` ×3、`docs/deployment.md` ×1、`docs/legacy-media-audit.md` ×1、`docs/miniapp-dev-workflow.md` ×1、`apps/miniapp/README.md` ×1。
-- 25 份项目 Markdown 中 **18 份从未被打开**。没有任何 skill（仓库本就没有）；没有会话读取评分探针或预注册文件。
+- 26 份项目 Markdown 中 **19 份从未被打开**。没有任何 skill（仓库本就没有）；没有会话读取评分探针或预注册文件。
 - 早期 v1–v3 批次分别因共享工作目录串扰、根层文本未真正变化、快照含审计产物/官方回归测试而有泄漏，全部作废，不计入上表。
 
 ## 4. 哪些文本帮助/损害
@@ -134,7 +135,7 @@ bun run verify   # lint → typecheck → test；需要先 db:up
 - 删除 `apps/miniapp/AGENTS.md`（774 B）与 `packages/db/AGENTS.md`（1,185 B）。
 - `docs/architecture.md`：12,413 B → 4,519 B；`docs/miniapp-dev-workflow.md`：5,246 B → 1,263 B；删除 `docs/local-lint.md`。
 - `docs/`、`README.md`、`CONTRIBUTING.md`、设计/部署/规格文档保留为人类资料，不再被根 AGENTS 链接进 agent 上下文（`docs/miniapp-dev-workflow.md` 除外，供小程序门禁查阅）。
-- 新增机制代码与测试见第 2 节；迁移历史锁覆盖 72 个历史迁移；机械规则提交为 `460a1647`。
+- 新增机制代码与测试见第 2 节；迁移历史锁覆盖 73 个历史迁移；机械规则提交为 `460a1647`。
 
 ## 6. 局限与后续
 

@@ -505,6 +505,13 @@
       "breakpoints": true,
       "sqlSha256": "ce9e880e4ce8aa2ec2d535ceb268fb12e82fe429142aacdae2d1a71cb8c77554",
       "snapshotSha256": "febb0ee1176539576b2cca47291e6e8a8b6539fbc90c81470d9bc733814d3c14"
+    },
+    {
+      "tag": "20261205002512_lowly_blazing_skull",
+      "when": 1796401512958,
+      "breakpoints": true,
+      "sqlSha256": "5b7d823917a62aeb76f8cfe0e7dae8c0b0ad160284a968cdd15882a95951d783",
+      "snapshotSha256": "2c1b080520381002edc626d84f4f42d1f046baa19436ecfb249cf5751ce25959"
     }
   ]
 }
