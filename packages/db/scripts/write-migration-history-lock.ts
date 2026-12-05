@@ -11,11 +11,13 @@ import { join } from 'node:path'
 export interface JournalEntry {
   tag: string
   when: number
+  breakpoints: boolean
 }
 
 export interface LockEntry {
   tag: string
   when: number
+  breakpoints: boolean
   sqlSha256: string
   snapshotSha256: string
 }
@@ -38,6 +40,7 @@ export function buildLockEntry(entry: JournalEntry, migrationsDir: string): Lock
   return {
     tag: entry.tag,
     when: entry.when,
+    breakpoints: entry.breakpoints,
     sqlSha256: sha256(join(migrationsDir, `${entry.tag}.sql`)),
     snapshotSha256: sha256(join(migrationsDir, 'meta', `${prefix}_snapshot.json`)),
   }
@@ -83,7 +86,7 @@ export function appendHistoryLock(
     if (oldEntry === undefined || newEntry === undefined) {
       throw new Error(`migration 历史锁与 journal 在索引 ${index} 处无法对齐`)
     }
-    for (const field of ['tag', 'when', 'sqlSha256', 'snapshotSha256'] as const) {
+    for (const field of ['tag', 'when', 'breakpoints', 'sqlSha256', 'snapshotSha256'] as const) {
       if (oldEntry[field] !== newEntry[field]) {
         throw new Error(
           `历史 migration 被修改：${oldEntry.tag} 的 ${field} 与锁不一致（锁 ${String(oldEntry[field])}，当前 ${String(newEntry[field])}）`,

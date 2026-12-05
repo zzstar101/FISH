@@ -10,11 +10,13 @@ export function packageManagerError(
   runsUnderBun: boolean,
 ): string | null {
   const agent = userAgent?.trim() ?? ''
+  if (!runsUnderBun) {
+    return agent
+      ? `本项目只允许 Bun（packageManager: bun@1.4.4），检测到 ${agent.split(' ')[0]}。请用 bun install。`
+      : '本项目只允许 Bun（packageManager: bun@1.4.4）。请用 bun install。'
+  }
   if (agent && !agent.startsWith('bun/')) {
     return `本项目只允许 Bun（packageManager: bun@1.4.4），检测到 ${agent.split(' ')[0]}。请用 bun install。`
-  }
-  if (!agent && !runsUnderBun) {
-    return '本项目只允许 Bun（packageManager: bun@1.4.4）。请用 bun install。'
   }
   return null
 }

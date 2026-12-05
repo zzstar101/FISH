@@ -30,6 +30,12 @@ test('新增 snapshot 表会不带人工清单地自动进入 TRUNCATE', () => {
   expect(names).toEqual(['brand_new_business_table', 'users'])
 })
 
+test('非 public schema 表会显式拒绝，而不是在 seed 时抛非法表名', () => {
+  expect(() => deriveTruncateTableNames({ tables: { 'auth.users': {} } })).toThrow(
+    '非 public schema',
+  )
+})
+
 test('snapshot 非法表名会被拒绝，避免把生成物里的脏字符拼进 SQL', () => {
   expect(() => deriveTruncateTableNames({ tables: { 'public.bad-name; drop': {} } })).toThrow(
     '非法表名',

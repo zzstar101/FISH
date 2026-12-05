@@ -15,7 +15,11 @@ function fixture(tags: readonly string[]): { dir: string; journal: JournalEntry[
   const dir = mkdtempSync(join(tmpdir(), 'fish-migration-lock-'))
   tempDirs.push(dir)
   mkdirSync(join(dir, 'meta'), { recursive: true })
-  const journal = tags.map((tag, index) => ({ tag, when: 1_800_000_000_000 + index }))
+  const journal = tags.map((tag, index) => ({
+    tag,
+    when: 1_800_000_000_000 + index,
+    breakpoints: true,
+  }))
   for (const entry of journal) {
     writeFileSync(join(dir, `${entry.tag}.sql`), `-- ${entry.tag}\n`)
     const prefix = entry.tag.split('_')[0]
@@ -34,7 +38,10 @@ describe('migration 历史锁只追加', () => {
     const first = appendHistoryLock(null, journal, dir)
     expect(first.entries).toHaveLength(2)
 
-    const nextJournal = [...journal, { tag: '20260103000000_c', when: 1_800_000_000_002 }]
+    const nextJournal = [
+      ...journal,
+      { tag: '20260103000000_c', when: 1_800_000_000_002, breakpoints: true },
+    ]
     writeFileSync(join(dir, '20260103000000_c.sql'), '-- c\n')
     writeFileSync(join(dir, 'meta', '20260103000000_snapshot.json'), '{"tag":"c"}\n')
     const second = appendHistoryLock(first, nextJournal, dir)
@@ -60,6 +67,17 @@ describe('migration 历史锁只追加', () => {
     if (first === undefined) throw new Error('fixture 缺少 journal 条目')
 
     expect(() => appendHistoryLock(lock, [{ ...first, when: 1_900_000_000_000 }], dir)).toThrow(
+      /历史 migration 被修改/,
+    )
+  })
+
+  test('已入锁的 breakpoints 被改写时拒绝更新锁', () => {
+    const { dir, journal } = fixture(['20260101000000_a'])
+    const lock = appendHistoryLock(null, journal, dir)
+    const first = journal[0]
+    if (first === undefined) throw new Error('fixture 缺少 journal 条目')
+
+    expect(() => appendHistoryLock(lock, [{ ...first, breakpoints: false }], dir)).toThrow(
       /历史 migration 被修改/,
     )
   })

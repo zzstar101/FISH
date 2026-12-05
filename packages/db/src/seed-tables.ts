@@ -27,6 +27,16 @@ interface MigrationSnapshot {
   tables: Record<string, unknown>
 }
 
+function normalizeTableName(key: string): string {
+  if (key.startsWith('public.')) return key.slice('public.'.length)
+  if (key.includes('.')) {
+    throw new Error(
+      `migration snapshot 含非 public schema 表：${JSON.stringify(key)}；seed 只支持 public`,
+    )
+  }
+  return key
+}
+
 function assertSafeTableName(name: string): string {
   if (!/^[a-z][a-z0-9_]*$/.test(name)) {
     throw new Error(`migration snapshot 中出现非法表名：${JSON.stringify(name)}`)
@@ -41,7 +51,7 @@ export function deriveTruncateTableNames(
 ): string[] {
   const keptSet = new Set(kept)
   const names = Object.keys(snapshot.tables)
-    .map((key) => key.replace(/^public\./, ''))
+    .map(normalizeTableName)
     .map(assertSafeTableName)
     .filter((name) => !keptSet.has(name))
   return [...new Set(names)].sort()
