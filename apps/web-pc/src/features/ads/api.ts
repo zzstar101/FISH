@@ -36,14 +36,36 @@ export async function fetchTrendingWishes(): Promise<TrendingWishesResponse> {
 }
 
 export async function dismissNativeAd(id: string): Promise<void> {
-  await apiRequest(ADS_ROUTES.dismiss(id), { method: 'POST' })
+  await requestAdWithTimeout(ADS_ROUTES.dismiss(id), { method: 'POST' }, '关闭广告超时，请重试。')
 }
 
-export async function fetchAdminNativeAds(): Promise<AdminNativeAd[]> {
-  return AdminNativeAdsResponseSchema.parse(await apiRequest(ADS_ROUTES.admin)).items
+export async function fetchAdminNativeAds(signal: AbortSignal): Promise<AdminNativeAd[]> {
+  const result = await requestAdWithTimeout(
+    ADS_ROUTES.admin,
+    { signal },
+    '广告列表加载超时，请刷新。',
+  )
+  return AdminNativeAdsResponseSchema.parse(result).items
 }
 
-const SAVE_AD_TIMEOUT_MS = 15_000
+const AD_REQUEST_TIMEOUT_MS = 15_000
+
+async function requestAdWithTimeout(
+  path: string,
+  init: RequestInit,
+  timeoutMessage: string,
+): Promise<unknown> {
+  const timeout = AbortSignal.timeout(AD_REQUEST_TIMEOUT_MS)
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
+  try {
+    const result = await apiRequest(path, { ...init, signal })
+    signal.throwIfAborted()
+    return result
+  } catch (error) {
+    if (timeout.aborted && !init.signal?.aborted) throw new Error(timeoutMessage)
+    throw error
+  }
+}
 
 async function saveNativeAd(
   path: string,
@@ -51,21 +73,12 @@ async function saveNativeAd(
   input: UpdateNativeAd,
   signal: AbortSignal,
 ): Promise<AdminNativeAd> {
-  const timeout = AbortSignal.timeout(SAVE_AD_TIMEOUT_MS)
-  try {
-    return AdminAdSchema.parse(
-      await apiRequest(path, {
-        method,
-        body: JSON.stringify(input),
-        signal: AbortSignal.any([signal, timeout]),
-      }),
-    )
-  } catch (error) {
-    if (timeout.aborted && !signal.aborted) {
-      throw new Error('保存请求超时。请先刷新广告列表确认保存结果，再重试。')
-    }
-    throw error
-  }
+  const result = await requestAdWithTimeout(
+    path,
+    { method, body: JSON.stringify(input), signal },
+    '保存请求超时。请先刷新广告列表确认保存结果，再重试。',
+  )
+  return AdminAdSchema.parse(result)
 }
 
 export function createNativeAd(input: CreateNativeAd, signal: AbortSignal): Promise<AdminNativeAd> {
@@ -82,7 +95,10 @@ export function updateNativeAd(
 
 export async function setNativeAdStatus(id: string, status: AdStatus): Promise<AdminNativeAd> {
   const input = SetNativeAdStatusSchema.parse({ status })
-  return AdminAdSchema.parse(
-    await apiRequest(ADS_ROUTES.adminStatus(id), { method: 'POST', body: JSON.stringify(input) }),
+  const result = await requestAdWithTimeout(
+    ADS_ROUTES.adminStatus(id),
+    { method: 'POST', body: JSON.stringify(input) },
+    '更新广告状态超时。请先刷新广告列表确认状态，再重试。',
   )
+  return AdminAdSchema.parse(result)
 }
