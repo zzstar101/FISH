@@ -10,6 +10,8 @@ import type { Context } from 'hono'
 import { moderateContentFields, normalizeModerationText } from '../moderation/rules'
 
 const TRENDING_TTL_MS = 10 * 60 * 1000
+const SPELLED_PHONE_NUMBER =
+  /(?:电话|手机|联系方式)(?:号码?)?(?:是|为)?[\p{Nd}〇零一二三四五六七八九幺两壹贰貳叁參肆伍陆陸柒捌玖兩]{7}/u
 
 export function createTrendingWishes(db: Db) {
   async function aggregate(): Promise<TrendingWishesResponse> {
@@ -47,7 +49,8 @@ export function createTrendingWishes(db: Db) {
         !compact ||
         /[\p{Cf}\p{Cc}]/u.test(keyword) ||
         /@|https?:/i.test(keyword) ||
-        /\p{Nd}{7}/u.test(compact)
+        /\p{Nd}{7}/u.test(compact) ||
+        SPELLED_PHONE_NUMBER.test(compact)
       )
         continue
       const parsed = wishCategorySchema.safeParse(category)
