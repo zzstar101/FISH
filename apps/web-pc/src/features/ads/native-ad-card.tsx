@@ -28,10 +28,14 @@ function resolvePcAdHref(targetUrl: string): string | null {
 
 export function NativeAdCard({
   ad,
+  dismissError = false,
+  dismissPending = false,
   onDismiss,
   preview = false,
 }: {
   ad: Omit<NativeAdSlot, 'id' | 'placement'>
+  dismissError?: boolean
+  dismissPending?: boolean
   onDismiss?: (() => void) | undefined
   preview?: boolean
 }) {
@@ -63,7 +67,8 @@ export function NativeAdCard({
       {ad.dismissible && onDismiss ? (
         <button
           aria-label="关闭广告"
-          className="absolute top-3 right-3 z-10 grid size-7 place-items-center rounded-full bg-slate-950/55 text-white opacity-85 transition hover:bg-slate-950/80 hover:opacity-100 focus:opacity-100"
+          className="absolute top-3 right-3 z-10 grid size-7 place-items-center rounded-full bg-slate-950/55 text-white opacity-85 transition hover:bg-slate-950/80 hover:opacity-100 focus:opacity-100 disabled:cursor-wait"
+          disabled={dismissPending}
           onClick={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -73,6 +78,11 @@ export function NativeAdCard({
         >
           <X className="size-3.5" />
         </button>
+      ) : null}
+      {dismissError ? (
+        <p className="mr-12 px-4 pt-3 text-red-700 text-xs" role="alert">
+          关闭广告失败，请重试
+        </p>
       ) : null}
       {href && !preview ? (
         <a

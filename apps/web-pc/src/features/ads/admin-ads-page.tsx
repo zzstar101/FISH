@@ -433,7 +433,11 @@ export function AdminAdsPage() {
             刷新广告列表
           </Button>
         </div>
-        {listError ? <p className="text-danger text-sm">{listError}</p> : null}
+        {listError ? (
+          <p className="text-danger text-sm" role="alert">
+            {listError}
+          </p>
+        ) : null}
         {ads.isPending ? <p className="text-ink-2 text-sm">正在加载广告…</p> : null}
         {ads.isError ? <p className="text-danger text-sm">广告列表加载失败</p> : null}
         <div className="grid grid-cols-2 gap-5 xl:grid-cols-3">

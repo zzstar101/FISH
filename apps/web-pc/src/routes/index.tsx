@@ -22,7 +22,7 @@ function HomePage() {
   const feed = useHomeFeed()
   const { hiddenIds, hideListing } = useHiddenListings()
   const pages = feed.data?.pages ?? []
-  const { ad: feedAd, dismiss: dismissFeedAd } = useNativeAd('feed_card')
+  const { ad: feedAd, dismiss, dismissError, dismissPending } = useNativeAd('feed_card')
   const trending = useTrendingWishes()
 
   // position 是**本次推荐请求内跨页连续**的全局序号：接着上一页已加载的条数往下数，
@@ -154,8 +154,10 @@ function HomePage() {
               {index === 7 && feedAd ? (
                 <NativeAdCard
                   ad={feedAd}
+                  dismissError={dismissError}
+                  dismissPending={dismissPending}
                   key={`feed-ad-${feedAd.id}`}
-                  onDismiss={() => dismissFeedAd(feedAd.id)}
+                  onDismiss={() => dismiss(feedAd.id)}
                 />
               ) : null}
             </div>

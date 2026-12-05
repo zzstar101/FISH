@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { currentSessionGeneration } from '../../lib/session-cache'
 import { useAuth } from '../auth/auth-provider'
 import {
+  type AdminNativeAd,
   createNativeAd,
   dismissNativeAd,
   fetchAdminNativeAds,
@@ -56,6 +57,9 @@ export function useNativeAd(placement: AdPlacement) {
   const ad = ready
     ? ads.data?.find((ad) => viewerId !== null || !guestDismissals.has(ad.id))
     : undefined
+  const dismissal = dismissAd.variables
+  const isCurrentDismissal =
+    dismissal?.id === ad?.id && dismissal?.key[3] === viewerId && dismissal?.key[4] === queryKey[4]
 
   function dismiss(id: string) {
     if (viewerId !== null) {
@@ -71,7 +75,12 @@ export function useNativeAd(placement: AdPlacement) {
     }
   }
 
-  return { ad, dismiss }
+  return {
+    ad,
+    dismiss,
+    dismissPending: isCurrentDismissal && dismissAd.isPending,
+    dismissError: isCurrentDismissal && dismissAd.isError,
+  }
 }
 
 export function useTrendingWishes() {
@@ -83,7 +92,11 @@ export function useTrendingWishes() {
 }
 
 export function useAdminNativeAds() {
-  return useQuery({ queryKey: adKeys.admin(), queryFn: fetchAdminNativeAds, staleTime: 0 })
+  return useQuery({
+    queryKey: adKeys.admin(),
+    queryFn: ({ signal }) => fetchAdminNativeAds(signal),
+    staleTime: 0,
+  })
 }
 
 export function useCreateNativeAd() {
@@ -121,9 +134,14 @@ export function useSetNativeAdStatus() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: AdStatus }) => setNativeAdStatus(id, status),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ['pc', 'admin'] })
-      await client.invalidateQueries({ queryKey: ['pc', 'ads'] })
+    onMutate: () => currentSessionGeneration(),
+    onSuccess: (ad, _input, generation) => {
+      if (generation !== currentSessionGeneration()) return
+      client.setQueryData<AdminNativeAd[]>(adKeys.admin(), (items) =>
+        items?.map((item) => (item.id === ad.id ? ad : item)),
+      )
+      void client.invalidateQueries({ queryKey: ['pc', 'admin'] })
+      void client.invalidateQueries({ queryKey: ['pc', 'ads'] })
     },
   })
 }

@@ -50,7 +50,7 @@ export function SideNav() {
   // 管理后台入口按服务端身份展示（#467）：`/admin/me` 对非管理员 403，入口不渲染。
   const adminMe = useAdminMe(me !== null)
   const isAdmin = adminMe.data !== undefined
-  const { ad: sidebarAd, dismiss: dismissSidebarAd } = useNativeAd('pc_sidebar')
+  const { ad: sidebarAd, dismiss, dismissError, dismissPending } = useNativeAd('pc_sidebar')
 
   return (
     <aside className="sticky top-24 self-start">
@@ -98,7 +98,12 @@ export function SideNav() {
 
       {sidebarAd ? (
         <div className="mt-6">
-          <NativeAdCard ad={sidebarAd} onDismiss={() => dismissSidebarAd(sidebarAd.id)} />
+          <NativeAdCard
+            ad={sidebarAd}
+            dismissError={dismissError}
+            dismissPending={dismissPending}
+            onDismiss={() => dismiss(sidebarAd.id)}
+          />
         </div>
       ) : null}
     </aside>

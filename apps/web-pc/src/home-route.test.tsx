@@ -4,8 +4,8 @@ import type { ListingCard } from '@fish/contracts/listings/schema'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AUTH_ME_QUERY_KEY } from '../lib/session-cache'
-import { routeTree } from '../routeTree.gen'
+import { AUTH_ME_QUERY_KEY } from './lib/session-cache'
+import { routeTree } from './routeTree.gen'
 
 test('首页热门求购保留搜索分类，紧急商品同时显示成色', async () => {
   const listing = {
