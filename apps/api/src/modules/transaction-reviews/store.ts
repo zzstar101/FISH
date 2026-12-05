@@ -1,8 +1,11 @@
 import type { ModerationDecision } from '@fish/contracts/moderation/schema'
 import type { Db } from '@fish/db/client'
+import { reviewAwardKey } from '@fish/db/growth/awards'
+import type { GrowthTransaction } from '@fish/db/growth/store'
 import { newId } from '@fish/db/ids'
 import { transactionReviewImages, transactionReviews } from '@fish/db/schema/transaction-reviews'
 import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm'
+import { recordReviewCreation, recordReviewDeletion } from '../growth/store'
 
 /**
  * 交易评价的持久化（#195 PR2）。表与索引由 #287 落地（`packages/db/src/schema/transaction-reviews.ts`）。
@@ -90,7 +93,7 @@ export interface TransactionReviewsStore {
   transactionForParticipant(
     transactionId: string,
     viewerId: string,
-  ): Promise<{ id: string; status: string } | null>
+  ): Promise<{ id: string; status: string; canEarnReviewExp?: boolean } | null>
   /** 我在这笔交易下的评价；没有 → null。 */
   findMyReview(transactionId: string, authorId: string): Promise<MyReviewRow | null>
   /**
@@ -104,7 +107,7 @@ export interface TransactionReviewsStore {
     rating: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE'
     body: string | null
     imageKeys: string[]
-  }): Promise<MyReviewRow | null>
+  }): Promise<(MyReviewRow & { expAwarded?: number }) | null>
   /** 删除我在这笔交易下的评价，返回实际删除行数（0 = 本来就没有，幂等）。 */
   deleteOwnReview(transactionId: string, authorId: string): Promise<number>
   /** 一笔交易的两方评价（各 0..1 行，`authorRole` 由 buyer/seller 比较得出）。 */
@@ -169,6 +172,15 @@ async function imageKeysByReview(db: Db, reviewIds: string[]): Promise<Map<strin
   return map
 }
 
+async function reviewRecipient(tx: GrowthTransaction, transactionId: string, authorId: string) {
+  const [row] = await tx.execute<{ recipient: string }>(sql`
+    SELECT CASE WHEN buyer_id = ${authorId} THEN seller_id ELSE buyer_id END AS recipient
+    FROM transactions WHERE id = ${transactionId}
+  `)
+  if (!row) throw new Error('Growth review transaction unavailable')
+  return row.recipient
+}
+
 export function createSqlTransactionReviewStore(db: Db): TransactionReviewsStore {
   /**
    * #475：评价行 + 配图行**同一事务**写入。冲突（已评过）时整事务回滚 —— 不会留下
@@ -180,7 +192,7 @@ export function createSqlTransactionReviewStore(db: Db): TransactionReviewsStore
     rating: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE'
     body: string | null
     imageKeys: string[]
-  }): Promise<MyReviewRow | null> {
+  }): Promise<(MyReviewRow & { expAwarded: number }) | null> {
     return db.transaction(async (tx) => {
       const result = await tx.execute(sql`
         INSERT INTO transaction_reviews (id, transaction_id, author_id, rating, body)
@@ -199,20 +211,36 @@ export function createSqlTransactionReviewStore(db: Db): TransactionReviewsStore
           VALUES (${newId()}::uuid, ${row.id as string}::uuid, ${objectKey}, ${index})
         `)
       }
-      return myReviewRowOf(row, input.imageKeys)
+      const recipientId = await reviewRecipient(tx, input.transactionId, input.authorId)
+      const expAwarded = await recordReviewCreation(
+        tx,
+        input.transactionId,
+        input.authorId,
+        recipientId,
+        String(row.id),
+      )
+      return { ...myReviewRowOf(row, input.imageKeys), expAwarded }
     })
   }
 
   return {
     async transactionForParticipant(transactionId, viewerId) {
       const result = await db.execute(sql`
-        SELECT t.id, t.status::text AS status
+        SELECT t.id, t.status::text AS status, (t.status = 'COMPLETED' AND NOT EXISTS (
+          SELECT 1 FROM user_exp_ledger WHERE idempotency_key = ${reviewAwardKey(transactionId, viewerId)}
+        )) AS can_earn_review_exp
         FROM transactions t
         WHERE t.id = ${transactionId}::uuid
           AND (${viewerId}::uuid IN (t.buyer_id, t.seller_id))
       `)
       const row = rowsOf(result)[0]
-      return row ? { id: row.id as string, status: row.status as string } : null
+      return row
+        ? {
+            id: row.id as string,
+            status: row.status as string,
+            canEarnReviewExp: row.can_earn_review_exp === true,
+          }
+        : null
     },
 
     async findMyReview(transactionId, authorId) {
@@ -235,16 +263,21 @@ export function createSqlTransactionReviewStore(db: Db): TransactionReviewsStore
     insertReviewWithImages,
 
     async deleteOwnReview(transactionId, authorId) {
-      const rows = await db
-        .delete(transactionReviews)
-        .where(
-          and(
-            eq(transactionReviews.transactionId, transactionId),
-            eq(transactionReviews.authorId, authorId),
-          ),
-        )
-        .returning({ id: transactionReviews.id })
-      return rows.length
+      return db.transaction(async (tx) => {
+        const rows = await tx
+          .delete(transactionReviews)
+          .where(
+            and(
+              eq(transactionReviews.transactionId, transactionId),
+              eq(transactionReviews.authorId, authorId),
+            ),
+          )
+          .returning({ id: transactionReviews.id })
+        if (rows.length > 0) {
+          await recordReviewDeletion(tx, await reviewRecipient(tx, transactionId, authorId))
+        }
+        return rows.length
+      })
     },
 
     async listReviewsOf(transactionId) {

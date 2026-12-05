@@ -9,6 +9,8 @@ import {
   notificationDisputeEventSchema,
   notificationDisputeScopeSchema,
   notificationDtoSchema,
+  notificationGrowthEventSchema,
+  notificationGrowthTierSchema,
   notificationOutcomeSchema,
   notificationTxEventSchema,
 } from '@fish/contracts/notifications/schema'
@@ -20,7 +22,7 @@ import {
   PUBLIC_ID_PREFIX,
   type PublicIdPrefix,
 } from '@fish/shared/public-id'
-import type { NotificationRow, NotificationStore } from './store'
+import type { NotificationCapabilities, NotificationRow, NotificationStore } from './store'
 
 export class NotificationServiceError extends Error {
   constructor(
@@ -88,6 +90,9 @@ function projectPayload(raw: unknown): NotificationPayload | null {
   const outcome = notificationOutcomeSchema.safeParse(value.outcome)
   const resolution = DisputeResolutionSchema.safeParse(value.resolution)
   const subject = notificationAccountSubjectSchema.safeParse(value.subject)
+  const growthEvent = notificationGrowthEventSchema.safeParse(value.growthEvent)
+  const fromTier = notificationGrowthTierSchema.safeParse(value.fromTier)
+  const toTier = notificationGrowthTierSchema.safeParse(value.toTier)
   return {
     ...(matchId ? { matchId } : {}),
     ...(listingId ? { listingId } : {}),
@@ -105,6 +110,9 @@ function projectPayload(raw: unknown): NotificationPayload | null {
     ...(outcome.success ? { outcome: outcome.data } : {}),
     ...(resolution.success ? { resolution: resolution.data } : {}),
     ...(subject.success ? { subject: subject.data } : {}),
+    ...(growthEvent.success ? { growthEvent: growthEvent.data } : {}),
+    ...(fromTier.success ? { fromTier: fromTier.data } : {}),
+    ...(toTier.success ? { toTier: toTier.data } : {}),
   }
 }
 
@@ -128,11 +136,18 @@ export interface NotificationService {
   listNotifications(
     userId: string,
     query: NotificationListQuery,
-    includeRental?: boolean,
+    capabilities?: NotificationCapabilities,
   ): Promise<NotificationListResponse>
-  getUnreadCount(userId: string, includeRental?: boolean): Promise<NotificationUnreadCount>
+  getUnreadCount(
+    userId: string,
+    capabilities?: NotificationCapabilities,
+  ): Promise<NotificationUnreadCount>
   /** 幂等：已读再点仍是 200，且返回体的 `readAt` 保持**首次**已读时间不变。 */
-  markRead(userId: string, id: string, includeRental?: boolean): Promise<NotificationDto>
+  markRead(
+    userId: string,
+    id: string,
+    capabilities?: NotificationCapabilities,
+  ): Promise<NotificationDto>
 }
 
 export function createNotificationService({
@@ -141,11 +156,11 @@ export function createNotificationService({
   store: NotificationStore
 }): NotificationService {
   return {
-    async listNotifications(userId, query, includeRental) {
+    async listNotifications(userId, query, capabilities) {
       const cursor = query.cursor
         ? decodePublicId(PUBLIC_ID_PREFIX.notification, query.cursor)
         : undefined
-      const rows = await store.listByUser(userId, query.limit + 1, includeRental, cursor)
+      const rows = await store.listByUser(userId, query.limit + 1, capabilities, cursor)
       const anchor = rows.length > query.limit ? rows[query.limit - 1] : undefined
       return {
         // store 的 projectable 谓词（SQL 层）已经把契约表示不了的行全部挡在 SELECT 之外，
@@ -165,14 +180,14 @@ export function createNotificationService({
       }
     },
 
-    async getUnreadCount(userId, includeRental) {
-      return { unreadCount: await store.countUnread(userId, includeRental) }
+    async getUnreadCount(userId, capabilities) {
+      return { unreadCount: await store.countUnread(userId, capabilities) }
     },
 
-    async markRead(userId, id, includeRental) {
+    async markRead(userId, id, capabilities) {
       // `user_id` 已写进 UPDATE 的 WHERE（store），所以「不是我的」与「不存在」在这里
       // 是同一个 null：一律 404，不区分（契约决定 2）。
-      const row = await store.markRead(id, userId, new Date(), includeRental)
+      const row = await store.markRead(id, userId, new Date(), capabilities)
       if (!row) throw notFound()
 
       const dto = toNotificationDto(row)

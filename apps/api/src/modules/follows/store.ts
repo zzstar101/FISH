@@ -1,8 +1,11 @@
 import type { AuthStatus } from '@fish/contracts/auth/user'
+import type { CompactPassSummary } from '@fish/contracts/growth/schema'
 import type { Db } from '@fish/db/client'
 import { follows } from '@fish/db/schema/follows'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { users } from '@fish/db/schema/users'
 import { and, desc, eq, lt, or, type SQL, sql } from 'drizzle-orm'
+import { compactPassColumn } from '../growth/public-pass'
 
 /**
  * 关注关系的持久化（Issue #188）。表由 #287 落地（`packages/db/src/schema/follows.ts`）。
@@ -32,6 +35,7 @@ export interface FollowingRow {
   nickname: string
   avatarUrl: string | null
   authStatus: AuthStatus
+  pass?: CompactPassSummary | undefined
   mutual: boolean
   /** 微秒精度的 `follows.created_at` UTC ISO 文本，仅供构造游标。 */
   followedAtCursor: string
@@ -115,11 +119,13 @@ export function createSqlFollowStore(db: Db): FollowStore {
             nickname: users.nickname,
             avatarUrl: users.avatarUrl,
             authStatus: users.authStatus,
+            pass: compactPassColumn,
             mutual: mutualExpr(),
             followedAtCursor: sql<string>`to_char(${follows.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
           })
           .from(follows)
           .innerJoin(users, eq(users.id, follows.followingId))
+          .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
           .where(and(...conditions))
           .orderBy(desc(follows.createdAt), desc(users.id))
           // 多取一行用于判断"还有没有下一页"，返回前丢掉（与 listings feed 同款）。

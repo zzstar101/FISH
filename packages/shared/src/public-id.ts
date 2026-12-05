@@ -37,6 +37,7 @@ export const PUBLIC_ID_PREFIX = {
   /** 存量图片补审记录（#694 M8；管理端人工复核队列）。 */
   legacyMediaAuditItem: 'lma',
   auditLog: 'aud',
+  expLedger: 'exp',
 } as const
 
 export type PublicIdPrefix = (typeof PUBLIC_ID_PREFIX)[keyof typeof PUBLIC_ID_PREFIX]

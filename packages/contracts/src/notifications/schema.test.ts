@@ -85,8 +85,18 @@ describe('notificationDtoSchema', () => {
       'ACCOUNT',
       'DISPUTE',
       'RENTAL',
+      'GROWTH',
     ])
     expect(notificationDtoSchema.safeParse({ ...validDto, type: 'PRICE_DROP' }).success).toBe(false)
+  })
+})
+
+describe('notificationPayloadSchema（GROWTH）', () => {
+  test('accepts tier-up details and rejects out-of-range levels', () => {
+    expect(
+      notificationPayloadSchema.parse({ growthEvent: 'TIER_UP', fromTier: 2, toTier: 3 }),
+    ).toEqual({ growthEvent: 'TIER_UP', fromTier: 2, toTier: 3 })
+    expect(notificationPayloadSchema.safeParse({ fromTier: 0, toTier: 7 }).success).toBe(false)
   })
 })
 

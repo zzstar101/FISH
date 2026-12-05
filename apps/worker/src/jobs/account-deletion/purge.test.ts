@@ -10,6 +10,7 @@ import { EMBEDDING_DIMENSIONS } from '@fish/db/schema/embeddings'
 import { favorites } from '@fish/db/schema/favorites'
 import { feedback } from '@fish/db/schema/feedback'
 import { follows } from '@fish/db/schema/follows'
+import { userCosmeticUnlocks, userExpLedger, userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { loginTickets } from '@fish/db/schema/login-tickets'
 import { messages } from '@fish/db/schema/messages'
@@ -200,6 +201,19 @@ async function seedPrivateData(seeded: Seeded): Promise<void> {
   await db
     .insert(notifications)
     .values({ id: newId(), userId, type: 'TX', payload: { event: 'ACCEPTED' } })
+  await db
+    .insert(userGrowthProfiles)
+    .values({ userId, totalExp: 5, checkinStreak: 1, lastCheckinDate: '2026-01-01' })
+  await db.insert(userExpLedger).values({
+    userId,
+    sourceType: 'DAILY_CHECKIN',
+    deltaExp: 5,
+    balanceAfter: 5,
+    idempotencyKey: `checkin:${userId}:2026-01-01`,
+  })
+  await db
+    .insert(userCosmeticUnlocks)
+    .values({ userId, cosmeticCode: 'event_card', unlockSource: 'TEST' })
   // #462：订阅消息的授权记账（按 user_id）与投递行（按收件人）都属于本人私域数据。
   await db.insert(subscribeMessageGrants).values([
     { userId, kind: 'CHAT', remaining: 2 },
@@ -346,6 +360,12 @@ describe('到期去标识化：整份隐私清掉，历史证据留下', () => {
     expect(outcome.counts.follows).toBe(2)
     expect(outcome.counts.wishesClosed).toBe(1)
     expect(outcome.counts.feedbackContactsCleared).toBe(1)
+    expect(outcome.counts.growthProfiles).toBe(1)
+    expect(outcome.counts.growthLedgerEntries).toBe(1)
+    expect(outcome.counts.cosmeticUnlocks).toBe(1)
+    expect(await db.$count(userGrowthProfiles, eq(userGrowthProfiles.userId, userId))).toBe(0)
+    expect(await db.$count(userExpLedger, eq(userExpLedger.userId, userId))).toBe(0)
+    expect(await db.$count(userCosmeticUnlocks, eq(userCosmeticUnlocks.userId, userId))).toBe(0)
     expect(outcome.counts.subscribeMessageGrants).toBe(2)
     expect(outcome.counts.subscribeMessageDeliveries).toBe(1)
 

@@ -3,9 +3,11 @@ import type { PublicUserProfile } from '@fish/contracts/users/schema'
 import type { Db } from '@fish/db/client'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listingImages, listings } from '@fish/db/schema/listings'
 import { users } from '@fish/db/schema/users'
 import { and, desc, eq, inArray, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm'
+import { compactPassColumn, publicPassColumn } from '../growth/public-pass'
 import type { ListingCardSeller } from '../listings/card'
 
 /**
@@ -34,6 +36,7 @@ export interface PublicUserRow {
   nickname: string
   avatarUrl: string | null
   authStatus: PublicUserProfile['authStatus']
+  pass?: PublicUserProfile['pass']
   /** 个性签名（#179）：用户自填的自我介绍，`null` = 未填写或已清空。 */
   signature: string | null
   /** 加入时间（服务端据此算 `joinedDays`，不把时间戳本身发给客户端）。 */
@@ -139,10 +142,12 @@ export function createSqlPublicUserStore(db: Db): PublicUserStore {
           nickname: users.nickname,
           avatarUrl: users.avatarUrl,
           authStatus: users.authStatus,
+          pass: publicPassColumn,
           signature: users.signature,
           createdAt: users.createdAt,
         })
         .from(users)
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         // 已注销账号（#464）在**公开读模型**里与"不存在"同义：`/users/:id/public` 与
         // `/users/:id/listings` 都返回 404，不给匿名访客留一个「已注销用户」的空主页。
         // 私域历史引用（商品卡、聊天、订单）不走这里，仍按 `nickname` 占位显示「已注销用户」。
@@ -244,10 +249,12 @@ export function createSqlPublicUserStore(db: Db): PublicUserStore {
             nickname: users.nickname,
             avatarUrl: users.avatarUrl,
             authStatus: users.authStatus,
+            pass: compactPassColumn,
           },
         })
         .from(listings)
         .innerJoin(users, eq(users.id, listings.sellerId))
+        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
         .where(and(...conditions))
         .orderBy(desc(listings.createdAt), desc(listings.id))
         // 多取一行用于判断"还有没有下一页"，返回前丢掉（与 listings feed 同款）。

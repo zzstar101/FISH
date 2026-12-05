@@ -1,5 +1,6 @@
 import type { Db } from '@fish/db/client'
-import { userRestrictions } from '@fish/db/schema/governance'
+import { lockGrowthProfiles, refreshCredit } from '@fish/db/growth/store'
+import { ACTIVE_RESTRICTION_WHERE, userRestrictions } from '@fish/db/schema/governance'
 import { sql } from 'drizzle-orm'
 import { tryLockUserWrites } from './lock'
 
@@ -46,20 +47,7 @@ type RestrictionType = RestrictionRow['type']
 const RESTRICTION_COLUMNS = sql`id, user_id, type::text AS type, status::text AS status, reason,
   actor_user_id, source_report_id, expires_at, lifted_at, lifted_by, created_at`
 
-/**
- * 「生效中」的**唯一** SQL 定义（#73 PR3 评审 M1）。
- *
- * `expires_at` 是惰性判断：到期行在表里仍是 `ACTIVE`，只有读到的这一刻才算失效。
- * 这带来一个必须统一口径的地方——service 的并发前置判定、写守卫、管理端列表、Overview
- * 计数、解除动作，五处只要有一处写成裸 `status = 'ACTIVE'`，就会出现「UI 说没有限制、
- * 接口说有」这种自相矛盾（Overview 虚高、误导性 409）。所以谓词只在这一处定义，
- * 其它位置一律引用它，不复制这段 SQL。
- *
- * 用 `clock_timestamp()` 而不是 `now()`（事务开始时间）：治理事务可能在用户行锁上
- * 等过到期边界；取得锁之后的判定必须使用当前 DB 时钟。也不能用 API 主机时钟。
- */
-export const ACTIVE_RESTRICTION_WHERE = sql`${userRestrictions.status} = 'ACTIVE'
-  AND (${userRestrictions.expiresAt} IS NULL OR ${userRestrictions.expiresAt} > clock_timestamp())`
+export { ACTIVE_RESTRICTION_WHERE }
 
 /** 「已过期但还挂着 ACTIVE」：占用唯一索引却已经不生效的行，见 `liftExpiredRestrictions`。 */
 const EXPIRED_RESTRICTION_WHERE = sql`${userRestrictions.status} = 'ACTIVE'
@@ -182,6 +170,8 @@ export function createSqlGovernanceStore(_db: Db): GovernanceStore {
       `)
       const row = rowsOf(result)[0]
       if (!row) throw new Error('插入 user_restrictions 后没有 RETURNING 行（不可能分支）')
+      const growth = (await lockGrowthProfiles(tx, [input.userId])).get(input.userId)
+      if (growth) await refreshCredit(tx, growth)
       return restrictionFromRow(row)
     },
 
@@ -194,7 +184,12 @@ export function createSqlGovernanceStore(_db: Db): GovernanceStore {
           AND ${ACTIVE_RESTRICTION_WHERE}
         RETURNING ${RESTRICTION_COLUMNS}
       `)
-      return rowsOf(result).map(restrictionFromRow)
+      const lifted = rowsOf(result).map(restrictionFromRow)
+      if (lifted.length > 0) {
+        const growth = (await lockGrowthProfiles(tx, [input.userId])).get(input.userId)
+        if (growth) await refreshCredit(tx, growth)
+      }
+      return lifted
     },
 
     async liftExpiredRestrictions(tx, input) {

@@ -7,6 +7,7 @@ import { adminAuditLogs } from '@fish/db/schema/admin'
 import { conversations } from '@fish/db/schema/conversations'
 import { disputeAttachments, disputes } from '@fish/db/schema/disputes'
 import { userRestrictions } from '@fish/db/schema/governance'
+import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { messages, messageTypeEnum } from '@fish/db/schema/messages'
 import { notifications } from '@fish/db/schema/notifications'
@@ -804,6 +805,12 @@ describe('争议闭环（#465）', () => {
     )
     expect(conflict.status).toBe(409)
     expect((await errorOf(conflict)).code).toBe('DISPUTE_CONFLICT')
+
+    const [growth] = await scratch
+      .select()
+      .from(userGrowthProfiles)
+      .where(eq(userGrowthProfiles.userId, SELLER_ID))
+    expect(growth?.upheldDisputeCount).toBe(1)
 
     // 审计：目标类型 DISPUTE、动作 DISPUTE_DECISION、actor 是管理员、原因入账。
     const audits = await scratch

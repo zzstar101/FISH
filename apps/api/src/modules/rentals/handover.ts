@@ -20,6 +20,7 @@ import {
 import { sniffImageMime } from '@fish/shared/image-mime'
 import { encodePublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import { and, asc, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm'
+import { recordTradeCompletion } from '../growth/store'
 import { probeImage } from '../messages/media-probe'
 import { contentDigestOf } from '../uploads/dispute-media'
 import type { MediaStorage } from '../uploads/storage'
@@ -319,7 +320,16 @@ export function createRentalHandoverStore(db: Db, storage: Storage) {
             actorId,
             now,
           )
-          if (both) await addEvent(tx, next, 'RETURN_COMPLETED', actorId, now)
+          if (both) {
+            await addEvent(tx, next, 'RETURN_COMPLETED', actorId, now)
+            await recordTradeCompletion(
+              tx,
+              'RENTAL_COMPLETED',
+              order.id,
+              order.ownerId,
+              order.renterId,
+            )
+          }
           return { state: await state(tx, next, actorId, today), completed: both, phase }
         },
         signal,

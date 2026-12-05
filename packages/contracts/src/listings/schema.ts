@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AuthStatusSchema, MeSchema } from '../auth/user'
+import { CompactPassSummarySchema } from '../growth/schema'
 import { ListingIdSchema as PublicListingIdSchema, UserIdSchema } from '../system/public-id'
 
 /**
@@ -198,7 +199,7 @@ export const ListingSellerSchema = MeSchema.pick({
   id: true,
   nickname: true,
   avatarUrl: true,
-}).extend({ authStatus: AuthStatusSchema })
+}).extend({ authStatus: AuthStatusSchema, pass: CompactPassSummarySchema.optional() })
 
 export type ListingSeller = z.infer<typeof ListingSellerSchema>
 

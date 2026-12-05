@@ -8,6 +8,7 @@ import type {
   LegacyMediaAuditVisibility,
 } from '@fish/contracts/legacy-media/moderation'
 import type { Db } from '@fish/db/client'
+import { refreshReviewCountsForMedia } from '@fish/db/growth/store'
 import { newId } from '@fish/db/ids'
 import { jsonParam } from '@fish/db/json'
 import { adminAuditLogs } from '@fish/db/schema/admin'
@@ -268,8 +269,16 @@ export function createSqlLegacyMediaAuditStore(db: Db): LegacyMediaAuditStore {
           .where(
             and(eq(legacyMediaAuditItems.id, itemId), eq(legacyMediaAuditItems.version, version)),
           )
-          .returning({ version: legacyMediaAuditItems.version })
+          .returning({
+            version: legacyMediaAuditItems.version,
+            sourceKind: legacyMediaAuditItems.sourceKind,
+            objectKey: legacyMediaAuditItems.objectKey,
+          })
         if (!updated) return { outcome: 'conflict', reason: 'version' } as const
+
+        if (updated.sourceKind === 'REVIEW') {
+          await refreshReviewCountsForMedia(tx, [updated.objectKey])
+        }
 
         await tx.insert(adminAuditLogs).values({
           id: newId(),

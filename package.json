@@ -42,6 +42,7 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:generate": "bun run --filter '@fish/db' generate",
+    "db:backfill-growth": "bun run --filter '@fish/db' backfill:growth",
     "db:migrate": "bun run --filter '@fish/db' migrate",
     "db:seed": "bun run --filter '@fish/db' seed",
     "db:promote": "bun run --filter '@fish/db' promote",

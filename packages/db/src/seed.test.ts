@@ -7,6 +7,7 @@ import { chatModerationRecords } from './schema/chat-moderation'
 import { conversations } from './schema/conversations'
 import { disputeAttachments, disputeEvidenceMessages, disputes } from './schema/disputes'
 import { embeddings } from './schema/embeddings'
+import { userCosmeticUnlocks, userExpLedger, userGrowthProfiles } from './schema/growth'
 import { jobs } from './schema/jobs'
 import { legacyMediaAuditItems } from './schema/legacy-media-audit'
 import { listingImageDeletions } from './schema/listing-image-deletions'
@@ -115,6 +116,9 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       subscribeMessageDeliveries,
       jobs,
       userInterestProfiles,
+      userGrowthProfiles,
+      userExpLedger,
+      userCosmeticUnlocks,
     })) {
       counts[name] = await scratch.$count(table)
     }
@@ -177,6 +181,9 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       // #323 R2：兴趣画像由 worker 的 REFRESH_USER_INTEREST job 从真实行为聚合产出，
       // seed 不预置（假向量/假画像落进 seed 库比空表更误导，同 embeddings 的取舍）。
       userInterestProfiles: 0,
+      userGrowthProfiles: 0,
+      userExpLedger: 0,
+      userCosmeticUnlocks: 0,
     })
 
     const originalNumbers = await scratch

@@ -1,8 +1,10 @@
 import type { Db } from '@fish/db/client'
+import { lockGrowthUsers } from '@fish/db/growth/store'
 import { newId } from '@fish/db/ids'
 import { jsonParam } from '@fish/db/json'
 import { jobs } from '@fish/db/schema/jobs'
 import { sql } from 'drizzle-orm'
+import { recordGrowthCreditEvent, recordTradeCompletion } from '../growth/store'
 import { insertSystemWithin, type MessageRow } from '../messages/store'
 
 /** transactions 表的行（snake_case 与 DB 列名一致）。 */
@@ -611,6 +613,8 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
         // 双侧确认齐 → 同事务完成交易并 SOLD 商品；CHECK 约束保证 completed_at 与 status 一致。
         const merged = toRow(linkedRow)
         if (merged.buyer_confirmed_at && merged.seller_confirmed_at) {
+          // Keep the account-before-listing lock order shared with account deletion.
+          await lockGrowthUsers(tx, [merged.buyer_id, merged.seller_id])
           const done = await tx.execute(sql`
             WITH txn AS (
               UPDATE transactions SET status = 'COMPLETED', completed_at = now(), updated_at = now()
@@ -633,6 +637,7 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
           `)
           const doneRow = rowsOf(done)[0]
           if (doneRow) {
+            await recordTradeCompletion(tx, 'TX_COMPLETED', id, merged.buyer_id, merged.seller_id)
             // 商品状态在本次事务里漂移到 SOLD：向量行要跟上版本，否则被新鲜度谓词判过期。
             await enqueueListingEmbedding(tx, doneRow.listing_id as string)
             // #147 终态销毁：凭证随交易同事务删除，COMPLETED 后旧码不可再用。
@@ -652,9 +657,15 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
 
     async cancel(id, viewerId) {
       return db.transaction(async (tx) => {
+        const pending = await tx.execute(sql`
+          SELECT id FROM transactions WHERE id = ${id} AND ${viewerId} IN (buyer_id, seller_id)
+            AND status = 'PENDING_MEETUP' FOR NO KEY UPDATE
+        `)
+        if (rowsOf(pending).length > 0) await lockGrowthUsers(tx, [viewerId])
         const cancelled = await tx.execute(sql`
           WITH txn AS (
-            UPDATE transactions SET status = 'CANCELLED', cancelled_at = now(), updated_at = now()
+            UPDATE transactions SET status = 'CANCELLED', cancelled_at = now(),
+              cancelled_by = ${viewerId}, updated_at = now()
             WHERE id = ${id} AND ${viewerId} IN (buyer_id, seller_id) AND status = 'PENDING_MEETUP'
             RETURNING ${TX_COLUMNS}
           ), listing AS (
@@ -674,6 +685,7 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
         `)
         const row = rowsOf(cancelled)[0]
         if (row) {
+          await recordGrowthCreditEvent(tx, viewerId, 'faultCancelCount')
           // 取消会把商品退回 ACTIVE（或治理下架期间保留原状态），版本随之前进：
           // 补投 EMBED_LISTING 让向量行的版本标记跟上，否则它会被判过期、掉出语义召回。
           await enqueueListingEmbedding(tx, row.listing_id as string)
@@ -767,8 +779,8 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
         // 客户端 500）。统一锁序后，核销与终态迁移在交易行锁上串行化，既消除死锁，
         // 也让下面「stamp 落 0 行」的窗口不再可达（保留为防御性兜底）。
         const locked = await tx.execute(sql`
-          SELECT id, status::text AS status FROM transactions
-          WHERE id = ${transactionId} FOR UPDATE
+          SELECT id, status::text AS status, buyer_id, seller_id, buyer_confirmed_at
+          FROM transactions WHERE id = ${transactionId} FOR UPDATE
         `)
         const lockedRow = rowsOf(locked)[0]
         if (!lockedRow) return { kind: 'not-found' }
@@ -811,6 +823,9 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
           // 在同一事务推进 COMPLETED + listing SOLD。listing 不带状态谓词——交易完成
           // 必然连带商品售出，否则会留下「交易已完成、商品未售出」的自相矛盾（#40-4 同款）。
           // 0 行 = 买家尚未确认，交易停在 PENDING 等客户端的 confirm（幂等）。
+          const buyerId = String(lockedRow.buyer_id)
+          const sellerId = String(lockedRow.seller_id)
+          if (lockedRow.buyer_confirmed_at) await lockGrowthUsers(tx, [buyerId, sellerId])
           const finished = await tx.execute(sql`
             WITH txn AS (
               UPDATE transactions SET status = 'COMPLETED', completed_at = now(), updated_at = now()
@@ -830,6 +845,7 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
           // 凭证保留（仍是当前有效凭证），所以只在这里删。
           const finishedRow = rowsOf(finished)[0]
           if (finishedRow) {
+            await recordTradeCompletion(tx, 'TX_COMPLETED', transactionId, buyerId, sellerId)
             // 同 confirm 的合并语义：商品转 SOLD 的版本前进要补投 EMBED_LISTING。
             await enqueueListingEmbedding(tx, finishedRow.listing_id as string)
             await tx.execute(

@@ -163,6 +163,7 @@ export type TransactionReviewItem = z.infer<typeof TransactionReviewItemSchema>
  * 作者的用户摘要不内嵌 —— 订单 DTO 的 `counterpart` 已是对方，评价行不需要第二份身份投影。
  */
 export const TransactionReviewsResponseSchema = z.object({
+  canEarnReviewExp: z.boolean().optional(),
   items: z.array(
     z.object({
       review: TransactionReviewSchema,
@@ -174,8 +175,10 @@ export const TransactionReviewsResponseSchema = z.object({
 export type TransactionReviewsResponse = z.infer<typeof TransactionReviewsResponseSchema>
 
 /** 单条评价边的响应：GET/POST 共用（POST 回 201，GET 回 200）。 */
-export const TransactionReviewResponseSchema = TransactionReviewSchema
-export type TransactionReviewResponse = TransactionReview
+export const TransactionReviewResponseSchema = TransactionReviewSchema.extend({
+  expAwarded: z.number().int().nonnegative().optional(),
+})
+export type TransactionReviewResponse = z.infer<typeof TransactionReviewResponseSchema>
 
 /** 删除我的评价：幂等，`deleted` 是本次实际删除的行数（0 = 本来就没有，含重复删除）。 */
 export const TransactionReviewDeleteResponseSchema = z.object({

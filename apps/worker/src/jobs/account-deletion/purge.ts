@@ -33,6 +33,7 @@ import { aiPolishRequests } from '@fish/db/schema/ai-polish-requests'
 import { favorites } from '@fish/db/schema/favorites'
 import { feedback } from '@fish/db/schema/feedback'
 import { follows } from '@fish/db/schema/follows'
+import { userCosmeticUnlocks, userExpLedger, userGrowthProfiles } from '@fish/db/schema/growth'
 import { listings } from '@fish/db/schema/listings'
 import { loginTickets } from '@fish/db/schema/login-tickets'
 import { notifications } from '@fish/db/schema/notifications'
@@ -66,6 +67,9 @@ export interface AccountDeletionPurgeCounts {
   follows: number
   viewHistory: number
   notifications: number
+  growthProfiles: number
+  growthLedgerEntries: number
+  cosmeticUnlocks: number
   /** #462：订阅消息的授权记账（按 user_id）与投递行（按 recipient_id）都随账号消失。 */
   subscribeMessageGrants: number
   subscribeMessageDeliveries: number
@@ -188,6 +192,24 @@ async function purgeOne(db: Db, userId: string, now: Date): Promise<AccountDelet
           .delete(notifications)
           .where(eq(notifications.userId, userId))
           .returning({ id: notifications.id })
+      ).length,
+      growthProfiles: (
+        await tx
+          .delete(userGrowthProfiles)
+          .where(eq(userGrowthProfiles.userId, userId))
+          .returning({ userId: userGrowthProfiles.userId })
+      ).length,
+      growthLedgerEntries: (
+        await tx
+          .delete(userExpLedger)
+          .where(eq(userExpLedger.userId, userId))
+          .returning({ id: userExpLedger.id })
+      ).length,
+      cosmeticUnlocks: (
+        await tx
+          .delete(userCosmeticUnlocks)
+          .where(eq(userCosmeticUnlocks.userId, userId))
+          .returning({ id: userCosmeticUnlocks.id })
       ).length,
       // #462：授权记账按 `user_id`；投递行按**收件人** —— 投递行是「发给谁」的记录，
       // 别人收件箱里关于注销人的那几条（昵称在 `data` 里冻结）不归注销人所有，

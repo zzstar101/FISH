@@ -183,12 +183,13 @@ describe('ListingFeedQuerySchema', () => {
 })
 
 describe('ListingSellerSchema', () => {
-  test('exposes exactly id / nickname / avatarUrl / authStatus（#86 F：校区不再公开）', () => {
+  test('exposes exactly 公开身份与可选通行证摘要', () => {
     expect(Object.keys(ListingSellerSchema.shape).sort()).toEqual([
       'authStatus',
       'avatarUrl',
       'id',
       'nickname',
+      'pass',
     ])
   })
 

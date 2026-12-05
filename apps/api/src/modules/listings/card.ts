@@ -1,3 +1,4 @@
+import type { CompactPassSummary } from '@fish/contracts/growth/schema'
 import {
   type ListingCard,
   ListingCardSchema,
@@ -16,6 +17,7 @@ export type ListingCardSeller = {
   nickname: string
   avatarUrl: string | null
   authStatus: 'UNVERIFIED' | 'VERIFIED'
+  pass?: CompactPassSummary | undefined
 }
 
 /**
@@ -108,6 +110,7 @@ export function toListingCard(
       nickname: listing.seller.nickname,
       avatarUrl: publicAvatarUrl(listing.seller.avatarUrl),
       authStatus: listing.seller.authStatus,
+      ...(listing.seller.pass ? { pass: listing.seller.pass } : {}),
     },
     moderationStatus,
     governanceDelisted,

@@ -82,3 +82,7 @@ export const userRestrictions = pgTable(
     check('user_restrictions_no_self_restrict', sql`${table.userId} <> ${table.actorUserId}`),
   ],
 )
+
+/** A lock wait can cross expiry, so compare against the current database clock. */
+export const ACTIVE_RESTRICTION_WHERE = sql`${userRestrictions.status} = 'ACTIVE'
+  AND (${userRestrictions.expiresAt} IS NULL OR ${userRestrictions.expiresAt} > clock_timestamp())`

@@ -505,6 +505,13 @@
       "when": 1796018011232,
       "tag": "20261130135331_chief_fallen_one",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796401512958,
+      "tag": "20261205002512_lowly_blazing_skull",
+      "breakpoints": true
     }
   ]
 }

@@ -159,6 +159,7 @@ describe('profile store (integration)', () => {
       nickname: '个人中心测试',
       avatarUrl: null,
       authStatus: 'UNVERIFIED',
+      pass: { tier: 1, avatarFrame: 'frame_lv1', featuredSeller: false },
     })
     // 想要数（已建会话的买家数）：listingA 有 1 条会话、listingB 没有 → 0。
     // 两个值都要断言：只断 listingA 的话，「恒等于某个常数」的实现也能过。

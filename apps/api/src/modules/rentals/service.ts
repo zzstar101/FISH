@@ -105,6 +105,7 @@ export function createRentalService(deps: {
         nickname: entry.owner.nickname,
         avatarUrl: publicAvatarUrl(entry.owner.avatarUrl),
         authStatus: entry.owner.authStatus,
+        ...(entry.owner.pass ? { pass: entry.owner.pass } : {}),
       },
       nextAvailableDate: entry.nextAvailableDate,
     }
@@ -131,6 +132,7 @@ export function createRentalService(deps: {
         sortOrder: index,
       })),
       rules: entry.terms.rules,
+      ...(entry.ownerCredit ? { ownerCredit: entry.ownerCredit } : {}),
       isOwner,
       // 审核态只给本人：他人视角恒 null（与出售详情的取舍一致）。
       moderationStatus: isOwner ? entry.listing.moderationStatus : null,

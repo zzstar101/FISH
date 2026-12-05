@@ -30,6 +30,7 @@ import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { createSqlBlockStore } from '../blocks/store'
 import { tryLockUserWrites } from '../governance/lock'
 import { ACTIVE_RESTRICTION_WHERE } from '../governance/store'
+import { recordGrowthCreditEvent } from '../growth/store'
 import { unavailableRentalDates } from './availability'
 
 type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -716,10 +717,16 @@ export function createRentalOrderStore(db: Db) {
             await tx
               .delete(rentalDateOccupancies)
               .where(eq(rentalDateOccupancies.orderId, order.id))
-            return toOrder(
-              await updateOrder(tx, order, { status: 'CANCELLED' }, 'CANCELLED', actorId, now),
+            const cancelled = await updateOrder(
+              tx,
+              order,
+              { status: 'CANCELLED' },
+              'CANCELLED',
               actorId,
+              now,
             )
+            await recordGrowthCreditEvent(tx, actorId, 'faultCancelCount')
+            return toOrder(cancelled, actorId)
           }
 
           if (action.type === 'reject' || action.type === 'withdraw') {

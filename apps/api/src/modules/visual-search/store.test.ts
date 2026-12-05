@@ -412,6 +412,7 @@ describe('createVisualSearchStore', () => {
         nickname: '视觉搜索 store 测试',
         avatarUrl: null,
         authStatus: 'UNVERIFIED',
+        pass: { tier: 1, avatarFrame: 'frame_lv1', featuredSeller: false },
       },
       // 想要数（已建会话的买家数）：`loadListings` 与卖家 / 封面同页带出。本用例没给这个商品
       // 建会话，所以是 0 —— 它证明的是「列存在且为数值」，不是「有会话时为 N」（那条在

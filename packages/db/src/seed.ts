@@ -13,6 +13,7 @@ import { favorites } from './schema/favorites'
 import { feedback } from './schema/feedback'
 import { follows } from './schema/follows'
 import { userRestrictions } from './schema/governance'
+import { userCosmeticUnlocks, userExpLedger, userGrowthProfiles } from './schema/growth'
 import { jobs } from './schema/jobs'
 import { legacyMediaAuditItems } from './schema/legacy-media-audit'
 import { listingImageDeletions } from './schema/listing-image-deletions'
@@ -178,8 +179,9 @@ export async function seed(tx: SeedTx): Promise<void> {
   // `review_moderation_records`（#694 M5c，引用 users 与 transactions）同理。
   // `legacy_media_audit_items`（#694 M8，引用 users）由 inventory 扫描生成，seed 不预置；
   // 它引用 users 且带唯一 object_key，必须一起清空。
+  // 成长档案、经验账本和装扮解锁记录由业务事件与回填生成，seed 一并清空。
   await tx.execute(
-    sql`TRUNCATE TABLE ${users}, ${wechatIdentities}, ${loginTickets}, ${sessions}, ${campusEmailVerifications}, ${listings}, ${listingImages}, ${rentalTerms}, ${rentalPausedDates}, ${rentalOrders}, ${rentalDateOccupancies}, ${rentalOrderEvents}, ${rentalHandoverConfirmations}, ${rentalHandoverEvidence}, ${rentalOrderReminders}, ${rentalDisputes}, ${rentalDisputeAttachments}, ${rentalDisputeEvidenceMessages}, ${listingMediaObjects}, ${legacyMediaAuditItems}, ${listingImageDeletions}, ${listingModerationRecords}, ${moderationModelReviews}, ${comments}, ${wishes}, ${embeddings}, ${listingVisualEmbeddings}, ${favorites}, ${follows}, ${userBlocks}, ${listingViewHistory}, ${matches}, ${conversations}, ${messages}, ${chatModerationRecords}, ${wishModerationRecords}, ${profileModerationRecords}, ${reviewModerationRecords}, ${rateLimitEvents}, ${messageMedia}, ${adminAuditLogs}, ${transactionMeetupTokens}, ${transactionReviews}, ${transactionReviewImages}, ${transactions}, ${disputes}, ${disputeAttachments}, ${disputeEvidenceMessages}, ${notifications}, ${jobs}, ${aiPolishRequests}, ${reports}, ${feedback}, ${userRestrictions}, ${recommendationEvents}, ${recommendationRequests}, ${recommendationRequestItems}, ${userInterestProfiles}, ${visualQueryImages}, ${visualSearchAttempts}, ${subscribeMessageGrants}, ${subscribeMessageDeliveries}`,
+    sql`TRUNCATE TABLE ${users}, ${wechatIdentities}, ${loginTickets}, ${sessions}, ${campusEmailVerifications}, ${listings}, ${listingImages}, ${rentalTerms}, ${rentalPausedDates}, ${rentalOrders}, ${rentalDateOccupancies}, ${rentalOrderEvents}, ${rentalHandoverConfirmations}, ${rentalHandoverEvidence}, ${rentalOrderReminders}, ${rentalDisputes}, ${rentalDisputeAttachments}, ${rentalDisputeEvidenceMessages}, ${listingMediaObjects}, ${legacyMediaAuditItems}, ${listingImageDeletions}, ${listingModerationRecords}, ${moderationModelReviews}, ${comments}, ${wishes}, ${embeddings}, ${listingVisualEmbeddings}, ${favorites}, ${follows}, ${userBlocks}, ${listingViewHistory}, ${matches}, ${conversations}, ${messages}, ${chatModerationRecords}, ${wishModerationRecords}, ${profileModerationRecords}, ${reviewModerationRecords}, ${rateLimitEvents}, ${messageMedia}, ${adminAuditLogs}, ${transactionMeetupTokens}, ${transactionReviews}, ${transactionReviewImages}, ${transactions}, ${disputes}, ${disputeAttachments}, ${disputeEvidenceMessages}, ${notifications}, ${jobs}, ${aiPolishRequests}, ${reports}, ${feedback}, ${userRestrictions}, ${recommendationEvents}, ${recommendationRequests}, ${recommendationRequestItems}, ${userInterestProfiles}, ${visualQueryImages}, ${visualSearchAttempts}, ${subscribeMessageGrants}, ${subscribeMessageDeliveries}, ${userGrowthProfiles}, ${userExpLedger}, ${userCosmeticUnlocks}`,
   )
 
   const now = new Date()

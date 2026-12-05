@@ -38,6 +38,7 @@ import {
   ListingFeedResponseSchema,
 } from '@fish/contracts/listings/schema'
 import { z } from 'zod'
+import { PublicPassSummarySchema } from '../growth/schema'
 import { UserIdSchema } from '../system/public-id'
 
 /**
@@ -92,6 +93,7 @@ export type UserPresence = z.infer<typeof UserPresenceSchema>
  * 历史脏值由服务端降级为 `null`，不让一个人的脏头像把整页打成 500。
  */
 export const PublicUserProfileSchema = z.object({
+  pass: PublicPassSummarySchema.optional(),
   id: PublicUserIdSchema,
   /** 人类可读 UID（#703）：10 位数字字符串，展示为「UID 1234567890」；匿名可见。 */
   uid: UidSchema,

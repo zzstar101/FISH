@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
+  GROWTH_NOTIFICATION_HEADER,
   NOTIFICATION_ROUTES,
   RENTAL_NOTIFICATION_HEADER,
 } from '@fish/contracts/notifications/routes'
@@ -497,4 +498,57 @@ test('同时间戳 51 条通知可继续翻页，旧未读租赁通知可标为�
   )
   expect(read.status).toBe(200)
   expect(await unread()).toBe(0)
+})
+
+test('成长通知仅对声明成长能力的客户端可见、可计数和可标已读', async () => {
+  const user = await registerUser('growth-capability')
+  const growthId = '01991234-0000-7000-8000-0000000000c0'
+  const legacyHeaders = { cookie: user.cookie, [RENTAL_NOTIFICATION_HEADER]: '1' }
+  const growthHeaders = { ...legacyHeaders, [GROWTH_NOTIFICATION_HEADER]: '1' }
+  await db.insert(notifications).values([
+    {
+      id: '01991234-0000-7000-8000-0000000000c1',
+      userId: user.userId,
+      type: 'ACCOUNT',
+      payload: jsonParam({}),
+    },
+    {
+      id: '01991234-0000-7000-8000-0000000000c2',
+      userId: user.userId,
+      type: 'RENTAL',
+      payload: jsonParam({}),
+    },
+    {
+      id: growthId,
+      userId: user.userId,
+      type: 'GROWTH',
+      payload: jsonParam({ growthEvent: 'TIER_UP', toTier: 3 }),
+    },
+  ])
+
+  const listTypes = async (headers: Record<string, string>) => {
+    const response = await app.request(NOTIFICATION_ROUTES.base, { headers })
+    const vary = response.headers.get('vary')
+    expect(vary).toContain(GROWTH_NOTIFICATION_HEADER)
+    expect(vary).toContain(RENTAL_NOTIFICATION_HEADER)
+    const payload = notificationListResponseSchema.parse(await response.json())
+    return payload.items.map((item) => item.type).sort()
+  }
+  const count = async (headers: Record<string, string>) => {
+    const response = await app.request(NOTIFICATION_ROUTES.unreadCount, { headers })
+    return notificationUnreadCountSchema.parse(await response.json()).unreadCount
+  }
+  const read = (headers: Record<string, string>) =>
+    app.request(NOTIFICATION_ROUTES.markRead(publicNotificationId(growthId)), {
+      method: 'POST',
+      headers,
+    })
+
+  expect(await listTypes(legacyHeaders)).toEqual(['ACCOUNT', 'RENTAL'])
+  expect(await count(legacyHeaders)).toBe(2)
+  expect((await read(legacyHeaders)).status).toBe(404)
+  expect(await listTypes(growthHeaders)).toEqual(['ACCOUNT', 'GROWTH', 'RENTAL'])
+  expect(await count(growthHeaders)).toBe(3)
+  expect((await read(growthHeaders)).status).toBe(200)
+  expect(await count(growthHeaders)).toBe(2)
 })

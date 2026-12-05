@@ -24,16 +24,21 @@ export interface NotificationRow {
   created_at: Date
 }
 
+export type NotificationCapabilities = {
+  rental?: boolean
+  growth?: boolean
+}
+
 export interface NotificationStore {
   /** 本人的通知，`created_at DESC, id DESC`，封顶 `limit`（`limit` 只数可行）。 */
   listByUser(
     userId: string,
     limit: number,
-    includeRental?: boolean,
+    capabilities?: NotificationCapabilities,
     cursor?: string,
   ): Promise<NotificationRow[]>
   /** 本人未读数（`read_at IS NULL`，且与列表同一套可展示性判据）。 */
-  countUnread(userId: string, includeRental?: boolean): Promise<number>
+  countUnread(userId: string, capabilities?: NotificationCapabilities): Promise<number>
   /**
    * 标记为已读并返回该行；**不存在、不是本人的、或契约表示不了的返回 null**
    * （由 service 映射 404，且这些情形**都不写库**）。
@@ -46,7 +51,7 @@ export interface NotificationStore {
     id: string,
     userId: string,
     readAt: Date,
-    includeRental?: boolean,
+    capabilities?: NotificationCapabilities,
   ): Promise<NotificationRow | null>
 }
 
@@ -68,11 +73,14 @@ export interface NotificationStore {
  *
  * `isfinite(NULL)` 为 NULL，所以 `read_at` 那条必须写成 `IS NULL OR isfinite(...)`。
  */
-const projectable = (includeRental = false) =>
+const projectable = (capabilities: NotificationCapabilities = {}) =>
   and(
     inArray(
       notifications.type,
-      notificationTypeSchema.options.filter((type) => includeRental || type !== 'RENTAL'),
+      notificationTypeSchema.options.filter(
+        (type) =>
+          (type !== 'RENTAL' || capabilities.rental) && (type !== 'GROWTH' || capabilities.growth),
+      ),
     ),
     sql`jsonb_typeof(${notifications.payload}) = 'object'`,
     sql`isfinite(${notifications.createdAt})`,
@@ -92,7 +100,7 @@ const notificationColumns = {
 
 export function createSqlNotificationStore(db: Db): NotificationStore {
   return {
-    async listByUser(userId, limit, includeRental, cursor) {
+    async listByUser(userId, limit, capabilities, cursor) {
       const anchor = alias(notifications, 'notification_cursor')
       const before = cursor
         ? sql`(${notifications.createdAt}, ${notifications.id}) < (${db
@@ -105,12 +113,12 @@ export function createSqlNotificationStore(db: Db): NotificationStore {
       return db
         .select(notificationColumns)
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), projectable(includeRental), before))
+        .where(and(eq(notifications.userId, userId), projectable(capabilities), before))
         .orderBy(desc(notifications.createdAt), desc(notifications.id))
         .limit(limit)
     },
 
-    async countUnread(userId, includeRental) {
+    async countUnread(userId, capabilities) {
       // 走 `notifications_user_id_unread_idx`（部分索引 `WHERE read_at IS NULL`），
       // 这也是 #23 要求「未读数单独端点」的底气：它不扫列表。
       // 与 listByUser 共用同一个 projectable，所以角标**恒等于**列表能展示的未读条数。
@@ -121,13 +129,13 @@ export function createSqlNotificationStore(db: Db): NotificationStore {
           and(
             eq(notifications.userId, userId),
             isNull(notifications.readAt),
-            projectable(includeRental),
+            projectable(capabilities),
           ),
         )
       return Number(rows[0]?.count ?? 0)
     },
 
-    async markRead(id, userId, readAt, includeRental) {
+    async markRead(id, userId, readAt, capabilities) {
       // 同一个 projectable 也在这里：否则会出现「响应说 404、库里 read_at 已被改」——
       // 一条自相矛盾的 404（重试仍然 404，但角标已经掉了一个）。一行 WHERE 就能让 404 零写入。
       const rows = await db
@@ -137,7 +145,7 @@ export function createSqlNotificationStore(db: Db): NotificationStore {
           and(
             eq(notifications.id, id),
             eq(notifications.userId, userId),
-            projectable(includeRental),
+            projectable(capabilities),
           ),
         )
         .returning(notificationColumns)

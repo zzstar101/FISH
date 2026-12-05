@@ -531,7 +531,10 @@ export function createTransactionReviewService(deps: {
         decisions,
       )
       if (!dto) throw new TransactionReviewServiceError(404, 'REVIEW_NOT_FOUND', '评价不存在')
-      return dto
+      return {
+        ...dto,
+        ...(inserted.expAwarded !== undefined ? { expAwarded: inserted.expAwarded } : {}),
+      }
     },
 
     async deleteMyReview(userId, transactionId) {
@@ -541,7 +544,7 @@ export function createTransactionReviewService(deps: {
     },
 
     async listReviewsOf(userId, transactionId) {
-      await requireParticipantTransaction(transactionId, userId)
+      const txn = await requireParticipantTransaction(transactionId, userId)
       const rows: TransactionReviewRow[] = await store.listReviewsOf(transactionId)
       const decisions = await decisionsOf(rows)
       const items = rows.flatMap((row) => {
@@ -555,7 +558,10 @@ export function createTransactionReviewService(deps: {
         )
         return review ? [{ review, authorRole: row.authorRole }] : []
       })
-      return TransactionReviewsResponseSchema.parse({ items })
+      return TransactionReviewsResponseSchema.parse({
+        items,
+        ...(txn.canEarnReviewExp !== undefined ? { canEarnReviewExp: txn.canEarnReviewExp } : {}),
+      })
     },
 
     async listMine(userId, query) {
