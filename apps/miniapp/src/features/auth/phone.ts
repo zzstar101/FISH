@@ -56,6 +56,30 @@ export function phoneAuthHint(result: Exclude<PhoneAuthResult, { kind: 'code' }>
   return '手机号授权未完成，请重试'
 }
 
+/** 拉起官方隐私授权弹窗并同意后，提示用户再点一次绑定用的文案。 */
+export function phonePrivacyRetryHint(): string {
+  return '已同意隐私保护指引，请再点一次「绑定手机号」'
+}
+
+/**
+ * 没能拉到 / 没通过官方隐私授权时的可执行提示（用户拒绝、基础库无 API、超时都走这条出口）。
+ * 不能只回「需同意隐私保护指引」这句死胡同：要告诉用户从哪能真正去同意。
+ */
+export function phonePrivacyManualHint(): string {
+  return '未完成隐私授权，请在微信右上角「···」→「设置」中同意《用户隐私保护指引》后重试'
+}
+
+/**
+ * 隐私未授权（`privacy-denied`）需要主动拉起微信官方隐私授权弹窗，而不是只 toast 一句。
+ *
+ * `open-type="getPhoneNumber"` 是原生按钮，授权 code 只能由用户点它产生、代码无法程序化触发，
+ * 所以只能在被微信拦下后「拉起官方隐私弹窗（内含《用户隐私保护指引》链接）→ 用户同意 →
+ * 让用户再点一次」。抽成纯函数是为了让「隐私未授权必须走授权、其余分支不误触发」有回归测试。
+ */
+export function shouldRequestPrivacyAuthorize(result: PhoneAuthResult): boolean {
+  return result.kind === 'privacy-denied'
+}
+
 /** `POST /auth/phone/bind` 的契约错误（`ApiError` 里这里用得上的两个字段）。 */
 export interface PhoneBindFailure {
   code: string

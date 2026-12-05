@@ -5,6 +5,7 @@ import {
   phoneBindFailureMessage,
   readPhoneAuthResult,
   runPhoneBind,
+  shouldRequestPrivacyAuthorize,
 } from '@/features/auth/phone'
 
 /**
@@ -63,6 +64,18 @@ describe('phoneAuthHint', () => {
     expect(privacy.length).toBeGreaterThan(0)
     expect(incomplete.length).toBeGreaterThan(0)
     expect(denied).not.toBe(privacy)
+  })
+})
+
+describe('隐私未授权（privacy-denied）的处理（#783）', () => {
+  test('隐私未授权必须走「拉起官方隐私授权」，而不是只 toast 一句', () => {
+    expect(shouldRequestPrivacyAuthorize({ kind: 'privacy-denied' })).toBe(true)
+  })
+
+  test('用户拒绝 / 未完成 / 已拿到 code 都不该触发隐私授权', () => {
+    expect(shouldRequestPrivacyAuthorize({ kind: 'denied' })).toBe(false)
+    expect(shouldRequestPrivacyAuthorize({ kind: 'incomplete' })).toBe(false)
+    expect(shouldRequestPrivacyAuthorize({ kind: 'code', code: 'x' })).toBe(false)
   })
 })
 
