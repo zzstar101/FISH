@@ -48,7 +48,7 @@ test('embeddings 的 pgvector 维度契约由 snapshot 强制', () => {
   expect(column(embeddings, 'embedding').type).toBe('vector(1536)')
   const dimensionCheck = embeddings.checkConstraints.embeddings_dimensions_matches_column
   if (!dimensionCheck) throw new Error('embeddings 缺少 dimensions CHECK')
-  expect(dimensionCheck.value).toContain('= 1536')
+  expect(dimensionCheck.value).toMatch(/^\s*\(?"embeddings"\."dimensions" = 1536\)?\s*$/)
 })
 
 test('embeddings 没有未经验证的 ANN 索引', () => {

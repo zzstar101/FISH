@@ -12,6 +12,10 @@ export const VERIFY_STEPS = [
 ] as const
 
 if (import.meta.main) {
+  if (!process.env.DATABASE_URL) {
+    console.error('[verify] 需要 DATABASE_URL：先 bun run db:up && bun run db:migrate')
+    process.exit(1)
+  }
   for (const step of VERIFY_STEPS) {
     console.log(`\n[verify] ${step.name}: ${step.command.join(' ')}`)
     const result = Bun.spawnSync({

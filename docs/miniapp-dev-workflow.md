@@ -1,6 +1,6 @@
 # 小程序前端开发验证工作流（Mandatory）
 
-适用：所有 `apps/miniapp`（Taro 4 + React）前端改动。`apps/web-pc` 不受本文约束。
+适用：所有 `apps/miniapp`（Taro 4 + React）页面/运行时前端改动；纯文档/配置/类型变更按下方豁免。`apps/web-pc` 不受本文约束。
 
 ## 合并前门禁
 

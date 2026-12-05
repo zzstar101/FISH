@@ -56,21 +56,34 @@ export function bannedDependencyViolations(
   const banned = new Set<string>(BANNED_RUNTIME_DEPENDENCIES)
   const violations: { package: string; dependency: string; field: string }[] = []
   for (const manifest of manifests) {
-    for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies'] as const) {
+    for (const field of [
+      'dependencies',
+      'devDependencies',
+      'peerDependencies',
+      'optionalDependencies',
+    ] as const) {
       for (const dependency of Object.keys(manifest[field] ?? {})) {
-        if (banned.has(dependency)) violations.push({ package: manifest.name, dependency, field })
-      }
-      // `postgres` 只允许作为 packages/db 的 devDependency（drizzle-kit CLI 的 Node 例外）。
-      if (
-        field === 'dependencies' &&
-        manifest.name === '@fish/db' &&
-        manifest.dependencies?.postgres
-      ) {
-        violations.push({ package: manifest.name, dependency: 'postgres', field })
+        if (!banned.has(dependency)) continue
+        // `postgres` 只允许作为 packages/db 的 devDependency（drizzle-kit CLI 的 Node 例外）。
+        if (
+          dependency === 'postgres' &&
+          manifest.name === '@fish/db' &&
+          field === 'devDependencies'
+        ) {
+          continue
+        }
+        violations.push({ package: manifest.name, dependency, field })
       }
     }
   }
   return violations
+}
+
+/** 提取静态 import / 字面量动态 import / 字面量 require 中的 @fish/* 说明符。 */
+export function fishImportSpecifiers(source: string): string[] {
+  const specifiers =
+    /\b(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s*)['"](@fish\/[^'"]+)['"]/g
+  return [...source.matchAll(specifiers)].map((match) => match[1])
 }
 
 export function findUnsupportedFishImports(root: string): string[] {
@@ -82,13 +95,11 @@ export function findUnsupportedFishImports(root: string): string[] {
     .stdout.toString()
     .split('\0')
     .filter((file) => /\.(?:ts|tsx)$/.test(file))
-  const specifiers = /(?:from\s+|import\s*)['"](@fish\/[^'"]+)['"]/g
   const failures: string[] = []
   for (const file of files) {
     if (!existsSync(join(root, file))) continue // 工作区里已删除、尚未提交的文件
     const source = readFileSync(join(root, file), 'utf8')
-    for (const match of source.matchAll(specifiers)) {
-      const specifier = match[1]
+    for (const specifier of fishImportSpecifiers(source)) {
       const [scope, packageName, ...rest] = specifier.split('/')
       const fullName = `${scope}/${packageName}`
       const manifest = byName.get(fullName)
@@ -124,6 +135,15 @@ test('跨包 import 只能走 package.json exports 暴露的路径（禁止私�
   expect(findUnsupportedFishImports(ROOT)).toEqual([])
 })
 
+function lintConfigFiles(root: string = ROOT): string[] {
+  const configName =
+    /^(?:\.eslintrc(?:\.[^/]+)?|eslint\.config\.[cm]?[jt]s|\.prettierrc(?:\.[^/]+)?|prettier\.config\.[cm]?[jt]s)$/
+  return Bun.spawnSync(['git', 'ls-files', '-z'], { cwd: root })
+    .stdout.toString()
+    .split('\0')
+    .filter((file) => configName.test(file.split('/').at(-1) ?? ''))
+}
+
 test('不引入 ESLint / Prettier 配置或依赖', () => {
   const manifests = workspaceManifests()
   for (const manifest of manifests) {
@@ -134,9 +154,23 @@ test('不引入 ESLint / Prettier 配置或依赖', () => {
       ).toEqual([])
     }
   }
-  expect(existsSync(join(ROOT, 'eslint.config.js'))).toBe(false)
-  expect(existsSync(join(ROOT, '.eslintrc'))).toBe(false)
-  expect(existsSync(join(ROOT, '.prettierrc'))).toBe(false)
+  expect(lintConfigFiles()).toEqual([])
+})
+
+test('devDependencies 中的运行时依赖同样会被拒绝', () => {
+  expect(
+    bannedDependencyViolations([
+      { name: '@fish/api', dir: '/tmp/api', devDependencies: { pg: '^8.0.0' } },
+    ]),
+  ).toEqual([{ package: '@fish/api', dependency: 'pg', field: 'devDependencies' }])
+})
+
+test('包边界检查覆盖静态、动态与 require 导入', () => {
+  expect(
+    fishImportSpecifiers(
+      "import { a } from '@fish/contracts/system/health'; import('@fish/db/seed'); require('@fish/ui/button')",
+    ),
+  ).toEqual(['@fish/contracts/system/health', '@fish/db/seed', '@fish/ui/button'])
 })
 
 test('Biome 配置把编码铁律变成可执行规则', () => {

@@ -4,10 +4,10 @@
 
 ## 结论
 
-1. 仓库没有 skill、Cursor 规则或独立 agent 配置；真正进入模型的只有 `AGENTS.md` 层级。审计前根指令 13,685 B，加上两个子目录 AGENTS 与小程序工作流共 26,330 B；最终只保留 **641 B 根 `AGENTS.md`**（-97.6%），删除两个子目录 AGENTS。
+1. 仓库没有 skill、Cursor 规则或独立 agent 配置；真正进入模型的只有 `AGENTS.md` 层级。审计前根指令 13,685 B，加上两个子目录 AGENTS 与小程序工作流共 26,330 B；最终只保留 **906 B 根 `AGENTS.md`**（-93.4%），删除两个子目录 AGENTS。
 2. 能由机器裁决的规则已改为代码：Biome、仓库守卫测试、迁移历史哈希锁、seed 表清单派生、pgvector 不变量、包管理器 preinstall 守卫、`bun run verify`。文字只保留无法可靠自动化的判断。
 3. 18 次干净消融（2 任务 × A/B/C × 3 次）中，自动探测全部 60/60，独立盲评中位数差值为：A−B = +1/+1 分，B−C = −1/+1 分（T1/T2）。两条预注册保留线均未达到“两个任务都至少 +2”，因此**不保留任何额外 agent 文本层**。
-4. 25 份项目 Markdown（295,363 B，不含本报告）中，18 个会话里实际被打开过的只有 7 份；`docs/deployment.md`、`apps/miniapp/DESIGN.md`、`docs/legacy-media-audit.md` 等大文档基本无人打开。
+4. 25 份项目 Markdown（295,658 B，不含本报告）中，18 个会话里实际被打开过的只有 7 份；`docs/deployment.md`、`apps/miniapp/DESIGN.md`、`docs/legacy-media-audit.md` 等大文档基本无人打开。
 
 ## 1. 盘点
 
@@ -24,23 +24,23 @@
 |      10,795 | `docs/legacy-media-audit.md`                                                    | H   | 一次性审计记录                 |
 |      10,173 | `apps/worker/src/jobs/matching/independent-holdout-o-fixture.approved-table.md` | F   | 测试夹具                       |
 |      10,166 | `apps/miniapp/README.md`                                                        | H   | 小程序开发说明                 |
-|       9,426 | `CONTRIBUTING.md`                                                               | H   | 人类协作规则、PR 审核、DB 变更 |
+|       9,415 | `CONTRIBUTING.md`                                                               | H   | 人类协作规则、PR 审核、DB 变更 |
 |       8,980 | `docs/rental-availability.md`                                                   | H   | 功能规格                       |
 |       8,392 | `apps/worker/src/jobs/matching/independent-holdout-fixture.approved-table.md`   | F   | 测试夹具                       |
 |       6,707 | `apps/miniapp/tests/fixtures/542-voice-silence.md`                              | F   | 测试夹具                       |
 |       4,669 | `docs/dev-db-isolation.md`                                                      | H   | 本地 DB 隔离说明               |
 |       4,519 | `docs/architecture.md`                                                          | H   | 架构参考；已从 12,413 B 精简   |
 |       2,726 | `docs/README.md`                                                                | H   | 文档索引                       |
-|       1,740 | `.github/pull_request_template.md`                                              | H   | PR 模板                        |
-|       1,200 | `docs/miniapp-dev-workflow.md`                                                  | L   | 小程序端上门禁；仅根指令链接   |
+|       1,718 | `.github/pull_request_template.md`                                              | H   | PR 模板                        |
+|       1,263 | `docs/miniapp-dev-workflow.md`                                                  | L   | 小程序端上门禁；仅根指令链接   |
 |         877 | `apps/web-pc/README.md`                                                         | H   | PC 站说明                      |
 |         665 | `infra/README.md`                                                               | H   | 基础设施说明                   |
-|         641 | `AGENTS.md`                                                                     | I   | **唯一自动注入的指令**         |
+|         906 | `AGENTS.md`                                                                     | I   | **唯一自动注入的指令**         |
 |         498 | `apps/api/src/modules/messages/fixtures/README.md`                              | F   | 测试夹具                       |
 |         171 | `apps/miniapp/src/pages/transaction/README.md`                                  | H   | 占位说明                       |
 |         171 | `apps/miniapp/src/pkg-browse/pages/listing-detail/README.md`                    | H   | 占位说明                       |
 |         171 | `apps/miniapp/src/pkg-social/pages/conversation/README.md`                      | H   | 占位说明                       |
-| **295,363** | **25 份**（不含本报告）                                                         |     |                                |
+| **295,658** | **25 份**（不含本报告）                                                         |     |                                |
 
 已删除的 agent 文档：`apps/miniapp/AGENTS.md`（原 1,800 B，精简后 774 B）、`packages/db/AGENTS.md`（原 5,599 B，精简后 1,185 B）。`docs/local-lint.md`（6,274 B）在机制化提交中删除；其内容由 `scripts/lint.ts` 和代码注释承载。
 
@@ -125,20 +125,20 @@ bun run verify   # lint → typecheck → test；需要先 db:up
 - **没有观察到实质性帮助**：A/B 相对 C 的差异全部 ≤1 分，落在 3 次重复的噪声范围内。T2 的 A 比 C 中位数高 2 分，主要来自“验证/端上门禁”措辞，但 A 同时注入了根 + 两个领域文档，无法归因到某一段。
 - **没有观察到明显损害**：除 B 在 T1 比 C 低 1 分外，分数没有下降；真正成本是每轮多注入约 6.2 KB（≈1.5K tokens）的固定上下文，18 次运行中大部分文档从未被打开。
 - **反复出现的失败模式**：两个任务都容易让自动探针满分，真正区分度只在盲评的“回归测试是否行为级、是否诚实说明端上未验证”。这类判断已写进报告，不再新增文字规则。
-- **保留的 641 B 根指令**只包含：Bun/`verify`、Issue 范围与最小改动、`origin/main` + worktree 基线、小程序端上门禁、PR 审核与 AI 署名。它们均无法由现有代码检查完全替代；若未来能由分支保护/PR 模板/CI 标签强制，应继续删除。
+- **保留的 906 B 根指令**只包含：Bun/`verify` 及数据库前置、Issue 范围与最小改动、`origin/main` + worktree 基线、小程序端上门禁、运行时实际路径检查、PR 审核与 AI 署名。它们均无法由现有代码检查完全替代；若未来能由分支保护/PR 模板/CI 标签强制，应继续删除。
 
 ## 5. 最终删改
 
-- 根 `AGENTS.md`：13,685 B → 641 B（-95.3%）。
+- 根 `AGENTS.md`：13,685 B → 906 B（-93.4%）。
 - 删除 `apps/miniapp/AGENTS.md`（774 B）与 `packages/db/AGENTS.md`（1,185 B）。
-- `docs/architecture.md`：12,413 B → 4,519 B；`docs/miniapp-dev-workflow.md`：5,246 B → 1,200 B；删除 `docs/local-lint.md`。
+- `docs/architecture.md`：12,413 B → 4,519 B；`docs/miniapp-dev-workflow.md`：5,246 B → 1,263 B；删除 `docs/local-lint.md`。
 - `docs/`、`README.md`、`CONTRIBUTING.md`、设计/部署/规格文档保留为人类资料，不再被根 AGENTS 链接进 agent 上下文（`docs/miniapp-dev-workflow.md` 除外，供小程序门禁查阅）。
 - 新增机制代码与测试见第 2 节；迁移历史锁覆盖 72 个历史迁移；机械规则提交为 `460a1647`。
 
 ## 6. 局限与后续
 
 - 自动探针出现天花板（18/18 满分），任务难度不足以区分文本层；盲评 n=3，±1 分不能视为稳定效应。预注册规则因此判“不保留”，而不是判“文本有害”。
-- 小程序端上门禁、PR 审核、Issue 范围、Conventional Commits 仍无法由仓库内代码完全强制执行；它们保留在人类流程文档或 641 B 根指令中。
+- 小程序端上门禁、PR 审核、Issue 范围、Conventional Commits 仍无法由仓库内代码完全强制执行；它们保留在人类流程文档或 906 B 根指令中。
 - 端口表、服务拓扑仍属人类架构文档，未做自动一致性校验；若后续端口调整，应优先把端口来源收敛到配置并在测试中断言。
 - 复现材料：`artifacts/agent-text-audit/preregistration.md`、`build-runs-v4.sh`、`score_runs.py`、`judge-scores.json`、`session-audit.txt`、`runs-v4/`。
 

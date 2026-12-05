@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "历史 migration 的 tag/when/SQL/snapshot 内容哈希锁；新迁移不要加入本文件，历史条目永不修改。",
+  "note": "历史 migration 的 tag/when/SQL/snapshot 内容哈希锁；generate 后自动更新，历史条目永不修改。",
   "entries": [
     {
       "tag": "0000_init",
