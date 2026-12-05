@@ -47,7 +47,7 @@ export function createTrendingWishes(db: Db) {
         !compact ||
         /[\p{Cf}\p{Cc}]/u.test(keyword) ||
         /@|https?:/i.test(keyword) ||
-        /\d{7}/.test(compact)
+        /\p{Nd}{7}/u.test(compact)
       )
         continue
       const parsed = wishCategorySchema.safeParse(category)

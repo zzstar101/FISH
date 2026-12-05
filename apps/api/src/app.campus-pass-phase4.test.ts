@@ -235,6 +235,11 @@ test('热门求购按归一化关键词去重用户，隐藏敏感词、过期�
         keyword: '电话 1234567890',
         category: 'OTHER' as const,
       })),
+      ...[one, two, three].map(({ userId }) => ({
+        userId,
+        keyword: '联系 ١٢٣-456-٧٨٩٠',
+        category: 'OTHER' as const,
+      })),
     ])
     .returning({ id: wishes.id, userId: wishes.userId, keyword: wishes.keyword })
   const get = async () => {
