@@ -7,7 +7,7 @@ import {
 import type { Db } from '@fish/db/client'
 import { sql } from 'drizzle-orm'
 import type { Context } from 'hono'
-import { moderateContentFields } from '../moderation/rules'
+import { moderateContentFields, normalizeModerationText } from '../moderation/rules'
 
 const TRENDING_TTL_MS = 10 * 60 * 1000
 
@@ -42,7 +42,7 @@ export function createTrendingWishes(db: Db) {
     for (const { keyword, wisherCount, category } of rows) {
       // The existing text policy rejects prohibited words and public contact promotion.
       if (moderateContentFields({ title: keyword }).decision !== 'ALLOW') continue
-      const compact = keyword.replace(/[\s\p{P}\p{S}]+/gu, '')
+      const compact = normalizeModerationText(keyword)
       if (
         !compact ||
         /[\p{Cf}\p{Cc}]/u.test(keyword) ||

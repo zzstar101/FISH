@@ -28,6 +28,7 @@ export const NativeAdSlotSchema = z.object({
 export type NativeAdSlot = z.infer<typeof NativeAdSlotSchema>
 
 export const AdSlotsResponseSchema = z.object({
+  /** hero_slide 仅含广告素材；客户端首帧固定保留本校内容。 */
   slots: z.partialRecord(AdPlacementSchema, z.array(NativeAdSlotSchema)),
 })
 

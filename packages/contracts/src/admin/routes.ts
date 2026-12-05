@@ -1,3 +1,5 @@
+export const ADMIN_AD_AUDIT_HEADER = 'X-Fish-Admin-Ad-Audit'
+
 /**
  * Admin Domain 路由常量（Issue #73）。
  *
