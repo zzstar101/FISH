@@ -22,6 +22,10 @@
   padding-bottom: calc(48px + env(safe-area-inset-bottom));
 }
 
+.sell--rent {
+  padding-bottom: 0;
+}
+
 .sell__hero-bg {
   @include page-hero(400px, 64px);
 }
@@ -61,6 +65,53 @@
   font-size: 24px;
   line-height: 1.6;
   color: var(--muted-2);
+}
+
+/* ------------------------------------------------------ 出售 / 出租分段 */
+
+.sell__modewrap {
+  padding: 20px 40px 8px;
+}
+
+.sell__mode {
+  display: flex;
+  gap: 8px;
+  height: 88px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: var(--r-pill);
+  background: var(--ice);
+  box-shadow: inset 0 0 0 2px var(--border);
+}
+
+.sell__mode.is-locked {
+  opacity: 0.55;
+}
+
+.sell__mode-item {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--muted-2);
+}
+
+.sell__mode-item.is-on {
+  background: var(--brand-deep);
+  color: var(--surface);
+}
+
+/* TopBar 的 spacer 只占主行，分段副行的高度由这里补。 */
+.sell__tabs-gap {
+  height: 116px;
+}
+
+.sell__rentpane {
+  position: relative;
+  z-index: 1;
 }
 
 /* ------------------------------------------------------ 审核失败提示条 */

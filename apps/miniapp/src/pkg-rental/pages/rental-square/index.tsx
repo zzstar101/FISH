@@ -155,7 +155,7 @@ export default function RentalSquarePage() {
   }, [])
 
   const goPublish = useCallback(async () => {
-    await Taro.navigateTo({ url: '/pkg-rental/pages/rental-publish/index' })
+    await Taro.navigateTo({ url: '/pages/sell/index?mode=rent' })
   }, [])
 
   const filtered = searching || productType !== 'all'
