@@ -179,6 +179,7 @@ test('广告使用审核图片，按位和时间窗排序，登录用户幂等�
     headers: { cookie: admin.cookie, [ADMIN_AD_AUDIT_HEADER]: '1' },
   })
   expect(capableAudit.status).toBe(200)
+  expect(capableAudit.headers.get('cache-control')).toBe('private, no-store')
   expect(AdminAuditLogPageSchema.parse(await capableAudit.json()).items).toHaveLength(5)
 
   const audit = await request(
