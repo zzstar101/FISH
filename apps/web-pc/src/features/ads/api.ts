@@ -1,5 +1,6 @@
 import { ADS_ROUTES } from '@fish/contracts/ads/routes'
 import {
+  AdminAdImagePreviewSchema,
   AdminNativeAdSchema as AdminAdSchema,
   AdminNativeAdsResponseSchema,
   type AdPlacement,
@@ -41,6 +42,13 @@ export async function dismissNativeAd(id: string): Promise<void> {
 
 export async function fetchAdminNativeAds(): Promise<AdminNativeAd[]> {
   return AdminNativeAdsResponseSchema.parse(await apiRequest(ADS_ROUTES.admin)).items
+}
+
+export async function fetchAdminAdImagePreview(imageObjectKey: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ imageObjectKey })
+  return AdminAdImagePreviewSchema.parse(
+    await apiRequest(`${ADS_ROUTES.adminImagePreview}?${query}`, { signal }),
+  )
 }
 
 const SAVE_AD_TIMEOUT_MS = 15_000

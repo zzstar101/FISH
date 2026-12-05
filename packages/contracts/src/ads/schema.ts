@@ -42,6 +42,7 @@ const copyText = (max: number) =>
     .refine((value) => [...value].length <= max, `最多 ${max} 个字符`)
 
 export const ApprovedAdImageKeySchema = z.string().refine(isPublicListingKey)
+export const AdminAdImagePreviewSchema = z.object({ imageUrl: z.string() })
 
 export const NativeAdTargetSchema = z
   .string()

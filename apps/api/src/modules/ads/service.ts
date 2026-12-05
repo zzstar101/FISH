@@ -151,6 +151,10 @@ export function createAdsService(db: Db, storage: Pick<MediaStorage, 'publicUrl'
     return ad
   }
   return {
+    async previewImage(imageObjectKey: string) {
+      await requireApprovedImage(imageObjectKey)
+      return { imageUrl: storage.publicUrl(imageObjectKey) }
+    },
     async slots(placements: Placement[], viewerId: string | null) {
       const slots: Partial<Record<Placement, NativeAdSlot[]>> = {}
       for (const placement of placements) slots[placement] = []

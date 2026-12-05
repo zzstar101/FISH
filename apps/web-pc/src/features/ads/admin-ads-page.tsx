@@ -8,12 +8,13 @@ import {
 import { Button } from '@fish/ui/button'
 import { Card } from '@fish/ui/card'
 import { Input } from '@fish/ui/input'
+import { skipToken, useQuery } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { currentSessionGeneration } from '../../lib/session-cache'
 import { uploadListingImage } from '../publish/api'
 import { changedAdFields } from './ad-edit'
 import { approvedAdImageKey } from './ad-image'
-import type { AdminNativeAd } from './api'
+import { type AdminNativeAd, fetchAdminAdImagePreview } from './api'
 import { NativeAdCard } from './native-ad-card'
 import {
   useAdminNativeAds,
@@ -70,10 +71,13 @@ export function AdminAdsPage() {
   const [editingAd, setEditingAd] = useState<AdminNativeAd | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const objectUrlRef = useRef<string | null>(null)
-  const previewKey = approvedImage.trim() ? approvedAdImageKey(approvedImage) : null
-  const previewUrl = approvedImage.trim()
-    ? ads.data?.find((ad) => ad.imageObjectKey === previewKey)?.imageUrl
-    : imagePreview
+  const previewKey = approvedAdImageKey(approvedImage)
+  const preview = useQuery({
+    queryKey: ['pc', 'admin', 'ads', 'image-preview', previewKey, currentSessionGeneration()],
+    queryFn: previewKey ? ({ signal }) => fetchAdminAdImagePreview(previewKey, signal) : skipToken,
+    retry: false,
+  })
+  const previewUrl = approvedImage.trim() ? preview.data?.imageUrl : imagePreview
 
   function revokeObjectUrl() {
     if (objectUrlRef.current) {
@@ -388,8 +392,8 @@ export function AdminAdsPage() {
                 <NativeAdCard ad={{ ...draft, imageUrl: previewUrl }} preview />
               </section>
             ) : previewKey ? (
-              <p className="col-span-2 text-ink-2 text-sm">
-                保存后可在列表查看原图，提交时会检查原图的审核状态。
+              <p className="col-span-2 text-ink-2 text-sm" role="status">
+                {preview.isError ? '无法预览这张原图，请确认原图仍可公开使用。' : '正在核验原图…'}
               </p>
             ) : null}
             {error ? (
