@@ -61,7 +61,7 @@
 | `scripts/repo-guards.test.ts`                                                                                              | 依赖黑名单、`postgres` 仅 devDependency、`@fish/*` 只能走 exports、不得引入 ESLint/Prettier |
 | `scripts/package-manager-guard.ts` + root `preinstall`                                                                     | “不要用 npm/pnpm/yarn”                                                                      |
 | `scripts/verify.ts` + `bun run verify`                                                                                     | “按 lint → typecheck → test 顺序验证”                                                       |
-| `packages/db/src/migrations-history.lock.json` + `migrations-history.test.ts`                                              | “已合入迁移的 tag/when/SQL/snapshot 一个字节都不改”                                         |
+| `packages/db/src/migrations-history.lock.json` + `migrations-history.test.ts`；锁写入器只追加                              | “已合入迁移的 tag/when/SQL/snapshot 一个字节都不改”；改写旧哈希会让 `generate` 失败         |
 | `packages/db/src/migrations-journal.test.ts`（既有）                                                                       | 迁移编号 = UTC+8 时间戳、when 单调、SQL↔journal 双射                                        |
 | `packages/db/src/seed-tables.ts` + `seed-tables.test.ts`；`seed.ts` 调用 `truncateTableNamesFromMigrations()`              | 手写 62 张表的 TRUNCATE 清单；新增表自动进入清理，`SEED_KEPT_TABLES` 仅保留三张台账例外     |
 | `packages/db/src/schema-invariants.test.ts`                                                                                | “pgvector 维度 = 1536、不得建 HNSW/IVFFlat 索引”                                            |
@@ -74,7 +74,7 @@
 bun test --isolate scripts/agent-docs.test.ts scripts/repo-guards.test.ts \
   scripts/package-manager-guard.test.ts packages/db/src/seed-tables.test.ts \
   packages/db/src/migrations-history.test.ts packages/db/src/migrations-journal.test.ts \
-  packages/db/src/schema-invariants.test.ts
+  packages/db/scripts/write-migration-history-lock.test.ts packages/db/src/schema-invariants.test.ts
 bun run typecheck
 bun run verify   # lint → typecheck → test；需要先 db:up
 ```
