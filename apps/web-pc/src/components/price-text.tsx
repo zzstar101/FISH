@@ -18,7 +18,7 @@ export function PriceText({
   }
 
   return (
-    <span className={`text-danger ${className}`}>
+    <span className={`text-brand ${className}`}>
       <span className={symbolClassName}>¥</span>
       {formatPrice(cents).slice(1)}
     </span>

@@ -123,6 +123,15 @@ test('广告使用审核图片，按位和时间窗排序，登录用户幂等�
   }
 
   expect((await request(ADS_ROUTES.admin)).status).toBe(401)
+  const imagePreview = `${ADS_ROUTES.adminImagePreview}?${new URLSearchParams({ imageObjectKey: key })}`
+  expect((await request(imagePreview)).status).toBe(401)
+  expect((await request(imagePreview, viewer)).status).toBe(403)
+  const approvedPreview = await request(imagePreview, admin)
+  expect(approvedPreview.status).toBe(200)
+  expect(approvedPreview.headers.get('cache-control')).toBe('private, no-store')
+  expect(await approvedPreview.json()).toEqual({
+    imageUrl: `${env.S3_PUBLIC_URL.replace(/\/+$/, '')}/${key}`,
+  })
   expect((await store({}, viewer)).status).toBe(403)
   expect((await request(`${ADS_ROUTES.slots}?placements=splash`)).status).toBe(422)
   for (const override of [
@@ -197,6 +206,7 @@ test('广告使用审核图片，按位和时间窗排序，登录用户幂等�
   ])
 
   await db.insert(listingImageDeletions).values({ objectKey: key, removedAt: new Date() })
+  expect((await request(imagePreview, admin)).status).toBe(422)
   expect((await visible()).feed_card).toEqual([])
   expect((await visible()).hero_slide).toEqual([])
   await media.delete(key)

@@ -46,17 +46,20 @@ export function TopBar() {
      * `saturation` 从默认 180 收到 120 —— 180 会把水层的青放大到蓝通道接近饱和
      * （实测底色 rgb(200,230,253)），亮度掉下来。
      */
-    <header className="pc-glass sticky top-0 z-30 h-16 border-b border-white/55 bg-white/85">
+    <header className="pc-glass sticky top-0 z-30 h-[68px] border-b border-white/55 bg-white/85">
       <LiquidGlassLayer saturation={120} />
       <div className="mx-auto flex h-full max-w-[1600px] items-center gap-7 px-8">
         <Link className="flex min-w-[220px] items-center gap-2.5" to="/">
           <img alt="鱼小应" className="size-8 object-contain" src="/pc/brand-fish.png" />
           <span className="font-bold text-[17px] tracking-[-0.02em]">鱼小应</span>
-          <span className="text-ink-2 text-xs">广应科校内二手</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/85 bg-white/80 px-2.5 py-0.5 font-medium text-teal-700 text-xs">
+            <span className="size-1.5 rounded-full bg-live" />
+            广应科校内
+          </span>
         </Link>
 
         <form className="flex max-w-[640px] flex-1" onSubmit={submit}>
-          <div className="flex h-11 w-full items-center gap-2.5 rounded-xl bg-surface-2 px-3.5 focus-within:ring-3 focus-within:ring-brand/15">
+          <div className="flex h-11 w-full items-center gap-2.5 rounded-full border border-white/85 bg-white/80 px-4 focus-within:ring-3 focus-within:ring-brand/15">
             <Search className="size-4 shrink-0 text-ink-3" />
             <Input
               aria-label="搜索商品"
@@ -70,7 +73,7 @@ export function TopBar() {
         </form>
 
         <div className="ml-auto flex items-center gap-2">
-          <Button asChild className="h-10 px-4">
+          <Button asChild className="h-10 rounded-full px-4">
             <Link to="/publish">
               <Plus className="size-4" />
               发布闲置

@@ -1,6 +1,7 @@
 import { ADS_ROUTES } from '@fish/contracts/ads/routes'
 import {
   AdSlotsQuerySchema,
+  ApprovedAdImageKeySchema,
   CreateNativeAdSchema,
   SetNativeAdStatusSchema,
   UpdateNativeAdSchema,
@@ -51,6 +52,14 @@ export function createAdminAdsRouter(service: Service) {
   const router = new Hono<{ Variables: AuthVariables }>()
   router.onError(rejectAdError)
   router.get('/', async (c) => c.json(await service.listAdmin()))
+  router.get('/image-preview', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    const imageKey = ApprovedAdImageKeySchema.safeParse(c.req.query('imageObjectKey'))
+    if (!imageKey.success) {
+      return c.json(errorBody('VALIDATION_FAILED', '请填写有效的广告原图'), 422)
+    }
+    return c.json(await service.previewImage(imageKey.data))
+  })
   router.post('/', async (c) => {
     const parsed = CreateNativeAdSchema.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success)

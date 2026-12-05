@@ -9,6 +9,7 @@ import {
   Gauge,
   Image as ImageIcon,
   LayoutDashboard,
+  Megaphone,
   MessageSquareText,
   Package,
   Scale,
@@ -38,6 +39,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/transactions', label: '交易', Icon: ArrowLeftRight, exact: false },
   { to: '/admin/audit', label: '审计', Icon: ScrollText, exact: false },
   { to: '/admin/metrics', label: '推荐指标', Icon: Gauge, exact: false },
+  { to: '/admin/ads', label: '原生广告', Icon: Megaphone, exact: false },
 ] as const
 
 /**
@@ -99,8 +101,8 @@ export function AdminShell() {
   const roleView = roleMeta(admin.role)
 
   return (
-    <div className="min-h-dvh">
-      <header className="pc-glass sticky top-0 z-30 h-16 border-b border-white/55 bg-white/85">
+    <div className="pc-canvas-c-plus min-h-dvh">
+      <header className="pc-glass sticky top-0 z-30 h-[68px] border-b border-white/55 bg-white/85">
         <LiquidGlassLayer saturation={120} />
         <div className="mx-auto flex h-full max-w-[1600px] items-center gap-4 px-8">
           <Link className="flex min-w-[200px] items-center gap-2.5" to="/admin">

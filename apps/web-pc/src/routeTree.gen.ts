@@ -31,6 +31,7 @@ import { Route as SearchRouteImport } from './routes/search'
 import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as WishRouteImport } from './routes/wish'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAdsRouteImport } from './routes/admin.ads'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 import { Route as AdminChatModerationRouteImport } from './routes/admin.chat-moderation'
 import { Route as AdminDisputesRouteImport } from './routes/admin.disputes'
@@ -184,6 +185,11 @@ const WishRoute = WishRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAdsRoute = AdminAdsRouteImport.update({
+  id: '/ads',
+  path: '/ads',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAuditRoute = AdminAuditRouteImport.update({
@@ -429,6 +435,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof SearchRoute
   '/verify': typeof VerifyRoute
   '/wish': typeof WishRouteWithChildren
+  '/admin/ads': typeof AdminAdsRoute
   '/admin/audit': typeof AdminAuditRouteWithChildren
   '/admin/chat-moderation': typeof AdminChatModerationRoute
   '/admin/disputes': typeof AdminDisputesRouteWithChildren
@@ -491,6 +498,7 @@ export interface FileRoutesByTo {
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
   '/verify': typeof VerifyRoute
+  '/admin/ads': typeof AdminAdsRoute
   '/admin/chat-moderation': typeof AdminChatModerationRoute
   '/admin/metrics': typeof AdminMetricsRoute
   '/admin/profile-moderation': typeof AdminProfileModerationRoute
@@ -550,6 +558,7 @@ export interface FileRoutesById {
   '/search': typeof SearchRoute
   '/verify': typeof VerifyRoute
   '/wish': typeof WishRouteWithChildren
+  '/admin/ads': typeof AdminAdsRoute
   '/admin/audit': typeof AdminAuditRouteWithChildren
   '/admin/chat-moderation': typeof AdminChatModerationRoute
   '/admin/disputes': typeof AdminDisputesRouteWithChildren
@@ -620,6 +629,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/verify'
     | '/wish'
+    | '/admin/ads'
     | '/admin/audit'
     | '/admin/chat-moderation'
     | '/admin/disputes'
@@ -682,6 +692,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/search'
     | '/verify'
+    | '/admin/ads'
     | '/admin/chat-moderation'
     | '/admin/metrics'
     | '/admin/profile-moderation'
@@ -740,6 +751,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/verify'
     | '/wish'
+    | '/admin/ads'
     | '/admin/audit'
     | '/admin/chat-moderation'
     | '/admin/disputes'
@@ -967,6 +979,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/ads': {
+      id: '/admin/ads'
+      path: '/ads'
+      fullPath: '/admin/ads'
+      preLoaderRoute: typeof AdminAdsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/audit': {
@@ -1388,6 +1407,7 @@ const AdminUsersRouteWithChildren = AdminUsersRoute._addFileChildren(
 )
 
 interface AdminRouteChildren {
+  AdminAdsRoute: typeof AdminAdsRoute
   AdminAuditRoute: typeof AdminAuditRouteWithChildren
   AdminChatModerationRoute: typeof AdminChatModerationRoute
   AdminDisputesRoute: typeof AdminDisputesRouteWithChildren
@@ -1405,6 +1425,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAdsRoute: AdminAdsRoute,
   AdminAuditRoute: AdminAuditRouteWithChildren,
   AdminChatModerationRoute: AdminChatModerationRoute,
   AdminDisputesRoute: AdminDisputesRouteWithChildren,

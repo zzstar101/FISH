@@ -171,13 +171,48 @@ describe('UserProfilePage', () => {
     expect(html).toContain('卖出')
     expect(html).toContain('二手自行车')
     // 契约的公开 DTO 只有七个字段，页面上不得出现编造指标。
-    expect(html).not.toContain('好评')
+    expect(html).not.toContain('好评率')
     // 看的是别人的主页，不该出现「自己的公开主页」那条提示。
     expect(html).not.toContain('这是你的公开主页')
     expect(listingsEnabled).toBe(true)
     // 登录用户看别人主页：发关注态查询，渲染真实的关注钮（默认态未关注）。
     expect(followStateEnabled).toBe(true)
     expect(html).toContain('已关注')
+  })
+
+  test('renders the public campus pass and credit summary without private EXP totals', () => {
+    profileResult = {
+      data: {
+        ...PROFILE,
+        uid: '1234567890',
+        authStatus: 'VERIFIED',
+        pass: {
+          tier: 5,
+          avatarFrame: 'frame_lv5',
+          featuredSeller: true,
+          cardSkin: 'skin_lv5',
+          title: 'title_lv5',
+          creditLevel: 'EXCELLENT',
+          fulfillmentRate: 96,
+          goodRate: 98,
+        },
+      },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: () => undefined,
+    }
+    listingsResult = idleListings()
+
+    const html = render(null)
+
+    expect(html).toContain('广应科校园通行证与信用摘要')
+    expect(html).toContain('LV.5 · 鎏金鲲')
+    expect(html).toContain('UID 1234567890')
+    expect(html).toContain('校园信用 · 卓越')
+    expect(html).toContain('履约率 96%')
+    expect(html).toContain('好评率 98%')
+    expect(html).not.toContain('EXP')
   })
 
   /** 个性签名（#445）：公开 DTO 的 signature 有就渲染，没有就不出现。 */
