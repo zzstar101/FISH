@@ -1,20 +1,17 @@
 import { Image, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BADGE } from '@/assets/badge'
 import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
 import { PROFILE_PAGE_ICONS } from '@/assets/page-illustrations/profile'
+import CampusPassCard from '@/components/campus-pass-card'
+import PublishSheet from '@/components/publish-sheet'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
-import UserAvatar from '@/components/user-avatar'
-import {
-  applyProfile,
-  clearLocalSession,
-  revokeServerSession,
-  useAuth,
-} from '@/features/auth/store'
+import { applyProfile, useAuth } from '@/features/auth/store'
 import { loadProfile, type ProfileView } from '@/features/fetchers'
+import { GROWTH_PAGES } from '@/features/growth/routes'
 import { updateProfile } from '@/features/profile/api'
+import { deriveCampusPass } from '@/features/profile/campus-pass'
 import { realCounts } from '@/features/profile/counts'
 import { reconcileSavedSignature } from '@/features/profile/signature-cache'
 import { signatureFirstLine } from '@/features/profile/signature-text'
@@ -102,18 +99,8 @@ function showEditableModal(option: EditableModalOption): Promise<EditableModalRe
   return Taro.showModal(option) as Promise<EditableModalResult>
 }
 
-/** 「帮助与设置」列表行。`url` 缺省 = 页面未落地，点击按 toast 处理 */
-type Row = {
-  key: string
-  title: string
-  icon: string
-  url?: string
-}
-
 export default function Profile() {
-  const [profile, setProfile] = useState<ProfileView | null>(null)
-  /** 退出登录 in-flight 守卫：确认弹窗出现前快速双击，只允许走一轮注销 */
-  const [loggingOut, setLoggingOut] = useState(false)
+  const [loadedProfile, setProfile] = useState<ProfileView | null>(null)
 
   // 标题本身随页面滚动，按同一原生胶囊栅格对齐，不新增吸顶层。
   const nav = useMemo(() => readNavMetrics(), [])
@@ -142,6 +129,8 @@ export default function Profile() {
   const pageClass = pageHidden ? 'profile profile--anim-paused' : 'profile'
 
   const { status: authStatus, user: authUser } = useAuth()
+  const profile =
+    authStatus === 'authed' && loadedProfile?.user.id === authUser?.id ? loadedProfile : null
   /** 只有**确定**未登录才显示登录引导（`unknown` = 冷启动 `GET /me` 还没回来） */
   const anonymous = authStatus === 'anonymous'
 
@@ -169,10 +158,8 @@ export default function Profile() {
    * 依赖 `authUser?.id` 而不是只有 `authStatus`：换账号是 `authed → authed`，
    * 只看状态不会重拉，页面上会短暂留着上一个账号的数据。
    *
-   * **两处防串号，缺一不可**（独立审查的 P1：跨账号 stale write）：
-   * 1. effect 开头先 `setProfile(null)` —— 否则 `authed(A) → authed(B)` 之间，
-   *    渲染用的 `profile?.user ?? authUser` 里还挂着 A 的那份 `profile`；
-   * 2. 取数包成 `cancellable`（cleanup 里取消）—— 换账号 / 退出时，上一轮请求的响应必须丢弃。
+   * 渲染时先用当前身份筛掉上一账号的快照，effect 开头再清理旧状态。
+   * 取数包成 `cancellable`（cleanup 里取消）—— 换账号 / 退出时，上一轮请求的响应必须丢弃。
    *    只比对「响应的 user.id === 发请求时的 user.id」**不够**：那只证明响应属于当时的用户，
    *    不能证明现在登录的还是同一个人 —— A 的响应在 B 登录之后回来时，上面那条同样成立，
    *    于是 B 会短暂看到 A 的昵称、商品、愿望和统计。
@@ -189,7 +176,7 @@ export default function Profile() {
     const forUserId = authUser.id
     const load = cancellable(
       () => loadProfile(),
-      // 第二处防串号之外再比一次 `shownSeqRef`：返回刷新若已经拿到并展示了更新的快照，
+      // 再比一次 `shownSeqRef`：返回刷新若已经拿到并展示了更新的快照，
       // 这一次更早发出的响应就不许再落地（详见 `shownSeqRef` 的说明）。
       (next) =>
         next !== null && next.user.id === forUserId && isNotOlderThan(seq, shownSeqRef.current),
@@ -277,7 +264,25 @@ export default function Profile() {
    */
   const counts = realCounts(profile)
 
+  const rentalSummary = RENTAL_ENTRY_ENABLED ? profile?.rentalSummary : undefined
   const verified = user?.authStatus === 'VERIFIED'
+  const pass = deriveCampusPass({
+    verified,
+    completedTransactions: profile?.stats.completedTransactions ?? null,
+    growth: profile?.growth,
+  })
+  const openPassInfo = () => {
+    if (profile?.growth) {
+      void Taro.navigateTo({ url: GROWTH_PAGES.center })
+      return
+    }
+    void Taro.showModal({
+      title: `${pass.levelCode} · ${pass.cardName}`,
+      content: pass.modalSummary,
+      showCancel: false,
+      confirmText: '知道了',
+    })
+  }
 
   /**
    * 个性签名（#179）：服务端真值为准（`Me.signature`，PATCH 响应 / GET /profile 同源）。
@@ -409,34 +414,32 @@ export default function Profile() {
     void Taro.navigateTo({ url: `/pkg-browse/pages/user/index?id=${encodeURIComponent(uid)}` })
   }
 
-  /** 退出登录：确认后先注销服务端会话、再清本地（顺序说明见文件头） */
-  const onLogout = () => {
-    if (loggingOut) return
-    setLoggingOut(true)
-    void (async () => {
-      try {
-        const confirmed = await Taro.showModal({
-          title: '退出登录？',
-          content: '退出后需要重新登录才能继续使用鱼小应。',
-          cancelText: '取消',
-          confirmText: '退出登录',
-        })
-        if (!confirmed.confirm) return
-        const serverRevoked = await revokeServerSession()
-        if (!serverRevoked) {
-          await Taro.showModal({
-            title: '已在本机退出',
-            content: '服务器没有响应，登录会话可能仍然有效。联网后建议再退出一次。',
-            showCancel: false,
-            confirmText: '知道了',
-          })
-        }
-        clearLocalSession()
-      } finally {
-        setLoggingOut(false)
-      }
-    })()
-  }
+  const profileActions = user ? (
+    <View
+      className="profile__header-actions"
+      style={{
+        top: `${nav.statusBarHeight + nav.capsuleGap}px`,
+        height: `${nav.capsuleHeight}px`,
+      }}
+    >
+      <View
+        className="profile__header-action"
+        aria-role="button"
+        aria-label="打开扫码"
+        onClick={() => void Taro.navigateTo({ url: scanPageUrl('scan') })}
+      >
+        <Image className="profile__header-action-ic" src={ICONS.scanBrand} mode="aspectFit" />
+      </View>
+      <View
+        className="profile__header-action profile__header-action--title"
+        aria-role="button"
+        aria-label="打开我的主页"
+        onClick={openMyProfile}
+      >
+        <Text className="profile__header-title">广应科校园名片</Text>
+      </View>
+    </View>
+  ) : null
 
   /**
    * 数字栏（Owner 修订：只摆数字不摆图标）。
@@ -451,25 +454,25 @@ export default function Profile() {
   const STAT_CELLS: StatCell[] = [
     {
       key: 'favorites',
-      label: '我的收藏',
+      label: '收藏',
       url: '/pkg-browse/pages/favorites/index',
       count: profile?.favoritesCount ?? null,
     },
     {
       key: 'history',
-      label: '历史浏览',
+      label: '足迹',
       url: '/pkg-browse/pages/history/index',
       count: profile?.historyCount ?? null,
     },
     {
       key: 'follow',
-      label: '我的关注',
+      label: '关注',
       url: '/pkg-browse/pages/following/index',
       count: profile?.followCount ?? null,
     },
     {
       key: 'wish',
-      label: '我的愿望',
+      label: '愿望',
       url: '/pages/wish/index',
       tab: true,
       count: counts.activeWishes,
@@ -531,50 +534,71 @@ export default function Profile() {
     },
   ]
 
-  /**
-   * 帮助与设置。Owner 修订：去掉「编辑个人资料」（头像昵称跟随微信，本页可编辑的
-   * 只有个性签名）与「隐私」（入口在设置页里）两行。
-   */
-  const SETTING_ROWS: Row[] = [
-    {
-      key: 'settings',
-      title: '设置',
-      icon: ICONS.settingsMuted,
-      url: '/pkg-auth/pages/settings/index',
-    },
-    {
-      key: 'feedback',
-      title: '意见反馈',
-      icon: ICONS.feedbackMuted,
-      url: '/pkg-legal/pages/feedback/index',
-    },
-    { key: 'service', title: '联系客服', icon: ICONS.headsetMuted },
-    {
-      key: 'about',
-      title: '关于与版本',
-      icon: ICONS.infoMuted,
-      url: '/pkg-legal/pages/about/index',
-    },
-  ]
-
-  /** 帮助入口按原顺序保留；退出登录只在登录态出现。 */
-  const settingsPanel = (withLogout: boolean) => (
+  /** 成长入口与成长数据一起显示，访客保留反馈与关于。 */
+  const settingsPanel = (authed: boolean) => (
     <View className="profile__settings">
-      <View className="profile__sec-label">帮助与设置</View>
       <View className="profile__list">
-        {SETTING_ROWS.map((row) => (
-          <View key={row.key} className="profile__row-item" onClick={() => go(row.title, row.url)}>
-            <Image className="profile__row-ic" src={row.icon} mode="aspectFit" />
-            <Text className="profile__row-title">{row.title}</Text>
-            <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
-          </View>
-        ))}
-      </View>
-      {withLogout ? (
-        <View className="profile__logout" onClick={onLogout}>
-          <Text>退出登录</Text>
+        {authed ? (
+          <>
+            <View className="profile__row-item" onClick={openVerify}>
+              <Text className="profile__row-title">校园身份认证</Text>
+              <Text className={`profile__row-status${verified ? ' is-verified' : ' is-pending'}`}>
+                {verified ? '已通过' : '去认证'}
+              </Text>
+              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+            </View>
+            {profile?.growth ? (
+              <>
+                <View
+                  className="profile__row-item"
+                  aria-role="button"
+                  onClick={() => go('装扮馆', GROWTH_PAGES.cosmetics)}
+                >
+                  <Text className="profile__row-title">装扮馆</Text>
+                  <Image
+                    className="profile__row-chev"
+                    src={ICONS.chevronRightMuted}
+                    mode="aspectFit"
+                  />
+                </View>
+                <View
+                  className="profile__row-item"
+                  aria-role="button"
+                  onClick={() => go('EXP 账本', GROWTH_PAGES.ledger)}
+                >
+                  <Text className="profile__row-title">EXP 账本</Text>
+                  <Image
+                    className="profile__row-chev"
+                    src={ICONS.chevronRightMuted}
+                    mode="aspectFit"
+                  />
+                </View>
+              </>
+            ) : null}
+            <View
+              className="profile__row-item"
+              onClick={() => go('设置', '/pkg-auth/pages/settings/index')}
+            >
+              <Text className="profile__row-title">设置</Text>
+              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+            </View>
+          </>
+        ) : null}
+        <View
+          className="profile__row-item"
+          onClick={() => go('意见反馈', '/pkg-legal/pages/feedback/index')}
+        >
+          <Text className="profile__row-title">意见反馈</Text>
+          <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
         </View>
-      ) : null}
+        <View
+          className="profile__row-item"
+          onClick={() => go('关于鱼小应', '/pkg-legal/pages/about/index')}
+        >
+          <Text className="profile__row-title">关于鱼小应</Text>
+          <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+        </View>
+      </View>
     </View>
   )
 
@@ -603,21 +627,22 @@ export default function Profile() {
             <View className="profile__guest-av">
               <Image className="profile__guest-ic" src={ICONS.userFg} mode="aspectFit" />
             </View>
-            <Text className="profile__guest-title">你还没有登录</Text>
+            <Text className="profile__guest-title">领取广应科校园通行证</Text>
             <Text className="profile__guest-text">
-              登录后可以发布闲置、发起交易、查看消息与订单。
+              登录鱼小应后解锁校园认证、买卖发布、成长等级与专属装扮。
             </Text>
             <View
               className="profile__guest-btn"
               onClick={() => void Taro.navigateTo({ url: '/pkg-auth/pages/login/index' })}
             >
               {/* 登录页只剩微信一条路，没有「注册」这个独立动作可点了（#198 审查 P2-2） */}
-              <Text>去登录</Text>
+              <Text>立即登录</Text>
             </View>
           </View>
           {settingsPanel(false)}
           {footer}
         </View>
+        <PublishSheet route="pages/profile/index" />
       </View>
     )
   }
@@ -641,13 +666,14 @@ export default function Profile() {
             <Text className="profile__guest-text">正在恢复登录状态…</Text>
           </View>
         </View>
+        <PublishSheet route="pages/profile/index" />
       </View>
     )
   }
 
   // 到这一步 `status === 'authed'`（anonymous / unknown 已在上面两个分支返回），
   // `authUser` 必然存在；这里只把类型收窄，并给「已登录但 /me 抖动」兜个底。
-  if (!user) return null
+  if (!user) return <PublishSheet route="pages/profile/index" />
 
   /** 签名展示文本：只取首行；空 = 没设置过（或已清空），渲染占位文案 */
   const sigText = signature ? signatureFirstLine(signature) : ''
@@ -686,125 +712,91 @@ export default function Profile() {
   return (
     <View className={pageClass}>
       <View className="profile__hero-bg" />
-      {profileTitle}
+      {profileActions}
 
       <View
         className={`profile__body ${tabContentClass}`}
-        style={{ paddingTop: `${navHeight + 8}px` }}
+        style={{ paddingTop: `${navHeight + 4}px` }}
       >
-        {/* 个人头部：头像 / 昵称、UID、签名 / 主页、扫码和认证入口。
-            头像与昵称都是「编辑资料」入口（#86 B）：微信不开放读取头像昵称，
-            只能由用户在编辑页主动选，所以这里既没有单独的「编辑」行也不显示假头像 */}
-        <View className="profile__panel profile__identity">
-          <View className="profile__head">
-            {/* 契约 `MeSchema.avatarUrl` 可为 null：空就画统一默认头像，不拿别人的头像顶上 */}
-            <UserAvatar
-              className="profile__avatar"
-              src={user.avatarUrl}
-              onClick={openEditProfile}
-            />
-            <View className="profile__info">
-              <View className="profile__name-row">
-                <Text className="profile__name" onClick={openEditProfile}>
-                  {user.nickname}
-                </Text>
-                {/* 昵称可点的提示：与头像同一个入口 */}
-                <Image
-                  className="profile__name-chev"
-                  src={ICONS.chevronRightMuted}
-                  mode="aspectFit"
-                  onClick={openEditProfile}
-                />
-              </View>
-              {/* UID（#703）：格式严格 `UID 1234567890`，整行可点复制。 */}
-              <View
-                className="profile__uid"
-                aria-role="button"
-                aria-label={`UID ${user.uid}，点击复制`}
-                onClick={() => void copyUid(user.uid)}
-              >
-                <Text className="profile__uid-txt">UID {user.uid}</Text>
-              </View>
-              {/* 签名行（3版稿 .psig）：**点击可编辑**，真值在服务端（`PATCH /profile` 的
-                `signature` 字段），本页弹窗保存成功后即时回显。
-                只展示**首行** —— 多行输入的其余行不显示，过长由 CSS 省略号收尾；
-                没设置过渲染占位文案（`.is-ph`）。
-                ⚠️ 他人视角的用户主页（页面尚未落地）要按同一口径只显首行，并额外给一个
-                「点击展开全部」的入口；该页后续再改，这里先留提示 —— 本页**不加**展开 */}
-              <View className="profile__sig" onClick={editSignature}>
-                <Image className="profile__sig-ic" src={ICONS.editBrand} mode="aspectFit" />
-                <Text className={`profile__sig-txt${sigText ? '' : ' is-ph'}`}>
-                  {sigText || '设置个性签名'}
-                </Text>
-              </View>
-            </View>
-            <View className="profile__actions">
-              <View className="profile__action-row">
-                {/* 主页（#578）：进自己的公开主页（`pkg-browse/pages/user?id=<自己>`）。 */}
-                <View className="profile__homebtn" onClick={openMyProfile}>
-                  <Image className="profile__homebtn-ic" src={ICONS.userFg} mode="aspectFit" />
-                  <Text>主页</Text>
-                </View>
-                <View
-                  className="profile__scanbtn"
-                  onClick={() => void Taro.navigateTo({ url: scanPageUrl('scan') })}
-                >
-                  <Image className="profile__scanbtn-ic" src={ICONS.scanBrand} mode="aspectFit" />
-                  <Text>扫码</Text>
-                </View>
-              </View>
-              {verified ? (
-                <Image
-                  className="profile__auth-badge"
-                  src={BADGE.verified}
-                  mode="aspectFit"
-                  onClick={openVerify}
-                />
-              ) : (
-                <View className="profile__auth" onClick={openVerify}>
-                  <Text className="profile__auth-txt">未认证，前往认证</Text>
-                  <Image
-                    className="profile__auth-arrow"
-                    src={ICONS.chevronRightMuted}
-                    mode="aspectFit"
-                  />
-                </View>
-              )}
-            </View>
-          </View>
-          {/* 资料与四项数字同卡；保留原有真实数据和跳转。 */}
-          <View className="profile__panel--stats">
-            <View className="profile__grid profile__grid--4">{STAT_CELLS.map(renderStatCell)}</View>
-          </View>
-        </View>
+        {/* 个人通行证卡片（LV.1–LV.6）：头像与昵称仍是「编辑资料」入口（#86 B），
+            保留 UID 复制（#703）、签名编辑（#179）、主页/扫码动作区与原版认证徽章 */}
+        <CampusPassCard
+          user={user}
+          pass={pass}
+          equippedFrame={profile?.growth?.appearance.equippedAvatarFrame}
+          sigText={sigText}
+          hasGrowth={Boolean(profile?.growth)}
+          openPassInfo={openPassInfo}
+          openVerify={openVerify}
+          openEditProfile={openEditProfile}
+          editSignature={editSignature}
+          copyUid={copyUid}
+        >
+          {STAT_CELLS.map(renderStatCell)}
+        </CampusPassCard>
 
-        <View className="profile__sec-label">我的交易</View>
         <View className="profile__panel profile__panel--trade">
           <View className="profile__grid profile__grid--5">{TRADE_CELLS.map(renderIconCell)}</View>
-          {RENTAL_ENTRY_ENABLED ? (
-            <View
-              className="profile__row-item"
-              onClick={() => go('我的出租', '/pkg-rental/pages/rental-mine/index')}
-            >
-              <Image className="profile__row-ic" src={PROFILE_PAGE_ICONS.onsale} mode="aspectFit" />
-              <Text className="profile__row-title">我的出租</Text>
-              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
-            </View>
-          ) : null}
-          <View
-            className="profile__row-item"
-            onClick={() => go('租赁订单', '/pkg-rental/pages/rental-orders/index')}
-          >
-            <Image className="profile__row-ic" src={PROFILE_PAGE_ICONS.bought} mode="aspectFit" />
-            <Text className="profile__row-title">租赁订单</Text>
-            <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
-          </View>
         </View>
+
+        {profile?.growth || rentalSummary ? (
+          <View
+            className={`profile__bento${profile?.growth && rentalSummary ? '' : ' profile__bento--single'}`}
+          >
+            {rentalSummary ? (
+              <View
+                className="profile__panel profile__bento-card profile__rental-summary"
+                aria-role="button"
+                onClick={() => go('我的租赁档期', '/pkg-rental/pages/rental-orders/index')}
+              >
+                <View className="profile__bento-top">
+                  <View className="profile__bento-icon profile__bento-icon--blue">
+                    <Image
+                      className="profile__bento-icon-image"
+                      src={ICONS.clockMuted}
+                      mode="aspectFit"
+                    />
+                  </View>
+                  <Text className="profile__bento-tag profile__bento-tag--blue">
+                    {rentalSummary.activeOrderCount > 0
+                      ? `${rentalSummary.activeOrderCount} 笔进行中`
+                      : '档期管理'}
+                  </Text>
+                </View>
+                <Text className="profile__bento-title">我的租赁档期</Text>
+              </View>
+            ) : null}
+            {profile?.growth ? (
+              <View
+                className="profile__panel profile__bento-card profile__bento-card--gold"
+                aria-role="button"
+                onClick={openPassInfo}
+              >
+                <View className="profile__bento-top">
+                  <View className="profile__bento-icon">
+                    <Image
+                      className="profile__bento-icon-image"
+                      src={ICONS.sparkleBrand}
+                      mode="aspectFit"
+                    />
+                  </View>
+                  <Text className="profile__bento-tag profile__bento-tag--gold">
+                    {profile.growth.checkin.checkedInToday
+                      ? `LV.${profile.growth.tier}`
+                      : `+${profile.growth.checkin.todayRewardExp} 待签`}
+                  </Text>
+                </View>
+                <Text className="profile__bento-title">成长与装扮特权</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
         {settingsPanel(true)}
 
         {footer}
       </View>
+      <PublishSheet route="pages/profile/index" />
     </View>
   )
 }

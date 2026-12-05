@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="296" viewBox="0 0 344 296" fill="none">
+  <title>许愿池池底</title>
+  <defs>
+    <!-- 鹅卵石渐变 -->
+    <radialGradient id="pebbleDark" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.48" />
+      <stop offset="52%" stop-color="#60a5fa" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#1e40af" stop-opacity="0.28" />
+    </radialGradient>
+    <radialGradient id="pebbleMid" cx="32%" cy="28%" r="74%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.56" />
+      <stop offset="55%" stop-color="#93c5fd" stop-opacity="0.36" />
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0.24" />
+    </radialGradient>
+    <radialGradient id="pebbleWarm" cx="35%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#fffbeb" stop-opacity="0.62" />
+      <stop offset="58%" stop-color="#fcd34d" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#b45309" stop-opacity="0.22" />
+    </radialGradient>
+
+    <!-- 琉璃荷叶渐变 -->
+    <linearGradient id="leafMainA" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a7f3d0" stop-opacity="0.78" />
+      <stop offset="55%" stop-color="#34d399" stop-opacity="0.56" />
+      <stop offset="100%" stop-color="#0d9488" stop-opacity="0.44" />
+    </linearGradient>
+    <linearGradient id="leafMainB" x1="100%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#99f6e4" stop-opacity="0.72" />
+      <stop offset="58%" stop-color="#2dd4bf" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#0f766e" stop-opacity="0.42" />
+    </linearGradient>
+    <linearGradient id="leafSub" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#0f766e" stop-opacity="0.28" />
+    </linearGradient>
+
+    <!-- 晶莹水珠渐变 -->
+    <radialGradient id="dewDrop" cx="34%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+      <stop offset="55%" stop-color="#e0f2fe" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.45" />
+    </radialGradient>
+  </defs>
+
+  <!-- 1. 右上角浅水鹅卵石群 -->
+  <g>
+    <ellipse cx="294" cy="54" rx="18" ry="11" transform="rotate(14 294 54)" fill="#0f172a" fill-opacity="0.1" />
+    <ellipse cx="293" cy="52" rx="17" ry="10.5" transform="rotate(14 293 52)" fill="url(#pebbleMid)" stroke="#ffffff" stroke-opacity="0.38" stroke-width="0.8" />
+    <ellipse cx="316" cy="70" rx="11.5" ry="7.5" transform="rotate(-10 316 70)" fill="#0f172a" fill-opacity="0.1" />
+    <ellipse cx="315" cy="68.5" rx="11" ry="7" transform="rotate(-10 315 68.5)" fill="url(#pebbleDark)" stroke="#ffffff" stroke-opacity="0.32" stroke-width="0.7" />
+    <ellipse cx="274" cy="36" rx="8.5" ry="5.5" transform="rotate(24 274 36)" fill="url(#pebbleWarm)" stroke="#ffffff" stroke-opacity="0.36" stroke-width="0.6" />
+  </g>
+
+  <!-- 2. 左下角水底鹅卵石群 -->
+  <g>
+    <ellipse cx="46" cy="249" rx="20" ry="12" transform="rotate(-14 46 249)" fill="#0f172a" fill-opacity="0.12" />
+    <ellipse cx="45" cy="247" rx="19" ry="11.5" transform="rotate(-14 45 247)" fill="url(#pebbleDark)" stroke="#ffffff" stroke-opacity="0.36" stroke-width="0.8" />
+    <ellipse cx="72" cy="264" rx="13" ry="8.5" transform="rotate(16 72 264)" fill="#0f172a" fill-opacity="0.1" />
+    <ellipse cx="71" cy="262.5" rx="12.5" ry="8" transform="rotate(16 71 262.5)" fill="url(#pebbleMid)" stroke="#ffffff" stroke-opacity="0.4" stroke-width="0.7" />
+    <ellipse cx="26" cy="269" rx="10" ry="6.5" transform="rotate(-6 26 269)" fill="url(#pebbleWarm)" stroke="#ffffff" stroke-opacity="0.38" stroke-width="0.6" />
+  </g>
+
+  <!-- 3. 中下浅滩点缀鹅卵石 -->
+  <g>
+    <ellipse cx="206" cy="276" rx="14" ry="8" transform="rotate(5 206 276)" fill="#0f172a" fill-opacity="0.09" />
+    <ellipse cx="205" cy="274.5" rx="13.5" ry="7.6" transform="rotate(5 205 274.5)" fill="url(#pebbleMid)" stroke="#ffffff" stroke-opacity="0.34" stroke-width="0.7" />
+    <ellipse cx="184" cy="281" rx="7.5" ry="4.8" transform="rotate(-18 184 281)" fill="url(#pebbleDark)" stroke="#ffffff" stroke-opacity="0.28" stroke-width="0.6" />
+  </g>
+
+  <!-- 边角淡雅水纹衔接弧线 -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round">
+    <path d="M58 24 A 52 52 0 0 1 22 66" stroke-opacity="0.24" stroke-width="1" />
+    <path d="M70 20 A 64 64 0 0 1 20 78" stroke-opacity="0.15" stroke-width="0.8" />
+    <path d="M280 278 A 56 56 0 0 1 324 226" stroke-opacity="0.22" stroke-width="1" />
+  </g>
+
+  <!-- 左上角琉璃荷叶（含下层衬叶、主叶、叶脉与水珠） -->
+  <g>
+    <!-- 水下柔影 -->
+    <path d="M-4 6 C32 -2 64 16 61 46 C58 72 28 84 6 70 C-4 63 11 45 21 42 C11 36 -8 20 -4 6 Z" transform="translate(4 6)" fill="#0f172a" fill-opacity="0.12" />
+    <!-- 副叶（沉半层） -->
+    <path d="M18 -6 C46 -8 70 6 66 28 C62 46 42 52 28 42 C22 36 32 24 38 20 C28 16 14 4 18 -6 Z" fill="url(#leafSub)" stroke="#ffffff" stroke-opacity="0.4" stroke-width="0.8" />
+    <!-- 主荷叶 -->
+    <path d="M-4 6 C32 -2 64 16 61 46 C58 72 28 84 6 70 C-4 63 11 45 21 42 C11 36 -8 20 -4 6 Z" fill="url(#leafMainA)" stroke="#ffffff" stroke-opacity="0.72" stroke-width="1.2" />
+    <!-- 细腻叶脉 -->
+    <g stroke="#ffffff" stroke-opacity="0.52" stroke-width="0.85" stroke-linecap="round">
+      <path d="M21 42 L44 22" />
+      <path d="M21 42 L51 44" />
+      <path d="M21 42 L33 66" />
+      <path d="M21 42 L10 58" />
+      <path d="M21 42 L14 14" />
+    </g>
+    <!-- 叶面水珠 -->
+    <circle cx="42" cy="36" r="3.4" fill="url(#dewDrop)" stroke="#ffffff" stroke-opacity="0.8" stroke-width="0.6" />
+    <circle cx="40.8" cy="34.8" r="1.1" fill="#ffffff" />
+    <circle cx="32" cy="54" r="2.1" fill="url(#dewDrop)" />
+    <circle cx="31.3" cy="53.3" r="0.7" fill="#ffffff" />
+  </g>
+
+  <!-- 右下角琉璃荷叶 -->
+  <g>
+    <path d="M342 292 C306 296 280 274 285 244 C290 220 320 212 342 228 C351 236 334 252 324 256 C336 263 352 278 342 292 Z" transform="translate(3 5)" fill="#0f172a" fill-opacity="0.12" />
+    <path d="M342 292 C306 296 280 274 285 244 C290 220 320 212 342 228 C351 236 334 252 324 256 C336 263 352 278 342 292 Z" fill="url(#leafMainB)" stroke="#ffffff" stroke-opacity="0.72" stroke-width="1.2" />
+    <g stroke="#ffffff" stroke-opacity="0.5" stroke-width="0.85" stroke-linecap="round">
+      <path d="M324 256 L300 268" />
+      <path d="M324 256 L296 246" />
+      <path d="M324 256 L312 228" />
+      <path d="M324 256 L326 280" />
+    </g>
+    <circle cx="305" cy="256" r="2.9" fill="url(#dewDrop)" stroke="#ffffff" stroke-opacity="0.8" stroke-width="0.5" />
+    <circle cx="304" cy="255" r="0.95" fill="#ffffff" />
+  </g>
+</svg>

@@ -88,7 +88,6 @@ const FROZEN_LITERALS: Record<string, Record<string, number>> = {
   'components/review-dialog/index.scss': { '32px': 1, '29px': 1, '17px': 1 },
   'custom-tab-bar/index.scss': { '20px': 1 },
   'pages/chat/index.scss': { '29px': 1, '20px': 2 },
-  'pages/home/index.scss': { '24px': 1 },
   'pages/profile/index.scss': { '24px': 1 },
   'pages/sell/index.scss': {
     '40px': 1,
@@ -102,7 +101,6 @@ const FROZEN_LITERALS: Record<string, Record<string, number>> = {
     '18px': 1,
     '17px': 1,
   },
-  'pages/wish/index.scss': { '26px': 3, '24px': 4, '22px': 3, '20px': 5, '19px': 1 },
   'pkg-auth/pages/account-deletion/index.scss': {
     '30px': 1,
     '26px': 1,

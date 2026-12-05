@@ -1,3 +1,4 @@
+import { CAMPUS_COMMEMORATIVE } from '@fish/contracts/growth/cosmetics'
 /**
  * 统一用户头像（#618）：**有图渲真实头像，无图渲同一张默认头像插画**。
  *
@@ -17,6 +18,7 @@
 import { Image, View } from '@tarojs/components'
 import { useState } from 'react'
 import { DEFAULT_AVATAR } from '@/assets/avatar'
+import { cosmeticTier } from '@/features/growth/presentation'
 
 type UserAvatarProps = {
   /** 真实头像地址；空串 / null / undefined 一律回落到默认头像 */
@@ -30,17 +32,30 @@ type UserAvatarProps = {
    * 不传 = 维持原行为（立即加载），其它调用点不受影响。尺寸 / 占位 / 失败回退都不变。
    */
   lazyLoad?: boolean
+  frame?: string | undefined
+  frameSize?: 'full' | 'compact'
 }
 
-export default function UserAvatar({ src, className = '', onClick, lazyLoad }: UserAvatarProps) {
+export default function UserAvatar({
+  src,
+  className = '',
+  onClick,
+  lazyLoad,
+  frame,
+  frameSize,
+}: UserAvatarProps) {
   // 图挂了（外链 404 / 签名过期）也回落默认头像：头像位永远是「一张图」，不留空圈。
   // 记的是「哪张 src 失败过」而不是一个 boolean，这样父级换了新地址能自动重试。
   const [failedSrc, setFailedSrc] = useState('')
   const url = typeof src === 'string' ? src.trim() : ''
   const showReal = url !== '' && url !== failedSrc
+  const tier = cosmeticTier(frame, 'frame')
+  const theme = frame === CAMPUS_COMMEMORATIVE.avatarFrame ? 'campus' : tier ? `lv${tier}` : null
+  const frameClasses =
+    frameSize && theme ? ` user-av--frame-${frameSize} user-av--frame-${theme}` : ''
 
   return (
-    <View className={className === '' ? 'user-av' : `user-av ${className}`} onClick={onClick}>
+    <View className={`user-av ${className}${frameClasses}`} onClick={onClick}>
       {showReal ? (
         <Image
           className="user-av__img"

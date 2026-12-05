@@ -15,8 +15,18 @@ const SRC = path.join(import.meta.dir, '..', 'src')
 const read = (...segments: string[]) => readFileSync(path.join(SRC, ...segments), 'utf8')
 
 const detailPage = read('pkg-rental', 'pages', 'rental-detail', 'index.tsx')
+const publishPage = read('pkg-rental', 'pages', 'rental-publish', 'index.tsx')
 const squarePage = read('pkg-rental', 'pages', 'rental-square', 'index.tsx')
 const homePage = read('pages', 'home', 'index.tsx')
+const homeRentalChannel = read('pages', 'home', 'rental-channel.tsx')
+const useHomeRental = read('pages', 'home', 'use-home-rental.ts')
+const wishPage = read('pages', 'wish', 'index.tsx')
+const chatPage = read('pages', 'chat', 'index.tsx')
+const profilePage = read('pages', 'profile', 'index.tsx')
+const listingLabels = read('lib', 'listing-labels.ts')
+const publishSheet = read('components', 'publish-sheet', 'index.tsx')
+const customTabBar = read('custom-tab-bar', 'index.tsx')
+const ordersPage = read('pkg-rental', 'pages', 'rental-orders', 'index.tsx')
 
 describe('押金说明：详情页必须常驻可见、不折叠', () => {
   test('直接渲染契约里的 full 文案（不是改写后的副本）', () => {
@@ -40,7 +50,8 @@ describe('押金说明：详情页必须常驻可见、不折叠', () => {
 })
 
 describe('价格必须带 ¥ 符号（验收要求 ¥xx/天）', () => {
-  test('广场卡片渲染 ¥', () => {
+  test('首页租赁频道与广场卡片渲染 ¥', () => {
+    expect(homeRentalChannel).toMatch(/¥\{formatAmount\(/)
     expect(squarePage).toMatch(/¥\{formatAmount\(/)
   })
 
@@ -49,17 +60,64 @@ describe('价格必须带 ¥ 符号（验收要求 ¥xx/天）', () => {
   })
 })
 
-test('租赁详情从底栏进入可租档期，不单独展示最早可取日期', () => {
+test('租赁详情采用悬浮导航全出血头图并内嵌票券档期日历', () => {
+  expect(detailPage).toContain('<NavBar')
   expect(detailPage).not.toContain('nextAvailableDate')
-  expect(detailPage).toContain('查看档期并预约')
+  expect(detailPage).toContain('embedded')
+  expect(detailPage).toContain('onSelectionChange={setBookingDates}')
+  expect(detailPage).toMatch(/endDateExclusive=\$\{bookingDates\.endDateExclusive\}/)
 })
 
 describe('租赁入口开关', () => {
-  test('分类图标栏和吸顶文字栏都受租赁入口开关控制', () => {
-    expect(homePage).toMatch(
-      /const HOME_NAV_ITEMS = RENTAL_ENTRY_ENABLED\s*\? \[[\s\S]*?key: 'RENTAL'[\s\S]*?\]\s*: HOME_CATEGORIES/,
+  test('首页从流内与吸顶两条一级分类原地切换租赁，底栏发布分流继续可用', () => {
+    expect(homePage).toContain("const [channel, setChannel] = useState<'IDLE' | 'RENTAL'>('IDLE')")
+    expect(homePage).toContain("switchChannel('RENTAL')")
+    expect(homePage).not.toContain('/pkg-rental/pages/rental-square/index')
+    expect(homePage).toContain('/pkg-rental/pages/rental-orders/index')
+    expect(homePage).toContain('<PublishSheet route="pages/home/index" />')
+    expect(wishPage.match(/<PublishSheet route="pages\/wish\/index" \/>/g)).toHaveLength(2)
+    expect(chatPage.match(/<PublishSheet route="pages\/chat\/index" \/>/g)).toHaveLength(2)
+    expect(profilePage.match(/<PublishSheet route="pages\/profile\/index" \/>/g)).toHaveLength(4)
+
+    expect(publishSheet).toContain('shouldAcceptPublishSheet')
+    expect(publishSheet).toContain('currentTabRoute()')
+    expect(publishSheet).toContain('catchMove')
+    expect(homePage).toContain('rental.closePanels()')
+    expect(homePage).toContain('rental.appliedKeyword || RENTAL_SEARCH_PLACEHOLDER')
+    expect(homePage).toContain('rental.toggleSearch()')
+    expect(homePage).toContain('if (scrollTopRef.current > 0)')
+    expect(publishPage).toContain('RENTAL_LISTING_STATUS_CHANGED')
+    expect(useHomeRental).toContain('shouldKeepRentalListOnReload')
+    expect(useHomeRental).toContain('deriveRentalFeedSlices')
+    expect(useHomeRental).toContain('页面打开失败，请重试')
+
+    expect(homePage).toContain("{ key: 'ALL', label: '精选', pinnedLabel: '推荐' }")
+    expect(homePage).toContain("{ key: 'RENTAL', label: '租赁', pinnedLabel: '租赁广场' }")
+    expect(homePage).toContain("className === 'home__cat' && key === 'RENTAL'")
+    expect(homePage).toContain("className === 'home__catnav-item' ? (pinnedLabel ?? label) : label")
+    expect(homePage).toContain('HOME_NAV_CATEGORIES.map')
+    expect(homePage).toContain("renderCategoryItems('home__cat', 'home__cat-label')")
+    expect(homePage).toContain("renderCategoryItems('home__catnav-item', 'home__catnav-label')")
+    expect(homePage).toContain(
+      'if (key !== category || failed || staleAfterFailure) void load(key)',
     )
-    expect(homePage.match(/\{HOME_NAV_ITEMS\.map\(/g)).toHaveLength(2)
+    expect(homePage).toMatch(
+      /scrollIntoView=\{catsPinned \? `home__cat-\$\{categoryAnchor\}` : undefined\}/,
+    )
+    expect(homePage).toMatch(
+      /scrollIntoView=\{catsPinned \? undefined : `home__catnav-item-\$\{categoryAnchor\}`\}/,
+    )
+    expect(homePage).not.toContain('loadWishes')
+    expect(homeRentalChannel).toContain('onClick={onOpenOrders}')
+    expect(homeRentalChannel).toContain('我的租赁 ›')
+    expect(homeRentalChannel).toContain('onClick={rental.toggleFilter}')
+    expect(listingLabels).not.toContain("'RENTAL'")
+
+    expect(customTabBar).toContain('requestPublishSheet()')
+    expect(publishSheet).toContain('/pages/sell/index')
+    expect(publishSheet).toContain('/pkg-rental/pages/rental-publish/index')
+    expect(publishSheet).toContain('/pkg-rental/pages/rental-mine/index')
+    expect(ordersPage).toContain('/pkg-rental/pages/rental-mine/index')
   })
 
   test('开关来自构建常量，且缺省为开', async () => {

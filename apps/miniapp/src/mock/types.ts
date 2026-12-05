@@ -1,3 +1,4 @@
+import type { CompactPassSummary } from '@fish/contracts/growth/schema'
 /**
  * Mock 数据类型：字段与 `packages/contracts` 的冻结契约一一对应。
  *
@@ -50,6 +51,7 @@ import type { WishStatus } from '@fish/contracts/wishes/schema'
 export type { AuthStatus }
 
 export type MockUser = {
+  pass?: CompactPassSummary | undefined
   id: string
   nickname: string
   /** 头像 URL；`null` = 没有图（#618 起由 `components/user-avatar` 画统一默认头像） */
@@ -462,7 +464,7 @@ export type MockNotification = NotificationDto & {
    * `conversation` = 会话详情（TX 进展都在会话里）、`mylist` = 我的发布（审核结果；
    * TX `PROPOSED` 带 `segment: 'pending'` 直落待确认段，#520）、
    * `verify` = 校园认证页（认证结果）、`dispute` = 交易争议详情（#497）、
-   * `rentalDispute` = 租赁争议详情（#710）。
+   * `rentalDispute` = 租赁争议详情（#710）、`growth` = 成长中心（升阶通知）。
    */
   target:
     | { kind: 'listing'; listingId: string }
@@ -473,6 +475,7 @@ export type MockNotification = NotificationDto & {
     | { kind: 'dispute'; disputeId: string }
     /** 租赁争议详情（#710）：与交易争议分开，落点不同。 */
     | { kind: 'rentalDispute'; rentalDisputeId: string }
+    | { kind: 'growth' }
     | { kind: 'rentalOrder'; orderId: string }
     | null
   /** 视觉语气：命中成功 / 需要留意 */

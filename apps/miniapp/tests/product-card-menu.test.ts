@@ -203,8 +203,10 @@ describe('「收藏」走真实服务端接口（#397 范围 A：不留第二份
 describe('三个复用页面都按本机名单隐藏，且都不靠删列表项来隐藏', () => {
   test('首页：两处卡片都拿到名单，菜单动作后结算曝光并记 id（不删 items，避免整片换列）', async () => {
     const source = flat(code(await homeSource()))
-    expect((source.match(/hidden=\{hiddenIds\.includes\(item\.id\)\}/g) ?? []).length).toBe(2)
-    expect((source.match(/onDislike=\{\(\) => onDislikeListing\(item\)\}/g) ?? []).length).toBe(2)
+    expect((source.match(/hidden=\{hiddenIds\.includes\(item\.id\)\}/g) ?? []).length).toBe(1)
+    expect((source.match(/onDislike=\{\(\) => onDislikeListing\(item\)\}/g) ?? []).length).toBe(1)
+    expect(source.match(/\{left\.map\(renderFeedCard\)\}/)).not.toBeNull()
+    expect(source.match(/\{right\.map\(renderFeedCard\)\}/)).not.toBeNull()
     expect(source).toContain("impressions.settleListing(item.id, 'dismissed')")
     // 反面：不许再用「从 items 里删掉」来隐藏 —— 那会让后面的卡重新分列并重挂载
     expect(source).not.toContain('setItems((prev) => prev.filter((row) => row.id !== item.id))')

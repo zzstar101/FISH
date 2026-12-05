@@ -1,3 +1,4 @@
+import type { CompactPassSummary } from '@fish/contracts/growth/schema'
 /**
  * 首页 feed 的本地快照（#631）。
  *
@@ -162,17 +163,31 @@ function optionalCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function toCompactPass(value: unknown): CompactPassSummary | undefined {
+  if (!isRecord(value)) return undefined
+  const { tier, avatarFrame, featuredSeller } = value
+  if (tier !== 1 && tier !== 2 && tier !== 3 && tier !== 4 && tier !== 5 && tier !== 6) {
+    return undefined
+  }
+  if (typeof avatarFrame !== 'string') return undefined
+  if (typeof featuredSeller !== 'boolean') return undefined
+  return { tier, avatarFrame, featuredSeller }
+}
+
 /** 卖家行整行依赖它：形状不对就当「没有卖家信息」（`null` 是卡片已有的合法入参） */
 function toSeller(value: unknown): MockUser | null {
   if (!isRecord(value)) return null
   const { id, nickname } = value
   if (typeof id !== 'string' || id.length === 0) return null
   if (typeof nickname !== 'string') return null
+  const pass = toCompactPass(value.pass)
   return {
     id,
     nickname,
     avatarUrl: typeof value.avatarUrl === 'string' ? value.avatarUrl : null,
     authStatus: asShown(value.authStatus, 'UNVERIFIED'),
+    // 严选资格需要实时查限制。恢复快照时保留等级和头像框。
+    pass: pass && { ...pass, featuredSeller: false },
     soldCount: optionalCount(value.soldCount),
     goodRate: optionalCount(value.goodRate),
   }

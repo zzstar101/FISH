@@ -372,11 +372,14 @@ describe('submitReview —— 提交评价（#475 起在 components/review-dialo
 
   test('提交成功才关弹层：toast + onSubmitted；失败不关（评语不能因为一次抖动就丢）', async () => {
     const body = await sliceDialog(DIALOG_SUBMIT, DIALOG_CLOSE)
-    const thenAt = body.indexOf('.then(() => {')
+    const thenAt = body.indexOf('.then(({ expAwarded }) => {')
     const catchAt = body.indexOf('.catch((caught: unknown) => {', thenAt)
+    expect(thenAt, '提交评价必须读取服务端回执').toBeGreaterThanOrEqual(0)
     expect(catchAt, '提交评价必须有 catch 分支').toBeGreaterThan(thenAt)
     const success = body.slice(thenAt, catchAt)
-    expect(success).toContain("title: '评价已提交'")
+    expect(success).toContain("'评价已提交'")
+    expect(success).toContain('expAwarded')
+    expect(success).toContain('Taro.showToast(')
     expect(success).toContain('onSubmitted()')
     const finallyAt = body.indexOf('.finally(', catchAt)
     const failure = body.slice(catchAt, finallyAt)

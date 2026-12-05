@@ -161,7 +161,7 @@
 }
 
 /*
- * 认证徽章（#563）：认证徽章成品图（按比例 72×24），昵称右侧内联。
+ * 认证徽章（#563）：认证徽章成品图（按比例 61×24），昵称右侧内联。
  *
  * 原先这里是「浅强调胶囊 + 24×24 多边形勾 + 已认证」那套外壳（稿 `.badge`）—— 横向整图
  * 自带「认证」字样，胶囊底 + 描边与图会叠成两层装饰，所以外壳整块撤掉，只留图本身
@@ -172,7 +172,7 @@
  */
 .uhome__badge-ic {
   flex: 0 0 auto;
-  width: 72px;
+  width: 61px;
   height: 24px;
 }
 
@@ -807,4 +807,79 @@
 .uhome__selfnote-exit-ic {
   width: 24px;
   height: 24px;
+}
+
+.uhome__pass {
+  @include surface-glass;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px 20px;
+  margin-top: 14px;
+  color: var(--ink);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+}
+
+.uhome__pass--lv3 {
+  border-color: rgba(255, 212, 130, 0.62);
+  background: rgba(15, 43, 122, 0.9);
+  color: #ffe8b8;
+}
+.uhome__pass--lv4 {
+  border-color: rgba(255, 194, 209, 0.68);
+  background: rgba(34, 26, 92, 0.9);
+  color: #ffe4ec;
+}
+.uhome__pass--lv5 {
+  border-color: rgba(255, 198, 96, 0.72);
+  background: #0e172a;
+  color: #f3ca82;
+}
+.uhome__pass--lv6 {
+  border-color: #b6a4fa;
+  background: linear-gradient(145deg, #ecfeff, #f5f3ff);
+  color: #3b2f7a;
+}
+.uhome__pass--campus {
+  border-color: rgba(212, 152, 66, 0.52);
+  background: linear-gradient(145deg, #fffdf6, #d4f7f3);
+  color: #0f172a;
+}
+
+.uhome__pass-title {
+  font-weight: 700;
+}
+
+.uhome__pass--lv3 .uhome__pass-title {
+  color: #ffe8b8;
+}
+.uhome__pass--lv4 .uhome__pass-title {
+  color: #ffe4ec;
+}
+.uhome__pass--lv5 .uhome__pass-title {
+  color: #f3ca82;
+}
+
+.uhome__featured {
+  align-self: flex-start;
+  padding: 0 12px;
+  border: 2px solid var(--gold-border);
+  border-radius: var(--r-pill);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+}
+
+.uhome__avatar.user-av--frame-full {
+  width: 132px;
+  height: 132px;
+}
+
+.uhome__pass--campus .uhome__pass-title {
+  color: #1e6e61;
 }

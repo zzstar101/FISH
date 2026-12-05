@@ -88,6 +88,7 @@ export function toMockCardSeller(card: ListingCard): MockUser | null {
     // 统一画默认头像（#618）—— 在这里塞占位色块会把「没有头像」变成一个假头像。
     avatarUrl: card.seller.avatarUrl,
     authStatus: card.seller.authStatus,
+    pass: card.seller.pass,
     soldCount: null,
     goodRate: null,
   }
@@ -175,6 +176,7 @@ export function toMockSeller(
   detail: ListingDetail,
   soldCount: number | null = null,
   presence: UserPresence | null = null,
+  goodRate: number | null = null,
 ): MockUser {
   return {
     id: detail.seller.id,
@@ -182,9 +184,9 @@ export function toMockSeller(
     // 契约的 `avatarUrl` 可为 null，**原样保留**（缺图由视图层画统一默认头像，#618）。
     avatarUrl: detail.seller.avatarUrl,
     authStatus: detail.seller.authStatus,
+    pass: detail.seller.pass,
     soldCount,
-    // 契约无这一项，且没有真实口径（无评价表）：不编百分比
-    goodRate: null,
+    goodRate,
     presence,
   }
 }

@@ -418,6 +418,8 @@ export default function Following() {
                 <UserAvatar
                   className="fw__av"
                   src={row.avatarUrl}
+                  frame={row.pass?.avatarFrame}
+                  frameSize="compact"
                   onClick={() => openPerson(row)}
                 />
 

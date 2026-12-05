@@ -199,15 +199,21 @@
  * --muted-2，均为能压在浅底上的一档）。白字压在这个底上等于看不见。
  */
 .conv__pbar {
-  margin: 20px 32px 0;
-  padding: 0 4px;
+  @include surface-glass(28px);
+  margin: 16px 24px 0;
+  padding: 14px 18px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
 
   &:active {
     opacity: 0.86;
   }
+}
+
+.conv__pbar.is-pending,
+.conv__pbar.is-warn {
+  @include surface-glass-gold;
 }
 
 /* 缩略图：浅渐变底上的柔托（与商品缩略图同一套 --grad-ph / --accent-faint 语言） */
@@ -344,6 +350,7 @@
  * （同一圆角/描边/灰底语言，宽度受气泡列约束，不再占满头部整行）。
  */
 .conv__lcard {
+  @include surface-glass;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -579,8 +586,9 @@
   max-width: 400px;
   padding: 18px 24px;
   border-radius: 24px;
-  background: var(--surface);
-  border: 2px solid var(--border);
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid rgba(255, 255, 255, 0.98);
+  box-shadow: 0 12px 28px -20px rgba(20, 54, 108, 0.22), inset 0 2px 0 #ffffff;
 }
 
 .conv__bubble.is-mine {
@@ -1434,14 +1442,145 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   text-overflow: ellipsis;
 }
 
-/* 绿 = 交易成功 / 全流程完成（`capsule.tone === 'is-ok'`，当前唯一会出胶囊的档） */
+/* 绿 = 交易成功 / 全流程完成（`capsule.tone === 'is-ok'`） */
 .conv__txstage-pill.is-ok {
   background: var(--ok-weak);
   color: var(--ok-ink);
 }
 
+/* 琥珀 = 待面交 · 商品已原子锁定（`capsule.tone === 'is-warn'`） */
+.conv__txstage-pill.is-warn {
+  background: var(--gold-soft);
+  border: 2px solid var(--gold-border);
+  color: var(--gold-ink);
+}
+
 .conv__txstage-pill-tx {
   font-size: inherit;
+}
+
+.conv__ticket {
+  @include surface-glass-gold(38px);
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 26px 28px;
+}
+
+.conv__ticket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.conv__ticket-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.conv__ticket-dot {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--brand);
+
+  &.is-warn {
+    background: var(--gold-bright);
+  }
+
+  &.is-ok {
+    background: var(--live);
+  }
+}
+
+.conv__ticket-headline {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--gold-ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.conv__ticket-amount {
+  flex: 0 0 auto;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.conv__ticket-amount-n {
+  font-size: inherit;
+}
+
+.conv__ticket-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.conv__ticket-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.conv__ticket-key {
+  flex: 0 0 auto;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.conv__ticket-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.conv__ticket-val--brand {
+  color: var(--brand);
+}
+
+.conv__ticket-acts {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.conv__ticket-act {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--btn-h-sm);
+  padding: 0 24px;
+  border-radius: var(--r-pill);
+  background: #0f172a;
+  color: #ffffff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.is-ghost {
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--fg);
+    border: 2px solid var(--border);
+    box-sizing: border-box;
+  }
 }
 
 /* 气泡：居中等宽卡（不吃消息气泡的左右分侧布局） */
@@ -1451,11 +1590,11 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 24px 26px;
-  border-radius: 32px;
-  background: var(--surface);
-  border: 2px solid var(--border);
-  box-shadow: var(--shadow-card);
+  padding: 28px;
+  border-radius: 38px 38px 28px 28px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(255, 250, 238, 0.94));
+  border: 2px solid var(--gold-border);
+  box-shadow: var(--shadow-glass), inset 0 2px 0 rgba(255, 255, 255, 0.96);
 }
 
 .conv__txstage-title {
@@ -1467,11 +1606,23 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   text-overflow: ellipsis;
 }
 
+.conv__txstage-detail {
+  padding: 12px 16px;
+  border: 1px dashed var(--gold-border);
+  border-radius: 18px;
+  color: var(--gold-ink);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+}
+
 /* 一行三段：商品图 + 名与价 + 右侧动作区（动作区竖排，卖家的「确认 / 拒绝」就靠它） */
 .conv__txstage-item {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 2px dashed var(--gold-border);
 }
 
 .conv__txstage-thumb {
@@ -1528,21 +1679,22 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 
 /* 动作区：竖排（「确认」在上、「拒绝」在下，与 Owner 口述的排列一致） */
 .conv__txstage-acts {
-  flex: 0 0 auto;
+  flex: 1 0 100%;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 14px;
 }
 
 .conv__txstage-act {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 132px;
-  height: 56px;
-  padding: 0 22px;
+  min-width: 124px;
+  height: var(--btn-h-sm);
+  padding: 0 24px;
   border-radius: var(--r-pill);
-  background: var(--brand);
+  background: #0f172a;
   color: var(--surface);
   font-size: var(--fs-xs);
   font-weight: 600;

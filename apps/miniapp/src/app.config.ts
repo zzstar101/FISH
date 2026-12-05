@@ -12,6 +12,10 @@ export default defineAppConfig({
   lazyCodeLoading: 'requiredComponents',
   subPackages: [
     {
+      root: 'pkg-growth',
+      pages: ['pages/center/index', 'pages/ledger/index', 'pages/cosmetics/index'],
+    },
+    {
       root: 'pkg-browse',
       pages: [
         'pages/listing-detail/index',
@@ -105,8 +109,8 @@ export default defineAppConfig({
   window: {
     backgroundTextStyle: 'light',
     navigationStyle: 'custom',
-    backgroundColor: '#F7FAFF',
-    navigationBarBackgroundColor: '#F7FAFF',
+    backgroundColor: '#F4F7FC',
+    navigationBarBackgroundColor: '#F4F7FC',
     navigationBarTitleText: '鱼小应',
     navigationBarTextStyle: 'black',
   },
@@ -129,11 +133,11 @@ export default defineAppConfig({
      */
     custom: true,
     color: '#71809C',
-    selectedColor: '#4285FF',
+    selectedColor: '#2563EB',
     backgroundColor: '#FFFFFF',
     borderStyle: 'white',
     list: [
-      { pagePath: 'pages/home/index', text: '首页' },
+      { pagePath: 'pages/home/index', text: '发现' },
       { pagePath: 'pages/wish/index', text: '许愿' },
       { pagePath: 'pages/chat/index', text: '消息' },
       { pagePath: 'pages/profile/index', text: '我的' },

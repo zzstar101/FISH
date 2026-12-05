@@ -25,3 +25,8 @@ export function wishHitLink(
   if (hitList === undefined) return wish.matchCount === 0 ? 'empty' : 'unavailable'
   return hitList.total > 0 ? 'linked' : 'empty'
 }
+
+/** Match the trending feed's NFKC, case and whitespace normalization. */
+export function wishPoolKeyword(keyword: string): string {
+  return keyword.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+}

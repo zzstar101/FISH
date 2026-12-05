@@ -7,9 +7,11 @@ import rentalStore from '@/assets/page-illustrations/home-rental.png'
 export default function RentalGallery({
   images,
   title,
+  badgeTopPx,
 }: {
   images: RentalDetail['images']
   title: string
+  badgeTopPx?: number
 }) {
   const [slide, setSlide] = useState(0)
   const urls = images.map(({ url }) => url)
@@ -26,6 +28,11 @@ export default function RentalGallery({
   return (
     <View>
       <View className="rd__gallery">
+        {badgeTopPx !== undefined ? (
+          <View className="rd__gallery-pill" style={{ top: `${badgeTopPx}px` }}>
+            <Text>校园数码租赁</Text>
+          </View>
+        ) : null}
         <Swiper
           className="rd__swiper"
           current={slide}
@@ -36,7 +43,7 @@ export default function RentalGallery({
               <Image
                 className="rd__cover"
                 src={photo.url}
-                mode="aspectFit"
+                mode="aspectFill"
                 aria-label={`${title}，第 ${index + 1} 张图片，点击查看大图`}
                 onClick={() => void Taro.previewImage({ current: photo.url, urls })}
               />

@@ -1,5 +1,5 @@
 import { Image, Input, ScrollView, Text, Textarea, View } from '@tarojs/components'
-import Taro, { usePageScroll } from '@tarojs/taro'
+import Taro, { usePageScroll, useRouter } from '@tarojs/taro'
 import { useRef, useState } from 'react'
 import { HOME_CATEGORY_ICONS } from '@/assets/home-icons'
 import { ICONS } from '@/assets/lib-icons'
@@ -14,6 +14,8 @@ import { createWish } from '@/features/wish/api'
 import { markWishesDirty } from '@/features/wish/refresh'
 import { categoryLabel, WISH_CATEGORIES } from '@/lib/listing-labels'
 import { isApiError } from '@/lib/request'
+import { routeParam } from '@/lib/route-param'
+import { POOL_MIN_COUNT } from '@/lib/wish-pool'
 import type { MockWish } from '@/mock/types'
 import './index.scss'
 
@@ -54,8 +56,11 @@ export default function WishPublish() {
   usePageScroll(({ scrollTop }) => setRevealed(scrollTop > REVEAL_AT))
   // 发布是登录态写操作（POST /wishes 挂 requireAuth）；二级页由守卫 redirectTo 登录页
   const authStatus = useAuthGuard()
-  const [keyword, setKeyword] = useState('')
-  const [category, setCategory] = useState<MockWish['category']>(WISH_CATEGORIES[0] ?? 'DIGITAL')
+  const { params } = useRouter()
+  const [keyword, setKeyword] = useState(() => routeParam(params.keyword))
+  const [category, setCategory] = useState<MockWish['category']>(
+    () => WISH_CATEGORIES.find((key) => key === params.category) ?? WISH_CATEGORIES[0] ?? 'DIGITAL',
+  )
   /** 预算两个输入框收的都是「元」的字符串，提交时才转分 */
   const [budgetMin, setBudgetMin] = useState('')
   const [budgetMax, setBudgetMax] = useState('')
@@ -142,7 +147,7 @@ export default function WishPublish() {
       })
       // 让许愿页回来时重拉，并切回「我的愿望」——刚发的愿望不会出现在 k-匿名愿望池里，
       // 留在愿望池 tab 会让用户以为发布失败（见 `features/wish/refresh.ts`）。
-      markWishesDirty({ returnToMine: true })
+      markWishesDirty(created.id)
       back()
     } catch (error) {
       // 端上 `phoneBound` 可能过期：以服务端 403 PHONE_REQUIRED 为准，弹绑定 sheet 而不是 toast
@@ -259,6 +264,12 @@ export default function WishPublish() {
             placeholder="成色要求、可接受的替代型号、面交时间…"
             onInput={(event) => setDescription(event.detail.value)}
           />
+        </View>
+
+        <View className="wp__field">
+          <Text className="wp__sw-sub">
+            同一关键词和分类至少有 {POOL_MIN_COUNT} 位同学求购时，会以汇总形式公开展示。
+          </Text>
         </View>
 
         {/* ---------------- 匹配偏好 ---------------- */}

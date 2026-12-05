@@ -1,6 +1,6 @@
 /** Decorative motion only: page selection always comes from the actual onShow route. */
 export const TAB_TRANSITION_MS = 160
-export const TAB_SLOT_RPX = 130.8
+export const TAB_SLOT_RPX = 144
 const INTENT_TTL_MS = 750
 
 export type TabTransition = {

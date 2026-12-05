@@ -1,26 +1,26 @@
 @use "@/styles/mixins" as *;
 
 $home-head-inset: 20px;
-$home-head-content-width: 750px - 2 * $home-head-inset;
+$home-hero-height: 416px;
+$home-hero-radius: 24px;
+$home-banner-dot-row: 37px;
 $home-catnav-height: 96px;
 
 /**
  * 首页。尺寸 = 设计稿 pt × 2（见 DESIGN.md）。
- * 固定顶栏（品牌 logo + 搜索胶囊）→ 插画轮播 → 分类横滑条 → 两列瀑布流。
+ * 固定极简顶栏 → Today Hero → 分类文字胶囊 → 两列商品流。
  *
  * 顶栏由 `components/top-bar` 提供（`fixed` + 自带等高占位块），
  * 所以这里不再需要 `padding-top` 去让出状态栏那一段。
  */
 .home {
   --home-sky: #e8f5ff;
-  --home-page: #fcfeff;
   --home-category-accent: #a67536;
-  --home-coral: #ce3b50;
   position: relative;
   min-height: 100vh;
-  background: var(--home-page);
-  /* 底部留白：让出悬浮 TabBar 的顶边（53 + 101 = 154rpx，取 157），见 DESIGN.md 第 9 节 */
-  padding-bottom: 157px;
+  background: var(--grad-page-glass);
+  /* 底部让出悬浮 TabBar，见 DESIGN.md 第 9 节。 */
+  padding-bottom: 148px;
 }
 
 /*
@@ -34,22 +34,26 @@ $home-catnav-height: 96px;
  *    把「这个分类还没有闲置」截成半行。
  *
  * 现在色块挂在包住「顶栏占位块 + 金刚区」的容器上：容器高多少、色块就高多少，
- * 且它是普通流内元素，永远压不住下面的内容。下缘圆角取自设计稿（64rpx = 32pt）。
+ * 且它是普通流内元素，永远压不住下面的内容。下缘圆角取自首页方案。
  */
 .home__head {
-  background: linear-gradient(180deg, #eaf1fc, #f2f6fc);
-  border-radius: 0 0 64px 64px;
+  background:
+    repeating-radial-gradient(
+      circle at 88% 12%,
+      rgba(37, 99, 235, 0) 0 36px,
+      rgba(37, 99, 235, 0.045) 37px 38px,
+      rgba(37, 99, 235, 0) 39px 74px
+    ),
+    radial-gradient(ellipse at 12% 28%, rgba(14, 165, 233, 0.1) 0, rgba(14, 165, 233, 0) 38%),
+    radial-gradient(ellipse at 88% 46%, rgba(201, 139, 59, 0.07) 0, rgba(201, 139, 59, 0) 36%),
+    linear-gradient(180deg, rgba(219, 234, 254, 0.95), rgba(244, 247, 252, 0.7));
+  border-radius: 0 0 36px 36px;
 }
 
-/*
- * 品牌 logo：定高、宽度按原图比例由 aspectFit 撑开。
- * 设计稿 `.brand-logo{height:calc(40 * var(--rpx))}` = 20pt → 40px。
- */
 .home__logo-wrap {
   flex: 0 0 auto;
-  height: 48px;
-  /* logo 原始比例约 4.2:1，定高后按比例给个足够宽的盒子 */
   width: 202px;
+  height: 48px;
 }
 
 .home__logo {
@@ -57,14 +61,8 @@ $home-catnav-height: 96px;
   height: 100%;
 }
 
-/*
- * 顶栏里的搜索胶囊。
- *
- * 高度 64px = 32 CSS px（750rpx 屏下 64rpx = 32 CSS px），与微信原生胶囊等高 ——
- * 设计稿的 `.search-float{height:var(--cap-h)}` 就是这个意思，顶栏行高也是按
- * 同一枚胶囊反推出来的，所以两者天然对齐。
- */
 .home__search {
+  box-sizing: border-box;
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -82,50 +80,30 @@ $home-catnav-height: 96px;
   }
 }
 
-/*
- * 相机图标的独立热区（#324）：图标本体只有 32×32，直接点容易点空或点到整条胶囊。
- * 热区 56×64 设计 px = 28×32 CSS px（750rpx 屏下 1 设计 px = 0.5 CSS px），
- * 而**图标与占位文案的位置一个像素都不动**。
- *
- * 热区补偿 —— 需 Owner 认可：28×32 CSS px 低于「所有可点区域视觉高度 ≥ 44pt」
- * （`apps/miniapp/待设计页面.md` 的口径，同口径先例见 `apps/miniapp/src/pkg-vision/pages/scan/index.scss`
- * 的命中区 ≥ 88px）。这里只做「不再点到整条胶囊」的最小补偿，没有撑到 44pt ——
- * 因为再往横向放大就会吃进占位文案的命中区，违反 #324「点文字区走普通搜索」的验收条目。
- * 低于 44pt 的显式标注写法同 `apps/miniapp/src/components/legal-doc/index.scss`、
- * `apps/miniapp/src/pages/feedback/index.scss`。
- *
- * 为什么用负 margin 而不是给图标加 padding：胶囊是 flex 行，热区多占的 24px 宽会把
- * 后面的「搜『键盘』…」整条占位文案往右推。负 margin 把这 24px 还回 flex 行，
- * 下一个 flex 项的起点与加这层包裹之前完全一致 —— 热区变大、视觉零位移。
- * 高度方向由胶囊的 `align-items: center` 居中，上下各 16px 对称，图标纵坐标也不动。
- */
+/* 相机热区的负 margin 抵消额外宽度，保持图标与搜索文字的原位。 */
 .home__search-cam-hit {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px 12px; /* 32+32=64 高，32+24=56 宽（图标随 #513 收敛到 32） */
-  margin: 0 -12px; /* 把多占的 24px 宽度还回去，布局不位移 */
+  width: 56px;
+  height: 64px;
+  margin: 0 -12px;
 }
 
-.home__search-cam {
+.home__search-cam,
+.home__search-icon {
+  flex: 0 0 auto;
   width: 32px;
   height: 32px;
-  flex: 0 0 auto;
 }
 
 .home__search-ph {
   flex: 1;
   min-width: 0;
-  font-size: 24px;
+  font-size: var(--fs-sm);
   color: var(--muted);
   @include ellipsis;
-}
-
-.home__search-icon {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
 }
 
 .home__banner {
@@ -134,42 +112,165 @@ $home-catnav-height: 96px;
 }
 
 .home__banner-swiper {
-  // 三张插画均为 2:1，轮播高度按内容宽度换算。
-  height: $home-head-content-width * 0.5;
+  height: $home-hero-height;
+  border-radius: $home-hero-radius;
+  overflow: hidden;
 }
 
 .home__banner-image {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 34px;
+}
+
+.home__hero {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: $home-hero-radius;
   background: var(--home-sky);
+}
+
+.home__hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.14) 0%,
+    rgba(15, 23, 42, 0.04) 38%,
+    rgba(15, 23, 42, 0.62) 76%,
+    rgba(15, 23, 42, 0.88) 100%
+  );
+  pointer-events: none;
+}
+
+.home__hero-label,
+.home__hero-verified {
+  position: absolute;
+  top: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.home__hero-label {
+  left: 22px;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.home__hero-label-dot,
+.home__rental-dot {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold-bright);
+}
+
+.home__hero-verified {
+  right: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: var(--surface);
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.home__hero-verified--rental {
+  border-color: var(--gold-border);
+  color: #f3ca82;
+}
+
+.home__hero-footer {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.home__hero-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.home__hero-title,
+.home__hero-subtitle {
+  display: block;
+  @include ellipsis;
+}
+
+.home__hero-title {
+  color: var(--surface);
+  font-size: var(--fs-lead);
+  font-weight: 700;
+}
+
+.home__hero-subtitle {
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: var(--fs-2xs);
+}
+
+.home__hero-price {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 68px;
+  padding: 0 28px;
+  border-radius: 16px;
+  color: var(--fg);
+  background: var(--surface);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home__hero-price-chevron {
+  margin-left: 8px;
+  color: var(--muted-2);
+}
+
+.home__hero-price--rental {
+  gap: 2px;
+  align-items: baseline;
+  line-height: 68px;
+  background: linear-gradient(135deg, #fde68a, #f3ca82);
+}
+
+.home__banner-dots,
+.home__banner-dots-spacer {
+  height: $home-banner-dot-row;
 }
 
 .home__banner-dots {
   display: flex;
-  align-items: center;
   justify-content: center;
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1;
+  position: relative;
   pointer-events: none;
 }
 
 .home__banner-dot-hit {
   position: relative;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   box-sizing: border-box;
   width: 88px;
   min-height: 88px;
   pointer-events: auto;
-  margin: 0;
-  padding: 0 0 20px;
-  background: rgba(255, 255, 255, 0);
+  margin: -27px 0 0;
+  padding: 0;
+  background: transparent;
 
   &::after {
     border: 0;
@@ -189,35 +290,35 @@ $home-catnav-height: 96px;
 }
 
 .home__banner-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-pill);
-  background: #d4e7f5;
-  box-shadow: 0 1px 3px rgba(21, 51, 75, 0.65);
+  width: 10px;
+  height: 10px;
+  border-radius: 6px;
+  background: #8ca5bf;
 
   &.is-on {
-    width: 24px;
-    background: #fff5e5;
+    width: 32px;
+    background: var(--fg);
   }
 }
 
 // 收拢图形间距，同时给三个按钮各留一块独立的命中区。
 .home__banner-dot-hit:first-child .home__banner-dot {
-  transform: translateX(30px);
+  transform: translateX(26px);
 }
 
 .home__banner-dot-hit:last-child .home__banner-dot {
-  transform: translateX(-30px);
+  transform: translateX(-26px);
 }
 
 /*
- * 分类横滑条（图标 + 文字）。
+ * 分类横滑条（纯文字胶囊）。
  *
  * **不吸顶**：随内容一起滚走。滚到它完全离开顶栏下沿之后，由下面那条
  * `.home__catnav`（纯文字）接管分类导航 —— 这样图标条的高度变化不会牵动瀑布流。
  * （设计稿是「同一个元素吸顶后把图标高度收成 0」，那会让下面的内容跳一下。）
  */
 .home__cats-wrap {
+  position: relative;
   margin: 10px $home-head-inset 0;
 }
 
@@ -228,36 +329,28 @@ $home-catnav-height: 96px;
 
 .home__cats-inner {
   display: inline-flex;
-  align-items: flex-end;
-  padding: 6px 0 12px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0 14px;
 }
 
 .home__cat {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  // 710rpx 视口容纳六个完整入口，向下取整吸收设备像素舍入。
-  flex: 0 0 118px;
-  padding: 6px 0 20px;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  min-height: 68px;
+  padding: 0 26px;
   position: relative;
+  border: 2px solid rgba(255, 255, 255, 0.96);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 10px 24px -18px rgba(20, 54, 108, 0.26);
 
   &:active {
     opacity: 0.75;
   }
-}
-
-.home__cat-ic {
-  width: 108px;
-  height: 108px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.home__cat-img {
-  width: 100px;
-  height: 100px;
 }
 
 .home__cat-label {
@@ -267,22 +360,31 @@ $home-catnav-height: 96px;
   white-space: nowrap;
 }
 
-/* 选中态：琥珀金短线 + 加粗 */
+/* 选中态：深色底 + 加粗白字。 */
 .home__cat.is-on {
+  color: #fff;
+  background: #0f172a;
+  border-color: #0f172a;
   .home__cat-label {
     font-weight: 600;
+    color: #fff;
+  }
+}
+
+.home__cat--RENTAL {
+  border-color: var(--gold-border);
+}
+
+.home__cat--RENTAL.is-on {
+  border-color: var(--gold-border);
+  background: linear-gradient(135deg, #0f172a, #1c2e52);
+
+  .home__cat-label {
+    color: #f3ca82;
   }
 
-  &::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: 6px;
-    transform: translateX(-50%);
-    width: 36px;
-    height: 6px;
-    border-radius: var(--r-pill);
-    background: var(--home-category-accent);
+  .home__rental-dot {
+    background: #f3ca82;
   }
 }
 
@@ -349,14 +451,14 @@ $home-catnav-height: 96px;
 .home__catnav-label {
   font-size: var(--fs-xs);
   line-height: 1.1;
-  color: var(--muted);
+  color: #71809c;
   white-space: nowrap;
 }
 
 /* 当前分类：文字压深加粗 + 下方短横杠（与图标条 `.home__cat.is-on` 同一套标记） */
 .home__catnav-item.is-on {
   .home__catnav-label {
-    color: var(--fg);
+    color: #17233d;
     font-weight: 600;
   }
 
@@ -385,13 +487,14 @@ $home-catnav-height: 96px;
   padding: 24px 28px 0;
 }
 
-.home__feed-title {
-  display: block;
-  margin: 0 0 18px;
-  font-size: var(--fs-h3);
-  font-weight: 700;
-  color: var(--fg);
-  line-height: 1.2;
+.home__grid .pcard {
+  border-radius: 20px;
+}
+
+.home__grid .pcard__badge,
+.home__grid .pcard__cond,
+.home__grid .pcard__mark {
+  border-radius: 12px;
 }
 
 /* 仅首页收紧商品信息，图片和其它页面共用卡的样式不变。 */
@@ -404,12 +507,8 @@ $home-catnav-height: 96px;
   min-height: 0;
 }
 
-.home__grid .pcard:not(.pcard--out) .pcard__cond {
-  background: var(--home-sky);
-}
-
 .home__grid .pcard:not(.pcard--out) .pcard__price {
-  color: var(--home-coral);
+  color: var(--price);
 }
 
 .home__grid .pcard__seller {
@@ -442,7 +541,7 @@ $home-catnav-height: 96px;
   flex-direction: column;
   gap: 12px;
   padding: 0 0 24px;
-  border-radius: var(--r-card);
+  border-radius: 20px;
   background: var(--surface);
   border: 2px solid var(--border);
   overflow: hidden;
@@ -462,4 +561,409 @@ $home-catnav-height: 96px;
 .home__skel-bar {
   @include skeleton(28px, 100%);
   margin: 0 24px;
+}
+
+/* ─────────────────────────── V2 租赁频道视图 ─────────────────────────── */
+
+.home__rental-search {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 64px;
+  margin: 16px $home-head-inset 0;
+  padding: 0 24px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 14px 30px -22px rgba(15, 23, 42, 0.25);
+}
+
+.home__rental-search-ic {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.home__rental-search-input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  font-size: var(--fs-sm);
+  color: var(--fg);
+}
+
+.home__rental-search-cancel {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 88px;
+  min-height: 88px;
+  padding: 0 12px;
+  margin: -12px -12px -12px 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.home__rental-hero {
+  position: relative;
+  height: $home-hero-height;
+  margin: 16px $home-head-inset 0;
+  border-radius: $home-hero-radius;
+  overflow: hidden;
+  background: linear-gradient(142deg, #0d1629, #152544 55%, #091020);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--gold-border);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}
+
+/* 请求在途时保留画报的高度与一级分类位置。 */
+.home__hero-placeholder {
+  background: var(--accent-weak);
+}
+
+.home__rental-hero-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home__rental-hero-key {
+  width: 48px;
+  height: 48px;
+}
+
+.home__rental-hero-unit {
+  font-size: var(--fs-2xs);
+}
+
+.home__rental-cats-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 $home-head-inset 8px;
+}
+
+.home__rental-types {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.home__rental-types-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home__rental-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+
+  &.is-on {
+    border-color: var(--gold-border);
+    background: var(--gold-soft);
+    color: var(--gold-ink);
+    font-weight: 600;
+  }
+}
+
+.home__rental-filter {
+  gap: 4px;
+}
+
+.home__rental-filter-ic {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+}
+
+.home__rental-orders {
+  border-color: var(--gold-border);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+  font-weight: 600;
+}
+
+.home__rental-popover {
+  margin: 6px $home-head-inset 8px;
+  padding: 20px 24px;
+  border-radius: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.98);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 20px 44px -26px rgba(15, 23, 42, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.home__rental-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home__rental-pop-row--seam {
+  padding-top: 16px;
+  border-top: 2px solid var(--accent-weak);
+}
+
+.home__rental-pop-label {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted-2);
+}
+
+.home__rental-pop-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.home__rental-pop-chip {
+  box-sizing: border-box;
+  min-height: var(--btn-h-sm);
+  padding: 0 var(--btn-px-sm);
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--bg);
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+
+  &.is-on {
+    background: #0f172a;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  &.is-gold-on {
+    background: var(--gold-soft);
+    border-color: var(--gold-border);
+    color: var(--gold-ink);
+    font-weight: 600;
+  }
+}
+
+.home__rental-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.home__rcard {
+  min-width: 0;
+  border-radius: 20px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+
+  &:active {
+    opacity: 0.9;
+  }
+}
+
+.home__rcard-cover {
+  position: relative;
+  height: 296px;
+  background: var(--accent-weak);
+}
+
+.home__rcard-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.home__rcard-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home__rcard-empty-ic {
+  width: 48px;
+  height: 48px;
+  opacity: 0.45;
+}
+
+.home__rcard-avail {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.home__rcard-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+
+  &.is-live {
+    background: var(--live);
+  }
+}
+
+.home__rcard-avail-tx {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.home__rcard-body {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px 20px;
+}
+
+.home__rcard-title {
+  @include clamp(2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.38;
+  min-height: 2.76em;
+  color: var(--fg);
+}
+
+.home__rcard-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.home__rcard-price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--gold);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.home__rcard-amount {
+  font-size: var(--fs-title);
+  font-weight: 700;
+}
+
+.home__rcard-unit {
+  font-size: var(--fs-2xs);
+}
+
+.home__rcard-deposit {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+
+  &.is-free {
+    color: var(--gold-ink);
+  }
+}
+
+.home__rcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 2px solid var(--ink-weak);
+}
+
+.home__rcard-days {
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.home__rcard-owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.home__rcard-av {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-weak);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.home__rcard-owner-name {
+  @include ellipsis;
+  font-size: var(--fs-2xs);
+  color: var(--muted-2);
+}
+
+.home__rcard-verified {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.home__rental-more {
+  @include btn-layout(var(--btn-h-sm), var(--btn-px-sm));
+  border-radius: 16px;
+  margin: 28px auto 8px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+
+  &::after {
+    border: 0;
+  }
+}
+
+.home__rental-end {
+  display: block;
+  text-align: center;
+  padding: 28px 0 8px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
 }

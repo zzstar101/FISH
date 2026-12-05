@@ -1,25 +1,33 @@
 import { addRentalDays, shanghaiRentalDate } from '@fish/contracts/rentals/orders'
 import { RENTAL_DEPOSIT_NOTICE, type RentalDetail } from '@fish/contracts/rentals/schema'
-import { Button, PageContainer, Text, View } from '@tarojs/components'
-import Taro, { useRouter, useShareAppMessage } from '@tarojs/taro'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Button, Image, PageContainer, Text, View } from '@tarojs/components'
+import Taro, { usePageScroll, useRouter, useShareAppMessage } from '@tarojs/taro'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ICONS } from '@/assets/lib-icons'
 import LoadError from '@/components/load-error'
+import NavBar from '@/components/nav-bar'
 import TopBar from '@/components/top-bar'
 import UserAvatar from '@/components/user-avatar'
 import { useAuth } from '@/features/auth/store'
+import { creditLabel } from '@/features/growth/presentation'
 import {
   fetchRentalDetail,
   offlineRental,
   onlineRental,
   RENTAL_LISTING_STATUS_CHANGED,
 } from '@/features/rental/api'
+import { findRentalConversation } from '@/features/rental/disputes-conversation'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { fetchOwnerRentalAvailability } from '@/features/rental/orders-api'
+import { conditionLabel } from '@/lib/listing-labels'
 import { formatAmount } from '@/lib/money'
+import { readNavMetrics } from '@/lib/nav-metrics'
+import { isApiError, isUnauthenticatedError } from '@/lib/request'
 import { readSession } from '@/lib/session'
 import AvailabilitySheet from './availability-sheet'
 import RentalGallery from './gallery'
 import ManageAvailabilitySheet from './manage-availability-sheet'
+import { canBookRental, rentalTopNotice } from './state'
 import './index.scss'
 
 /**
@@ -36,18 +44,31 @@ import './index.scss'
 export default function RentalDetailPage() {
   const router = useRouter()
   const id = router.params.id ?? ''
-  const { user } = useAuth()
+  const { user, status: authStatus } = useAuth()
   const viewerId = user?.id
 
   const [detail, setDetail] = useState<RentalDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [availabilityOpen, setAvailabilityOpen] = useState(false)
+  const [contactBusy, setContactBusy] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const [summaryAttempt, setSummaryAttempt] = useState(0)
   const [pausedSummary, setPausedSummary] = useState('')
+  const [bookingDates, setBookingDates] = useState<{
+    startDate: string
+    endDateExclusive: string
+  } | null>(null)
+  const [scrolled, setScrolled] = useState(false)
+  const nav = useMemo(() => readNavMetrics(), [])
+  usePageScroll(({ scrollTop }) => {
+    const next = scrollTop > 160
+    setScrolled((prev) => (prev === next ? prev : next))
+  })
   const detailRequest = useRef(0)
+  const toggleRunningRef = useRef(false)
+  const contactRunningRef = useRef(false)
+  const bookingNavRef = useRef(false)
   const isOwner = Boolean(
     detail && (user ? user.id === detail.owner.id : readSession() && detail.isOwner),
   )
@@ -57,19 +78,23 @@ export default function RentalDetailPage() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 管理弹层保存后重新读取摘要
   useEffect(() => {
-    if (!canManage) return
+    if (!canManage) {
+      setPausedSummary('')
+      return
+    }
     let active = true
     const today = shanghaiRentalDate()
     void fetchOwnerRentalAvailability(id, today, addRentalDays(today, 30))
-      .then(({ pausedDates }) => {
+      .then(({ today: serverToday, pausedDates }) => {
         if (!active) return
-        const first = pausedDates[0]
+        const upcomingPaused = pausedDates.filter((date) => date >= serverToday)
+        const first = upcomingPaused[0]
         if (!first) {
           setPausedSummary('')
           return
         }
         let last = first
-        for (const date of pausedDates.slice(1)) {
+        for (const date of upcomingPaused.slice(1)) {
           if (date !== addRentalDays(last, 1)) break
           last = date
         }
@@ -86,6 +111,11 @@ export default function RentalDetailPage() {
 
   const load = useCallback(async () => {
     const request = ++detailRequest.current
+    toggleRunningRef.current = false
+    contactRunningRef.current = false
+    setBusy(false)
+    setContactBusy(false)
+    setBookingDates(null)
     if (!id) {
       setLoading(false)
       return
@@ -127,23 +157,72 @@ export default function RentalDetailPage() {
   })
 
   const toggleStatus = useCallback(async () => {
-    if (!detail || busy) return
+    if (!detail || toggleRunningRef.current) return
+    const request = detailRequest.current
+    toggleRunningRef.current = true
     setBusy(true)
     try {
       const next =
         detail.status === 'ACTIVE' ? await offlineRental(detail.id) : await onlineRental(detail.id)
+      if (request !== detailRequest.current) return
       setDetail(next)
       Taro.eventCenter.trigger(RENTAL_LISTING_STATUS_CHANGED, next.id, next.status)
       await Taro.showToast({
         title: next.status === 'ACTIVE' ? '已重新上架' : '已下架',
         icon: 'none',
       })
-    } catch {
-      await Taro.showToast({ title: '操作失败，请重试', icon: 'none' })
+    } catch (error) {
+      if (request !== detailRequest.current) return
+      await Taro.showToast({
+        title: isApiError(error) ? error.message : '操作失败，请重试',
+        icon: 'none',
+      })
     } finally {
-      setBusy(false)
+      if (request === detailRequest.current) {
+        toggleRunningRef.current = false
+        setBusy(false)
+      }
     }
-  }, [detail, busy])
+  }, [detail])
+
+  const contactOwner = async () => {
+    if (!detail || contactRunningRef.current || isOwner) return
+    if (authStatus === 'anonymous' || (!user && !readSession())) {
+      await Taro.showToast({ title: '请先登录后再联系出租人', icon: 'none' })
+      return
+    }
+    const request = detailRequest.current
+    contactRunningRef.current = true
+    setContactBusy(true)
+    try {
+      const matchedId = await findRentalConversation(
+        detail.id,
+        detail.owner.id,
+        () => request === detailRequest.current,
+      )
+      if (request !== detailRequest.current) return
+      if (matchedId) {
+        await Taro.navigateTo({
+          url: `/pkg-social/pages/conversation/index?id=${encodeURIComponent(matchedId)}`,
+        })
+      } else {
+        await Taro.showToast({ title: '提交预约后即可与出租人聊天', icon: 'none' })
+      }
+    } catch (error) {
+      if (request !== detailRequest.current) return
+      await Taro.showToast({
+        title: isUnauthenticatedError(error)
+          ? '请先登录后再联系出租人'
+          : '暂时无法联系出租人，请重试',
+        icon: 'none',
+      })
+    } finally {
+      if (request === detailRequest.current) {
+        contactRunningRef.current = false
+        setContactBusy(false)
+      }
+    }
+  }
 
   if (loading) {
     return (
@@ -175,55 +254,141 @@ export default function RentalDetailPage() {
     )
   }
 
+  const canBook = canBookRental({
+    isOwner,
+    entryEnabled: RENTAL_ENTRY_ENABLED,
+    status: detail.status,
+    moderationStatus: detail.moderationStatus,
+    governanceDelisted: detail.governanceDelisted,
+  })
+  const topNotice = rentalTopNotice(detail)
+  const hasThumbs = detail.images.length > 1
+  const shareGeo = Math.round(nav.capsuleHeight)
+  const shareRightMargin = Math.max(0, nav.capsuleInset - 16)
+
   return (
     <View className="rd">
-      <TopBar variant="glass" spacer back center={<Text className="rd__title">出租详情</Text>} />
+      <NavBar
+        fixed
+        back
+        glass={scrolled}
+        title={scrolled ? '出租详情' : undefined}
+        actions={
+          <Button
+            className="navfloat__btn rd__share-btn"
+            openType="share"
+            aria-label="分享这件出租"
+            style={{
+              width: `${shareGeo}px`,
+              height: `${shareGeo}px`,
+              marginRight: `${shareRightMargin}px`,
+            }}
+          >
+            <Image className="rd__share-ic" src={ICONS.shareFg} mode="aspectFit" />
+          </Button>
+        }
+      />
 
       <View className="rd__body">
-        <RentalGallery key={detail.id} title={detail.title} images={detail.images} />
+        <RentalGallery
+          key={detail.id}
+          title={detail.title}
+          images={detail.images}
+          badgeTopPx={
+            nav.statusBarHeight + nav.capsuleGap + Math.max(0, (nav.capsuleHeight - 28) / 2)
+          }
+        />
 
-        <View className="rd__card rd__summary">
-          <Text className="rd__name">{detail.title}</Text>
-          <View className="rd__price-row">
-            <Text className="rd__price">¥{formatAmount(detail.dailyPriceCents)}</Text>
-            <Text className="rd__unit">/天</Text>
-          </View>
-          <View className="rd__meta">
-            <Text className="rd__meta-item">
-              {detail.depositCents === 0 ? '免押' : `押金 ¥${formatAmount(detail.depositCents)}`}
-            </Text>
-            <Text className="rd__meta-item">
-              可租 {detail.minDays}–{detail.maxDays} 天
-            </Text>
-            <Text className="rd__meta-item">{CONDITION_LABEL[detail.condition]}</Text>
+        <View className={`rd__card rd__ticket${hasThumbs ? ' rd__ticket--flat' : ''}`}>
+          <View className="rd__ticket-head">
+            <View className="rd__ticket-main">
+              <Text className="rd__name">{detail.title}</Text>
+              <View className="rd__meta">
+                <Text className="rd__meta-item">
+                  {detail.depositCents === 0
+                    ? '免押'
+                    : `押金 ¥${formatAmount(detail.depositCents)}`}
+                </Text>
+                <Text className="rd__meta-item">
+                  可租 {detail.minDays}–{detail.maxDays} 天
+                </Text>
+                <Text className="rd__meta-item">{conditionLabel(detail.condition)}</Text>
+              </View>
+            </View>
+            <View className="rd__price-row">
+              <Text className="rd__price">¥{formatAmount(detail.dailyPriceCents)}</Text>
+              <Text className="rd__unit">/天</Text>
+            </View>
           </View>
           {/*
            * REVIEW 与「自己下架」必须分开说：两者在库里的 `status` 都是 OFFLINE，
            * 但对卖家是两件完全不同的事（一个是等审核，一个是他自己按的）。
            * 只有前者不能「重新上架」—— 上架要求 `moderation_status = 'APPROVED'`。
            */}
-          {detail.moderationStatus === 'REVIEW' ? (
-            <Text className="rd__offline-note">审核中，通过后自动公开</Text>
-          ) : detail.status !== 'ACTIVE' ? (
-            <Text className="rd__offline-note">当前已下架，其他用户看不到这件出租</Text>
+          {topNotice ? (
+            <View className="rd__ticket-note">
+              <Text className="rd__offline-note">{topNotice}</Text>
+            </View>
           ) : null}
           {canManage ? (
-            <Button className="rd__availability-row" onClick={() => setManageOpen(true)}>
-              <Text>可租日期</Text>
-              <Text className="rd__availability-summary">{pausedSummary}</Text>
-              <Text aria-hidden>›</Text>
-            </Button>
+            <View className="rd__ticket-manage">
+              <Button className="rd__availability-row" onClick={() => setManageOpen(true)}>
+                <Text>可租日期</Text>
+                <Text className="rd__availability-summary">{pausedSummary}</Text>
+                <Text aria-hidden>›</Text>
+              </Button>
+            </View>
+          ) : null}
+
+          {canBook ? (
+            <>
+              <View className="rd__seam">
+                <View className="rd__seam-notch rd__seam-notch--left" />
+                <View className="rd__seam-line" />
+                <View className="rd__seam-notch rd__seam-notch--right" />
+              </View>
+              <AvailabilitySheet
+                key={detail.id}
+                listingId={detail.id}
+                embedded
+                dailyPriceCents={detail.dailyPriceCents}
+                onClose={() => undefined}
+                onConfirm={setBookingDates}
+                onSelectionChange={setBookingDates}
+              />
+            </>
           ) : null}
         </View>
 
+        <View className="rd__notice">
+          <View className="rd__notice-head">
+            <Text className="rd__notice-title">押金与面交说明</Text>
+            <Text className="rd__notice-deposit num">
+              {detail.depositCents === 0 ? '免押' : `押金 ¥${formatAmount(detail.depositCents)}`}
+            </Text>
+          </View>
+          <Text>{RENTAL_DEPOSIT_NOTICE.full}</Text>
+        </View>
+
         <View className="rd__card rd__owner">
-          <UserAvatar className="rd__avatar" src={detail.owner.avatarUrl} />
+          <UserAvatar
+            className="rd__avatar"
+            src={detail.owner.avatarUrl}
+            frame={detail.owner.pass?.avatarFrame}
+            frameSize="full"
+          />
           <View className="rd__owner-info">
-            <Text className="rd__owner-label">出租人</Text>
             <Text className="rd__owner-name">{detail.owner.nickname}</Text>
+            <Text className="rd__owner-sub">
+              {detail.ownerCredit
+                ? detail.ownerCredit.level === 'NEW' && detail.ownerCredit.fulfillmentRate === null
+                  ? creditLabel.NEW
+                  : `${creditLabel[detail.ownerCredit.level]} · ${detail.ownerCredit.fulfillmentRate === null ? '履约样本不足' : `履约率 ${detail.ownerCredit.fulfillmentRate}%`}`
+                : '出租人'}
+            </Text>
           </View>
           {detail.owner.authStatus === 'VERIFIED' ? (
-            <Text className="rd__owner-badge is-ok">已认证</Text>
+            <Text className="rd__owner-badge is-ok">同校认证</Text>
           ) : null}
         </View>
 
@@ -243,11 +408,6 @@ export default function RentalDetailPage() {
             ) : null}
           </View>
         ) : null}
-
-        <View className="rd__notice">
-          <Text className="rd__notice-title">押金说明</Text>
-          <Text>{RENTAL_DEPOSIT_NOTICE.full}</Text>
-        </View>
       </View>
 
       {isOwner || RENTAL_ENTRY_ENABLED ? (
@@ -275,9 +435,43 @@ export default function RentalDetailPage() {
               </Button>
             )
           ) : (
-            <Button className="rd__action" onClick={() => setAvailabilityOpen(true)}>
-              查看档期并预约
-            </Button>
+            <>
+              <Button
+                className="rd__action rd__action--ghost"
+                disabled={contactBusy}
+                loading={contactBusy}
+                onClick={() => void contactOwner()}
+              >
+                聊一聊
+              </Button>
+              {canBook ? (
+                <Button
+                  className="rd__action"
+                  disabled={!bookingDates}
+                  onClick={() => {
+                    if (!bookingDates) {
+                      void Taro.showToast({ title: '请先选择租赁日期', icon: 'none' })
+                      return
+                    }
+                    if (bookingNavRef.current) return
+                    bookingNavRef.current = true
+                    void Taro.navigateTo({
+                      url: `/pkg-rental/pages/rental-booking/index?id=${encodeURIComponent(detail.id)}&startDate=${bookingDates.startDate}&endDateExclusive=${bookingDates.endDateExclusive}`,
+                    })
+                      .catch(() => {
+                        void Taro.showToast({ title: '页面打开失败，请重试', icon: 'none' })
+                      })
+                      .finally(() => {
+                        bookingNavRef.current = false
+                      })
+                  }}
+                >
+                  {bookingDates ? '预约档期' : '选择日期后预约'}
+                </Button>
+              ) : (
+                <View className="rd__action rd__action--disabled">暂不可预约</View>
+              )}
+            </>
           )}
         </View>
       ) : null}
@@ -299,26 +493,6 @@ export default function RentalDetailPage() {
           ) : null}
         </PageContainer>
       ) : null}
-      {!isOwner && RENTAL_ENTRY_ENABLED ? (
-        <PageContainer
-          show={availabilityOpen}
-          round
-          zIndex={200}
-          onClickOverlay={() => setAvailabilityOpen(false)}
-          onBeforeLeave={() => setAvailabilityOpen(false)}
-        >
-          {availabilityOpen ? (
-            <AvailabilitySheet listingId={detail.id} onClose={() => setAvailabilityOpen(false)} />
-          ) : null}
-        </PageContainer>
-      ) : null}
     </View>
   )
-}
-
-const CONDITION_LABEL: Record<RentalDetail['condition'], string> = {
-  NEW: '全新',
-  LIKE_NEW: '几乎全新',
-  GOOD: '成色良好',
-  FAIR: '有明显使用痕迹',
 }

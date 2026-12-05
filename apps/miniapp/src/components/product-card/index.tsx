@@ -67,6 +67,7 @@ type ProductCardProps = {
    * 兜底到某个真实演示用户，绝不能把卡片卖家喂给它）。
    */
   seller: MockUser | null
+  hideFeaturedSeller?: boolean
   /** 图片区高度（rpx），由瀑布流按列宽 × 比例算好后传入 */
   imageHeight: number
   /**
@@ -97,6 +98,7 @@ type ProductCardProps = {
 export default function ProductCard({
   listing,
   seller,
+  hideFeaturedSeller = false,
   imageHeight,
   attribution = null,
   onOpen,
@@ -279,12 +281,15 @@ export default function ProductCard({
           <Text className="pcard__mark">{outLabel}</Text>
         ) : listing.badge ? (
           <Text className="pcard__badge">{listing.badge}</Text>
-        ) : null}
+        ) : !hideFeaturedSeller && seller?.pass?.featuredSeller ? (
+          <Text className="pcard__badge pcard__badge--featured">名仕严选</Text>
+        ) : (
+          <Text className="pcard__cond">{conditionLabel(listing.condition)}</Text>
+        )}
       </View>
 
       <View className="pcard__body">
         <View className="pcard__title">
-          <Text className="pcard__cond">{conditionLabel(listing.condition)}</Text>
           <Text className="pcard__title-text">{listing.title}</Text>
         </View>
 
@@ -304,8 +309,19 @@ export default function ProductCard({
         */}
         {seller ? (
           <View className="pcard__seller" onClick={handleOpenSeller}>
-            <UserAvatar className="pcard__avatar" src={seller.avatarUrl} lazyLoad />
+            <UserAvatar
+              className="pcard__avatar"
+              frame={seller.pass?.avatarFrame}
+              frameSize="compact"
+              src={seller.avatarUrl}
+              lazyLoad
+            />
             <Text className="pcard__who">{seller.nickname}</Text>
+            {seller.pass ? (
+              <Text className={`pcard__level pcard__level--lv${seller.pass.tier}`}>
+                LV.{seller.pass.tier}
+              </Text>
+            ) : null}
             {/* 认证徽章（#563）：与商品详情卖家行同一张「认证」3D 徽章，不再用旧的多边形勾 */}
             {verified ? (
               <Image className="pcard__tick" src={BADGE.verified} mode="aspectFit" />

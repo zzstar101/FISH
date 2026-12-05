@@ -15,10 +15,19 @@ import Taro from '@tarojs/taro'
  * 就出现「有的页面点返回没反应、有的页面回首页」。
  */
 export function goBackOrHome(): void {
-  const pages = Taro.getCurrentPages()
-  if (pages.length > 1) {
-    void Taro.navigateBack()
-  } else {
-    void Taro.switchTab({ url: '/pages/home/index' })
+  void goBackOrTab('/pages/home/index')
+}
+
+export async function goBackOrTab(
+  url: '/pages/home/index' | '/pages/profile/index',
+): Promise<void> {
+  if (Taro.getCurrentPages().length > 1) {
+    try {
+      await Taro.navigateBack()
+      return
+    } catch {
+      // 微信拒绝弹栈时，仍可返回该页面所属的 Tab。
+    }
   }
+  await Taro.switchTab({ url })
 }
