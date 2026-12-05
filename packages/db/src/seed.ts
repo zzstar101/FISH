@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { createDb, type Db } from './client'
 import { jsonParam } from './json'
 import { adminAuditLogs } from './schema/admin'
+import { nativeAdSlots, userAdDismissals } from './schema/ads'
 import { aiPolishRequests } from './schema/ai-polish-requests'
 import { userBlocks } from './schema/blocks'
 import { chatModerationRecords } from './schema/chat-moderation'
@@ -143,6 +144,7 @@ function stubOpenid(code: string): string {
  * 因此前端渲染这些图会 404。真实图片由 #6 的上传流程产生。
  */
 export async function seed(tx: SeedTx): Promise<void> {
+  // 广告位及用户关闭记录由运营写入，演示库一并清空。
   // 一次性列出全部业务表：单条 TRUNCATE 可以跨外键，但必须把所有被引用的表都列全。
   // `rental_terms`（#706，引用 listings，ON DELETE CASCADE）/ `sessions` /
   // `rental_paused_dates`（#755，引用 listings，ON DELETE CASCADE）/
@@ -181,7 +183,7 @@ export async function seed(tx: SeedTx): Promise<void> {
   // 它引用 users 且带唯一 object_key，必须一起清空。
   // 成长档案、经验账本和装扮解锁记录由业务事件与回填生成，seed 一并清空。
   await tx.execute(
-    sql`TRUNCATE TABLE ${users}, ${wechatIdentities}, ${loginTickets}, ${sessions}, ${campusEmailVerifications}, ${listings}, ${listingImages}, ${rentalTerms}, ${rentalPausedDates}, ${rentalOrders}, ${rentalDateOccupancies}, ${rentalOrderEvents}, ${rentalHandoverConfirmations}, ${rentalHandoverEvidence}, ${rentalOrderReminders}, ${rentalDisputes}, ${rentalDisputeAttachments}, ${rentalDisputeEvidenceMessages}, ${listingMediaObjects}, ${legacyMediaAuditItems}, ${listingImageDeletions}, ${listingModerationRecords}, ${moderationModelReviews}, ${comments}, ${wishes}, ${embeddings}, ${listingVisualEmbeddings}, ${favorites}, ${follows}, ${userBlocks}, ${listingViewHistory}, ${matches}, ${conversations}, ${messages}, ${chatModerationRecords}, ${wishModerationRecords}, ${profileModerationRecords}, ${reviewModerationRecords}, ${rateLimitEvents}, ${messageMedia}, ${adminAuditLogs}, ${transactionMeetupTokens}, ${transactionReviews}, ${transactionReviewImages}, ${transactions}, ${disputes}, ${disputeAttachments}, ${disputeEvidenceMessages}, ${notifications}, ${jobs}, ${aiPolishRequests}, ${reports}, ${feedback}, ${userRestrictions}, ${recommendationEvents}, ${recommendationRequests}, ${recommendationRequestItems}, ${userInterestProfiles}, ${visualQueryImages}, ${visualSearchAttempts}, ${subscribeMessageGrants}, ${subscribeMessageDeliveries}, ${userGrowthProfiles}, ${userExpLedger}, ${userCosmeticUnlocks}`,
+    sql`TRUNCATE TABLE ${users}, ${wechatIdentities}, ${loginTickets}, ${sessions}, ${campusEmailVerifications}, ${listings}, ${listingImages}, ${rentalTerms}, ${rentalPausedDates}, ${rentalOrders}, ${rentalDateOccupancies}, ${rentalOrderEvents}, ${rentalHandoverConfirmations}, ${rentalHandoverEvidence}, ${rentalOrderReminders}, ${rentalDisputes}, ${rentalDisputeAttachments}, ${rentalDisputeEvidenceMessages}, ${listingMediaObjects}, ${legacyMediaAuditItems}, ${listingImageDeletions}, ${listingModerationRecords}, ${moderationModelReviews}, ${comments}, ${wishes}, ${embeddings}, ${listingVisualEmbeddings}, ${favorites}, ${follows}, ${userBlocks}, ${listingViewHistory}, ${matches}, ${conversations}, ${messages}, ${chatModerationRecords}, ${wishModerationRecords}, ${profileModerationRecords}, ${reviewModerationRecords}, ${rateLimitEvents}, ${messageMedia}, ${adminAuditLogs}, ${transactionMeetupTokens}, ${transactionReviews}, ${transactionReviewImages}, ${transactions}, ${disputes}, ${disputeAttachments}, ${disputeEvidenceMessages}, ${notifications}, ${jobs}, ${aiPolishRequests}, ${reports}, ${feedback}, ${userRestrictions}, ${recommendationEvents}, ${recommendationRequests}, ${recommendationRequestItems}, ${userInterestProfiles}, ${visualQueryImages}, ${visualSearchAttempts}, ${subscribeMessageGrants}, ${subscribeMessageDeliveries}, ${userGrowthProfiles}, ${userExpLedger}, ${userCosmeticUnlocks}, ${nativeAdSlots}, ${userAdDismissals}`,
   )
 
   const now = new Date()

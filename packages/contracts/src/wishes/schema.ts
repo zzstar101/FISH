@@ -20,6 +20,21 @@ export const wishCategorySchema = z.enum([
 ])
 export type WishCategory = z.infer<typeof wishCategorySchema>
 
+export const trendingWishesQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+})
+export const trendingWishesResponseSchema = z.object({
+  items: z.array(
+    z.object({
+      keyword: z.string(),
+      wisherCount: z.number().int().min(3),
+      category: wishCategorySchema,
+    }),
+  ),
+  updatedAt: z.iso.datetime(),
+})
+export type TrendingWishesResponse = z.infer<typeof trendingWishesResponseSchema>
+
 const keywordSchema = z
   .string()
   .trim()
