@@ -157,7 +157,7 @@ function ProfileContent({ ownerId }: { ownerId: string }) {
             ? {
                 tier: growth.tier,
                 cardSkin: growth.appearance.equippedCardSkin ?? `skin_lv${growth.tier}`,
-                avatarFrame: growth.appearance.equippedAvatarFrame ?? `frame_lv${growth.tier}`,
+                avatarFrame: growth.appearance.equippedAvatarFrame,
                 title: growth.appearance.equippedTitle,
                 featuredSeller: growth.featuredSeller,
                 creditLevel: growth.credit.level,

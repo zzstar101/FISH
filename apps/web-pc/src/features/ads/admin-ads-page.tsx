@@ -11,6 +11,7 @@ import { Input } from '@fish/ui/input'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { currentSessionGeneration } from '../../lib/session-cache'
 import { uploadListingImage } from '../publish/api'
+import { changedAdFields } from './ad-edit'
 import { approvedAdImageKey } from './ad-image'
 import type { AdminNativeAd } from './api'
 import { NativeAdCard } from './native-ad-card'
@@ -192,10 +193,18 @@ export function AdminAdsPage() {
       if (!isCurrent()) return
       const fields = imageObjectKey ? { ...baseFields, imageObjectKey } : baseFields
       if (editingAd) {
-        await update.mutateAsync({ id: editingAd.id, input: fields })
+        const changes = changedAdFields(editingAd, fields)
+        if (Object.keys(changes).length === 0) {
+          setError('请至少修改一项再保存')
+          return
+        }
+        await update.mutateAsync({ id: editingAd.id, input: changes, signal: controller.signal })
       } else {
         if (!imageObjectKey) throw new Error('请选择广告图片')
-        await create.mutateAsync({ ...fields, imageObjectKey })
+        await create.mutateAsync({
+          input: { ...fields, imageObjectKey },
+          signal: controller.signal,
+        })
       }
       if (isCurrent()) resetForm()
     } catch (cause) {
@@ -409,17 +418,20 @@ export function AdminAdsPage() {
       </Card>
 
       <section className="space-y-4">
-        <h2 className="font-semibold text-lg">广告列表</h2>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="font-semibold text-lg">广告列表</h2>
+          <Button
+            disabled={ads.isFetching}
+            onClick={() => void ads.refetch()}
+            type="button"
+            variant="outline"
+          >
+            刷新广告列表
+          </Button>
+        </div>
         {listError ? <p className="text-danger text-sm">{listError}</p> : null}
         {ads.isPending ? <p className="text-ink-2 text-sm">正在加载广告…</p> : null}
-        {ads.isError ? (
-          <p className="text-danger text-sm">
-            广告列表加载失败{' '}
-            <button className="underline" onClick={() => void ads.refetch()} type="button">
-              重试
-            </button>
-          </p>
-        ) : null}
+        {ads.isError ? <p className="text-danger text-sm">广告列表加载失败</p> : null}
         <div className="grid grid-cols-2 gap-5 xl:grid-cols-3">
           {ads.data?.map((ad) => (
             <Card

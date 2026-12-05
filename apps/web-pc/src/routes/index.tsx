@@ -3,8 +3,7 @@ import { Button } from '@fish/ui/button'
 import { EmptyState, ErrorState, LoadingState } from '@fish/ui/states'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { NativeAdCard } from '../features/ads/native-ad-card'
-import { useDismissNativeAd, useNativeAds, useTrendingWishes } from '../features/ads/queries'
-import { useAuth } from '../features/auth/auth-provider'
+import { useNativeAd, useTrendingWishes } from '../features/ads/queries'
 import { AnnouncementBar } from '../features/home/announcement-bar'
 import { PcListingCard } from '../features/listings/listing-card'
 import { useHomeFeed } from '../features/listings/queries'
@@ -20,12 +19,10 @@ type FeedCard = { item: ListingCard; pageIndex: number; position: number }
 const WORKBENCH_CATEGORIES = Object.entries(CATEGORY_LABEL) as [ListingCategory, string][]
 
 function HomePage() {
-  const { me } = useAuth()
   const feed = useHomeFeed()
   const { hiddenIds, hideListing } = useHiddenListings()
   const pages = feed.data?.pages ?? []
-  const feedAds = useNativeAds('feed_card')
-  const dismissFeedAd = useDismissNativeAd('feed_card')
+  const { ad: feedAd, dismiss: dismissFeedAd } = useNativeAd('feed_card')
   const trending = useTrendingWishes()
 
   // position 是**本次推荐请求内跨页连续**的全局序号：接着上一页已加载的条数往下数，
@@ -38,7 +35,6 @@ function HomePage() {
   // 隐藏名单只影响展示：position 已按推荐返回的原始顺序算好，过滤不会打乱它。
   const visibleCards = cards.filter((card) => !hiddenIds.has(card.item.id))
   const requestId = pages[0]?.requestId ?? null
-  const feedAd = feedAds.data?.[0]
   const featured = visibleCards[0]?.item
 
   return (
@@ -118,7 +114,7 @@ function HomePage() {
                 <Link
                   className="flex items-center justify-between gap-3 rounded-xl border border-white/85 bg-white/85 px-3.5 py-2 text-sm transition hover:border-amber-300"
                   key={`${item.keyword}-${item.category}`}
-                  search={{ q: item.keyword }}
+                  search={{ q: item.keyword, category: item.category }}
                   to="/search"
                 >
                   <span className="min-w-0 truncate font-medium text-ink">{item.keyword}</span>
@@ -159,7 +155,7 @@ function HomePage() {
                 <NativeAdCard
                   ad={feedAd}
                   key={`feed-ad-${feedAd.id}`}
-                  onDismiss={me ? () => dismissFeedAd.mutate(feedAd.id) : undefined}
+                  onDismiss={() => dismissFeedAd(feedAd.id)}
                 />
               ) : null}
             </div>

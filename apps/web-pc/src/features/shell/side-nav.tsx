@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useAdminMe } from '../../features/admin/admin-queries'
 import { NativeAdCard } from '../../features/ads/native-ad-card'
-import { useDismissNativeAd, useNativeAds } from '../../features/ads/queries'
+import { useNativeAd } from '../../features/ads/queries'
 import { useAuth } from '../auth/auth-provider'
 import { RENTAL_ENTRY_ENABLED } from '../rental/flag'
 
@@ -50,9 +50,7 @@ export function SideNav() {
   // 管理后台入口按服务端身份展示（#467）：`/admin/me` 对非管理员 403，入口不渲染。
   const adminMe = useAdminMe(me !== null)
   const isAdmin = adminMe.data !== undefined
-  const sidebarAds = useNativeAds('pc_sidebar')
-  const dismissSidebarAd = useDismissNativeAd('pc_sidebar')
-  const sidebarAd = sidebarAds.data?.[0]
+  const { ad: sidebarAd, dismiss: dismissSidebarAd } = useNativeAd('pc_sidebar')
 
   return (
     <aside className="sticky top-24 self-start">
@@ -100,10 +98,7 @@ export function SideNav() {
 
       {sidebarAd ? (
         <div className="mt-6">
-          <NativeAdCard
-            ad={sidebarAd}
-            onDismiss={me ? () => dismissSidebarAd.mutate(sidebarAd.id) : undefined}
-          />
+          <NativeAdCard ad={sidebarAd} onDismiss={() => dismissSidebarAd(sidebarAd.id)} />
         </div>
       ) : null}
     </aside>

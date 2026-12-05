@@ -1,7 +1,7 @@
 import { COSMETIC_CATALOG } from '@fish/contracts/growth/cosmetics'
 import type { GrowthOverview } from '@fish/contracts/growth/schema'
 import { UserAvatar } from '@fish/ui/user-avatar'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 type GrowthTier = GrowthOverview['tier']
 type CreditLevel = GrowthOverview['credit']['level']
@@ -93,6 +93,16 @@ export function CampusPassCard({
   const cardName = isCommemorative ? '晴空纪念卡' : TIER_CARD_NAMES[cardTier]
   const dark = !isCommemorative && cardTier >= 3 && cardTier <= 5
   const [copied, setCopied] = useState(false)
+  const copyTimer = useRef<number | undefined>(undefined)
+  const copyLifecycle = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const lifecycle = new AbortController()
+    copyLifecycle.current = lifecycle
+    return () => {
+      lifecycle.abort()
+      window.clearTimeout(copyTimer.current)
+    }
+  }, [])
   const HeadingTag = headingAs
   const verifyBadgeNode = verified ? (
     <span
@@ -107,12 +117,15 @@ export function CampusPassCard({
   )
 
   function handleCopyUid() {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return
+    const lifecycle = copyLifecycle.current
+    if (!lifecycle || !navigator.clipboard) return
     void navigator.clipboard
       .writeText(uid)
       .then(() => {
+        if (lifecycle.signal.aborted) return
+        window.clearTimeout(copyTimer.current)
         setCopied(true)
-        window.setTimeout(() => setCopied(false), 1800)
+        copyTimer.current = window.setTimeout(() => setCopied(false), 1800)
       })
       .catch(() => undefined)
   }

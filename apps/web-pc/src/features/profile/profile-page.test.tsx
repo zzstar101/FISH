@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { Me } from '@fish/contracts/auth/user'
+import type { GrowthOverview } from '@fish/contracts/growth/schema'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
@@ -37,6 +38,29 @@ mock.module('./queries', () => ({
         followingCount: 0,
       },
       pending,
+      growth: {
+        tier: 2,
+        totalExp: 160,
+        currentTierMinExp: 100,
+        nextTierMinExp: 400,
+        progressPercent: 20,
+        lockedByVerification: false,
+        appearance: {
+          equippedAvatarFrame: null,
+          equippedCardSkin: null,
+          equippedTitle: null,
+          unlockedExtraCodes: [],
+        },
+        credit: {
+          level: 'NEW',
+          fulfillmentRate: null,
+          goodRate: null,
+          completedCount: 0,
+          sampleSufficient: false,
+        },
+        checkin: { checkedInToday: false, streakDays: 0, todayRewardExp: 0 },
+        featuredSeller: false,
+      } satisfies GrowthOverview,
     },
   }),
 }))
@@ -115,4 +139,12 @@ describe('ProfilePage 手机号行（#514）', () => {
     expect(text).toContain('手机号 138****0000')
     expect(text).not.toContain('如何绑定')
   })
+})
+
+test('已升级但未装备头像框时，本人的校园通行证保持无边框', () => {
+  user = BASE_USER
+  pending = null
+  const html = renderToStaticMarkup(createElement(ProfilePage))
+  expect(html).toContain('LV.2')
+  expect(html).not.toContain('from-gold-bright via-sky-300 to-violet-300')
 })

@@ -1,6 +1,13 @@
-import type { AdPlacement, AdStatus, CreateNativeAd } from '@fish/contracts/ads/schema'
+import type {
+  AdPlacement,
+  AdStatus,
+  CreateNativeAd,
+  UpdateNativeAd,
+} from '@fish/contracts/ads/schema'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { currentSessionGeneration } from '../../lib/session-cache'
+import { useAuth } from '../auth/auth-provider'
 import {
   createNativeAd,
   dismissNativeAd,
@@ -12,17 +19,59 @@ import {
 } from './api'
 
 export const adKeys = {
-  public: (placement: AdPlacement) => ['pc', 'ads', placement] as const,
+  public: (placement: AdPlacement, viewerId: string | null) =>
+    ['pc', 'ads', placement, viewerId, currentSessionGeneration()] as const,
   admin: () => ['pc', 'admin', 'ads', currentSessionGeneration()] as const,
 }
 
-export function useNativeAds(placement: AdPlacement) {
-  return useQuery({
-    queryKey: adKeys.public(placement),
-    queryFn: () => fetchNativeAds(placement),
+export function useNativeAd(placement: AdPlacement) {
+  const { me, isInitializing, error } = useAuth()
+  const client = useQueryClient()
+  const viewerId = me?.id ?? null
+  const queryKey = adKeys.public(placement, viewerId)
+  const ready = !isInitializing && (!error || me !== null)
+  const storageKey = `fish.ads.guestDismissed.${placement}`
+  const [guestDismissals, setGuestDismissals] = useState<ReadonlySet<string>>(() => {
+    try {
+      return new Set(window.sessionStorage.getItem(storageKey)?.split(','))
+    } catch {
+      return new Set()
+    }
+  })
+  const ads = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => fetchNativeAds(placement, signal),
+    enabled: ready,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   })
+  const dismissAd = useMutation({
+    mutationFn: ({ id }: { id: string; key: typeof queryKey }) => dismissNativeAd(id),
+    onSuccess: (_result, { id, key }) => {
+      if (key[4] !== currentSessionGeneration()) return
+      client.setQueryData<typeof ads.data>(key, (current) => current?.filter((ad) => ad.id !== id))
+      void client.invalidateQueries({ queryKey: key })
+    },
+  })
+  const ad = ready
+    ? ads.data?.find((ad) => viewerId !== null || !guestDismissals.has(ad.id))
+    : undefined
+
+  function dismiss(id: string) {
+    if (viewerId !== null) {
+      dismissAd.mutate({ id, key: queryKey })
+      return
+    }
+    const next = new Set(guestDismissals).add(id)
+    setGuestDismissals(next)
+    try {
+      window.sessionStorage.setItem(storageKey, [...next].join(','))
+    } catch {
+      // 本页仍会过滤访客已关闭的广告。
+    }
+  }
+
+  return { ad, dismiss }
 }
 
 export function useTrendingWishes() {
@@ -40,10 +89,11 @@ export function useAdminNativeAds() {
 export function useCreateNativeAd() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: CreateNativeAd) => createNativeAd(input),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ['pc', 'admin'] })
-      await client.invalidateQueries({ queryKey: ['pc', 'ads'] })
+    mutationFn: ({ input, signal }: { input: CreateNativeAd; signal: AbortSignal }) =>
+      createNativeAd(input, signal),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['pc', 'admin'] })
+      void client.invalidateQueries({ queryKey: ['pc', 'ads'] })
     },
   })
 }
@@ -51,11 +101,18 @@ export function useCreateNativeAd() {
 export function useUpdateNativeAd() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Partial<CreateNativeAd> }) =>
-      updateNativeAd(id, input),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ['pc', 'admin'] })
-      await client.invalidateQueries({ queryKey: ['pc', 'ads'] })
+    mutationFn: ({
+      id,
+      input,
+      signal,
+    }: {
+      id: string
+      input: UpdateNativeAd
+      signal: AbortSignal
+    }) => updateNativeAd(id, input, signal),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['pc', 'admin'] })
+      void client.invalidateQueries({ queryKey: ['pc', 'ads'] })
     },
   })
 }
@@ -67,16 +124,6 @@ export function useSetNativeAdStatus() {
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['pc', 'admin'] })
       await client.invalidateQueries({ queryKey: ['pc', 'ads'] })
-    },
-  })
-}
-
-export function useDismissNativeAd(placement: AdPlacement) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: dismissNativeAd,
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: adKeys.public(placement) })
     },
   })
 }
