@@ -445,6 +445,7 @@ export function createAdminRouter(options: AdminRouterOptions) {
   })
 
   router.get('/audit-logs', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
     const parsed = AdminAuditLogsQuerySchema.safeParse(c.req.query())
     if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
 
