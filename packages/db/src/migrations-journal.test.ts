@@ -231,7 +231,7 @@ function whenFieldViolations(entries: JournalEntry[]): string[] {
 /**
  * 遗留序号段冻结：数字 tag 只允许是 #316 合入时的 `0000_init` … `0025_shallow_mimic`（26 条）。
  * 只断言 `NNNN === pad4(idx)` 挡不住「紧接着手写 `0026_xxx`」（它与位置恰好一致），而文档
- * （`CONTRIBUTING.md` / `packages/db/AGENTS.md`）明令不得再手写序号，故在此钉死遗留段长度。
+ * （`CONTRIBUTING.md` 也禁止手写序号）故在此钉死遗留段长度。
  */
 function legacyFreezeViolations(
   entries: JournalEntry[],

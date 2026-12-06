@@ -40,7 +40,7 @@ import { isUnauthenticatedError } from '@/lib/request'
 import type { MockListing } from '@/mock/types'
 import { homeFailureText } from './home-failure'
 import { userListEnd } from './list-end'
-import type { Segment, SegmentErrorInfo, SegmentPage } from './segment-page'
+import type { Segment, SegmentPage } from './segment-page'
 import {
   emptyPage,
   firstPageOf,

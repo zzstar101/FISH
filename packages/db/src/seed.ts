@@ -1,66 +1,15 @@
 import { sql } from 'drizzle-orm'
 import { createDb, type Db } from './client'
 import { jsonParam } from './json'
-import { adminAuditLogs } from './schema/admin'
-import { nativeAdSlots, userAdDismissals } from './schema/ads'
-import { aiPolishRequests } from './schema/ai-polish-requests'
-import { userBlocks } from './schema/blocks'
-import { chatModerationRecords } from './schema/chat-moderation'
-import { comments } from './schema/comments'
 import { conversations } from './schema/conversations'
-import { disputeAttachments, disputeEvidenceMessages, disputes } from './schema/disputes'
-import { embeddings } from './schema/embeddings'
-import { favorites } from './schema/favorites'
-import { feedback } from './schema/feedback'
-import { follows } from './schema/follows'
-import { userRestrictions } from './schema/governance'
-import { userCosmeticUnlocks, userExpLedger, userGrowthProfiles } from './schema/growth'
 import { jobs } from './schema/jobs'
-import { legacyMediaAuditItems } from './schema/legacy-media-audit'
-import { listingImageDeletions } from './schema/listing-image-deletions'
-import { listingMediaObjects } from './schema/listing-media'
 import { listingNumbers } from './schema/listing-numbers'
 import { listingImages, listings } from './schema/listings'
-import { loginTickets } from './schema/login-tickets'
-import { matches } from './schema/matches'
-import { messageMedia } from './schema/message-media'
 import { messages } from './schema/messages'
-import { listingModerationRecords, moderationModelReviews } from './schema/moderation'
-import { notifications } from './schema/notifications'
-import { profileModerationRecords } from './schema/profile-moderation'
-import { rateLimitEvents } from './schema/rate-limits'
-import { recommendationEvents } from './schema/recommendation-events'
-import { recommendationRequestItems } from './schema/recommendation-request-items'
-import { recommendationRequests } from './schema/recommendation-requests'
-import {
-  rentalDisputeAttachments,
-  rentalDisputeEvidenceMessages,
-  rentalDisputes,
-} from './schema/rental-disputes'
-import {
-  rentalDateOccupancies,
-  rentalHandoverConfirmations,
-  rentalHandoverEvidence,
-  rentalOrderEvents,
-  rentalOrderReminders,
-  rentalOrders,
-} from './schema/rental-orders'
-import { rentalPausedDates, rentalTerms } from './schema/rentals'
-import { reports } from './schema/reports'
-import { reviewModerationRecords } from './schema/review-moderation'
-import { sessions } from './schema/sessions'
-import { subscribeMessageDeliveries, subscribeMessageGrants } from './schema/subscribe-messages'
-import { transactionReviewImages, transactionReviews } from './schema/transaction-reviews'
-import { transactionMeetupTokens, transactions } from './schema/transactions'
-import { userInterestProfiles } from './schema/user-interest-profiles'
+import { transactions } from './schema/transactions'
 import { users, wechatIdentities } from './schema/users'
-import { campusEmailVerifications } from './schema/verifications'
-import { listingViewHistory } from './schema/view-history'
-import { listingVisualEmbeddings } from './schema/visual-embeddings'
-import { visualQueryImages } from './schema/visual-query-images'
-import { visualSearchAttempts } from './schema/visual-search-attempts'
-import { wishModerationRecords } from './schema/wish-moderation'
 import { wishes } from './schema/wishes'
+import { truncateSql, truncateTableNamesFromMigrations } from './seed-tables'
 
 /** 事务内的写入句柄；seed 既能在 CLI 里跑，也能被测试包在事务里回滚。 */
 export type SeedTx = Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -144,47 +93,9 @@ function stubOpenid(code: string): string {
  * 因此前端渲染这些图会 404。真实图片由 #6 的上传流程产生。
  */
 export async function seed(tx: SeedTx): Promise<void> {
-  // 广告位及用户关闭记录由运营写入，演示库一并清空。
-  // 一次性列出全部业务表：单条 TRUNCATE 可以跨外键，但必须把所有被引用的表都列全。
-  // `rental_terms`（#706，引用 listings，ON DELETE CASCADE）/ `sessions` /
-  // `rental_paused_dates`（#755，引用 listings，ON DELETE CASCADE）/
-  // `campus_email_verifications`（#68）/ `listing_moderation_records`（#80）
-  // / `admin_audit_logs`（#73，引用 users 且 ON DELETE RESTRICT）/ `message_media`（#79）
-  // / `comments`（#111，引用 users 与 listings）/ `transaction_meetup_tokens`（#70，引用
-  // users 与 transactions）/ `ai_polish_requests`（#141，引用 users）/ `wechat_identities`
-  // （#86，引用 users 且 ON DELETE CASCADE）/ `listing_media_objects`（#286，引用 users）
-  // / `favorites`（#190）/ `follows`（#188）/ `user_blocks`（#466，引用 users）/
-  // `transaction_reviews`（#195，引用 users 与
-  // transactions）/ `transaction_review_images`（#195，引用 transaction_reviews）/
-  // `embeddings`（#322 M1，引用 listings 与 wishes，ON DELETE CASCADE）/ `recommendation_events`
-  // 与 `recommendation_requests`（#323，分别引用 users/listings 与 users）/ `recommendation_request_items`
-  // （#323 R4，引用 recommendation_requests 与 listings）/ `user_interest_profiles`
-  // （#323 R2，引用 users，ON DELETE CASCADE）/ `login_tickets`
-  // （#197，引用 users）/ `listing_visual_embeddings`（#324 M3，引用 listings，ON DELETE CASCADE）
-  // / `listing_view_history`（#415 M1，引用 users 与 listings，ON DELETE CASCADE）
-  // / `disputes`（#465，引用 transactions 与 users）/ `dispute_attachments`（#465，引用
-  // disputes 与 users）/ `dispute_evidence_messages`（#465，引用 disputes 与 messages）
-  // 必须在内；`visual_query_images` 与 `visual_search_attempts`（#324 M2）没有外键，
-  // 但同属业务数据，一并清空才算"干净的一轮"。
-  // `listing_image_deletions`（#476）同样没有外键（键指向对象存储里的对象），一并清空，
-  // 免得上一轮留下的待删键在下一轮 worker 回收时被"顺带"删掉。
-  // `feedback`（#463，引用 users）同理必须在内；反馈由用户真实提交产生，seed 不预置。
-  // 漏掉会让 seed 直接失败（实测未列入时报 0A000，不需要该表里真有数据）。
-  // `moderation_model_reviews`（引用 listings 与 listing_moderation_records）：不列它，
-  // TRUNCATE 会因外键直接报 cannot truncate a table referenced in a foreign key constraint。
-  // `subscribe_message_grants` / `subscribe_message_deliveries`（#462，均引用 users）同理；
-  // 两者由真实授权与调度循环产生，seed 不预置。
-  // `chat_moderation_records`（#694 M1，引用 messages / conversations / users）必须在内：
-  // 它引用 messages，不一起 TRUNCATE 会直接撞外键（0A000）。
-  // `wish_moderation_records` 与 `profile_moderation_records`（#694 M5，均引用 users）同理：
-  // 待审记录由真实提交产生，seed 不预置，但必须一起清空。
-  // `review_moderation_records`（#694 M5c，引用 users 与 transactions）同理。
-  // `legacy_media_audit_items`（#694 M8，引用 users）由 inventory 扫描生成，seed 不预置；
-  // 它引用 users 且带唯一 object_key，必须一起清空。
-  // 成长档案、经验账本和装扮解锁记录由业务事件与回填生成，seed 一并清空。
-  await tx.execute(
-    sql`TRUNCATE TABLE ${users}, ${wechatIdentities}, ${loginTickets}, ${sessions}, ${campusEmailVerifications}, ${listings}, ${listingImages}, ${rentalTerms}, ${rentalPausedDates}, ${rentalOrders}, ${rentalDateOccupancies}, ${rentalOrderEvents}, ${rentalHandoverConfirmations}, ${rentalHandoverEvidence}, ${rentalOrderReminders}, ${rentalDisputes}, ${rentalDisputeAttachments}, ${rentalDisputeEvidenceMessages}, ${listingMediaObjects}, ${legacyMediaAuditItems}, ${listingImageDeletions}, ${listingModerationRecords}, ${moderationModelReviews}, ${comments}, ${wishes}, ${embeddings}, ${listingVisualEmbeddings}, ${favorites}, ${follows}, ${userBlocks}, ${listingViewHistory}, ${matches}, ${conversations}, ${messages}, ${chatModerationRecords}, ${wishModerationRecords}, ${profileModerationRecords}, ${reviewModerationRecords}, ${rateLimitEvents}, ${messageMedia}, ${adminAuditLogs}, ${transactionMeetupTokens}, ${transactionReviews}, ${transactionReviewImages}, ${transactions}, ${disputes}, ${disputeAttachments}, ${disputeEvidenceMessages}, ${notifications}, ${jobs}, ${aiPolishRequests}, ${reports}, ${feedback}, ${userRestrictions}, ${recommendationEvents}, ${recommendationRequests}, ${recommendationRequestItems}, ${userInterestProfiles}, ${visualQueryImages}, ${visualSearchAttempts}, ${subscribeMessageGrants}, ${subscribeMessageDeliveries}, ${userGrowthProfiles}, ${userExpLedger}, ${userCosmeticUnlocks}, ${nativeAdSlots}, ${userAdDismissals}`,
-  )
+  // TRUNCATE 清单由最新 migration snapshot 派生（`seed-tables.ts`），新增业务表无需手改这里。
+  // 只保留三张明确不清空的表，理由集中写在 `SEED_KEPT_TABLES` 上。
+  await tx.execute(sql.raw(truncateSql(truncateTableNamesFromMigrations())))
 
   const now = new Date()
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
