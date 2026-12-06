@@ -4,6 +4,7 @@ import {
   type SubscribeMessageGrantReport,
   type SubscribeMessageGrantsResponse,
   type SubscribeMessageKind,
+  type SubscribeMessageRemainingResponse,
 } from '@fish/contracts/subscribe-messages/schema'
 import type { SubscribeMessageTemplatesEnv, WechatEnv } from '@fish/shared/env'
 import type { SubscribeMessageStore } from './store'
@@ -70,6 +71,8 @@ export type SubscribeMessageService = {
     userId: string,
     report: SubscribeMessageGrantReport,
   ): Promise<SubscribeMessageGrantsResponse>
+  /** `GET /me/subscribe-messages/remaining`：能力是否开通 + 各 kind 剩余次数。 */
+  remaining(userId: string): Promise<SubscribeMessageRemainingResponse>
 }
 
 export function createSubscribeMessageService(deps: {
@@ -108,6 +111,17 @@ export function createSubscribeMessageService(deps: {
       // 无论这次加没加，都返回**当前**三个 kind 的剩余次数：端上要靠它显示额度、
       // 也可能紧接着再弹一次授权。
       return { remaining: await deps.store.readRemaining(userId) }
+    },
+
+    async remaining(userId) {
+      // 能力关闭时不返回 DB 里的旧余额（否则"未开通"的用户会看到看似有效的次数）。
+      if (!deps.capability.enabled) {
+        return { enabled: false, remaining: { CHAT: 0, TX: 0, REVIEW: 0 } }
+      }
+      return {
+        enabled: true,
+        remaining: await deps.store.readRemaining(userId),
+      }
     },
   }
 }

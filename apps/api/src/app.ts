@@ -23,6 +23,7 @@ import {
 } from '@fish/db/legacy-media-audit'
 import { isListingImageKeyPendingDeletion } from '@fish/db/listing-image-deletions'
 import type {
+  AiAssistantEnv,
   AiPolishEnv,
   ContentModerationEnv,
   MailTransportEnv,
@@ -55,6 +56,7 @@ import { createAdminModule } from './modules/admin/module'
 import { createAdsRouter } from './modules/ads/router'
 import { createAdsService } from './modules/ads/service'
 import { createAiPolishModule } from './modules/ai/module'
+import { createAssistantModule } from './modules/assistant/module'
 import {
   createDevEmailVerificationProvider,
   createResendEmailVerificationProvider,
@@ -281,6 +283,8 @@ export function createApp(
    * 测试不传 ⇒ 与 worker 的 stub 同名（`STUB_EMBEDDING_MODEL`）。
    */
   recommendationEmbedding: RecommendationEmbeddingModelEnv = { model: STUB_EMBEDDING_MODEL },
+  /** AI 助手上游配置：未设置 `AI_ASSISTANT_TRANSPORT` 时为 null（发消息 503，其余不受影响）。 */
+  assistantEnv: AiAssistantEnv | null = null,
 ) {
   const db = createDb(env.DATABASE_URL)
   const app = new Hono()
@@ -1181,6 +1185,15 @@ export function createApp(
     storage,
   })
   app.route('/', ai.router)
+
+  // AI 助手：根级 `/assistant/*`，整体要求登录。装配在 modules/assistant 内，这里只接线。
+  const assistant = createAssistantModule({
+    db,
+    requireAuth: auth.requireAuth,
+    env: assistantEnv,
+    guard: restrictionGuard,
+  })
+  app.route('/', assistant.router)
 
   // 管理后台（#73）：与普通用户页面 / 普通用户 API 路由隔离。
   // 挂载点为根级 `/admin`；requireAuth（401）与 requireAdmin（403）两道守卫在 admin

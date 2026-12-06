@@ -9,7 +9,8 @@ import {
 /**
  * AI 域 Contract：润色（Issue #141）与图片识别草稿（Issue #735）。
  *
- * 润色不写回结构化事实；识别允许写标题/描述/分类/成色草稿，**价格永远不写回**。
+ * 润色不写回结构化事实；识别允许写标题/描述/分类/成色草稿，并给出**模型估价**
+ * `suggestedPriceCents`（只作为发布页建议价，不直接入库）。
  */
 
 /** 单次返回 1~3 条；"换一条"由客户端从已返回的候选里轮播，不重新请求上游。 */
@@ -78,16 +79,29 @@ export type AiPolishErrorCode = z.infer<typeof AiPolishErrorCodeSchema>
  * 图片识别草稿（Issue #735）。
  *
  * `objectKeys` 保持 1~3 的数组形状以兼容批量上传链路，但服务端**只识别第一个**（Owner 口径
- * 2026-11-27）：其余 key 不读字节、不计费。价格/0 元送不在请求与响应里，没有写回路径。
+ * 2026-11-27）：其余 key 不读字节、不计费。
+ *
+ * 价格：由**模型估价**（Owner 2026-12-05 口径）——模型参考图片品类/成色与常识给出
+ * `suggestedPriceCents`（整数，单位分）；若客户端提供 `originalPriceCents`（用户填的原价），
+ * 作为**上限参考**，估价不得超过它。价格仍是“建议”，只在发布页价格为空时填入。
  */
+/**
+ * 草稿估价上限必须与商品发布的价格上限同口径（`listings/schema` 的 `PriceCentsSchema`
+ * `max(10_000_000)` = ¥100,000），否则模型估价可能填进价格后提交被拒。
+ */
+export const AI_LISTING_DRAFT_PRICE_MAX_CENTS = 10_000_000
+
 export const AiListingDraftRequestSchema = z.strictObject({
   objectKeys: z.array(z.string().min(1)).min(1).max(3),
+  /** 用户填的原价（分），选填；仅作为模型估价的上限参考，不落库。 */
+  originalPriceCents: z.number().int().positive().max(AI_LISTING_DRAFT_PRICE_MAX_CENTS).optional(),
 })
 
 export type AiListingDraftRequest = z.infer<typeof AiListingDraftRequestSchema>
 
 /**
- * 四个字段全部可选：上游只写画面可见的信息，看不清就不写。
+ * 四个内容字段全部可选：上游只写画面可见的信息，看不清就不写。
+ * `suggestedPriceCents` 是**模型估价**（整数分，选填）；有 `originalPriceCents` 时不得超过它。
  * `title` / `description` 复用商品域 schema（2~40 / 1~500）；发布页标题输入上限是 30，
  * 所以草稿服务对 `title` 再按 30 收口（超过即丢弃该字段，不截断）。
  */
@@ -97,8 +111,21 @@ export const AiListingDraftFieldsSchema = z
     description: ListingDescriptionSchema.optional(),
     category: ListingCategorySchema.optional(),
     condition: ListingConditionSchema.optional(),
+    suggestedPriceCents: z
+      .number()
+      .int()
+      .positive()
+      .max(AI_LISTING_DRAFT_PRICE_MAX_CENTS)
+      .optional(),
+    /** 一句折价理由（≤60 字），仅在有 `suggestedPriceCents` 时有意义。 */
+    suggestedPriceReason: z.string().min(1).max(60).optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, { message: '至少返回一个字段' })
+  .refine(
+    (fields) =>
+      fields.suggestedPriceReason === undefined || fields.suggestedPriceCents !== undefined,
+    { message: '折价理由必须伴随估价' },
+  )
 
 export type AiListingDraftFields = z.infer<typeof AiListingDraftFieldsSchema>
 

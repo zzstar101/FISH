@@ -12,10 +12,13 @@ import Taro from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import TopBar from '@/components/top-bar'
+import { fetchListingDraft } from '@/features/ai/api'
 import { useAuthGuard } from '@/features/auth/guard'
 import { createRental, RENTAL_LISTING_STATUS_CHANGED } from '@/features/rental/api'
+import { RENTAL_AI_RECOGNITION_ENABLED } from '@/features/rental/flag'
 import { type PickResult, pickPhotos, uploadListingImage } from '@/features/upload/api'
 import {
+  applyRentalDraft,
   fieldErrorsFromDetails,
   isRentalEligibilityError,
   parseDays,
@@ -60,6 +63,12 @@ export default function RentalPublishPage() {
   const [minDays, setMinDays] = useState<string>(RENTAL_FORM_DEFAULTS.minDays)
   const [maxDays, setMaxDays] = useState<string>(RENTAL_FORM_DEFAULTS.maxDays)
   const [condition, setCondition] = useState<ListingCondition>(RENTAL_FORM_DEFAULTS.condition)
+  /** 成色是否被用户手动选过（默认值非空，需要显式区分「空白」）。 */
+  const [conditionTouched, setConditionTouched] = useState(false)
+  /** AI 识别进行中（按钮禁用/文案）。 */
+  const [drafting, setDrafting] = useState(false)
+  /** 识别落地时读最新表单值，避免用点击瞬间的快照覆盖识别期间的新输入。 */
+  const latestRentalRef = useRef({ title, description, condition, conditionTouched })
 
   /**
    * 已上传的图片。`objectKey` 是 confirm 返回的 final 键（提交时用它），`preview` 是本地
@@ -240,6 +249,38 @@ export default function RentalPublishPage() {
   // 已登录 / 未登录都要能进 —— 未认证的**登录用户**也要看到表单才能被引导去认证。
   if (guard === 'unknown') return null
 
+  // AI 识别（默认关闭；flag 打开后可用）：只填空白字段，不碰日租价/押金/租期。
+  latestRentalRef.current = { title, description, condition, conditionTouched }
+  const openRentalDraft = async () => {
+    const firstKey = objectKeys[0]
+    if (!RENTAL_AI_RECOGNITION_ENABLED || drafting || uploading > 0 || !firstKey) return
+    setDrafting(true)
+    try {
+      const response = await fetchListingDraft({ objectKeys: [firstKey] })
+      if (!aliveRef.current) return
+      const latest = latestRentalRef.current
+      const applied = applyRentalDraft(
+        { title: latest.title, description: latest.description, condition: latest.condition },
+        response.fields,
+        { conditionTouched: latest.conditionTouched },
+      )
+      if (applied.filled.includes('title')) setTitle(applied.state.title)
+      if (applied.filled.includes('description')) setDescription(applied.state.description)
+      if (applied.filled.includes('condition')) {
+        setCondition(applied.state.condition)
+        setConditionTouched(false)
+      }
+      await Taro.showToast({
+        title: applied.filled.length > 0 ? '已填入识别结果' : '已保留你已填写的内容',
+        icon: 'none',
+      })
+    } catch {
+      if (aliveRef.current) await Taro.showToast({ title: '识别失败，请稍后再试', icon: 'none' })
+    } finally {
+      if (aliveRef.current) setDrafting(false)
+    }
+  }
+
   const canSubmit = objectKeys.length > 0 && uploading === 0 && !submitting
 
   return (
@@ -298,6 +339,20 @@ export default function RentalPublishPage() {
           />
           {fieldErrors.title ? <Text className="rp__err">{fieldErrors.title}</Text> : null}
 
+          {RENTAL_AI_RECOGNITION_ENABLED ? (
+            <View className="rp__ai">
+              <View
+                className={`rp__ai-btn${drafting || objectKeys.length === 0 || uploading > 0 ? ' is-off' : ''}`}
+                onClick={openRentalDraft}
+                aria-role="button"
+                aria-label="AI 识别图片填充标题描述成色"
+              >
+                <Text className="rp__ai-btn-text">{drafting ? '识别中…' : 'AI 识别'}</Text>
+              </View>
+              <Text className="rp__ai-note">上传图片后可用，只填空白字段</Text>
+            </View>
+          ) : null}
+
           <Text className="rp__label">描述</Text>
           <Textarea
             className="rp__textarea"
@@ -317,7 +372,10 @@ export default function RentalPublishPage() {
                 key={option.value}
                 className={`rp__chip${condition === option.value ? ' is-on' : ''}`}
                 aria-pressed={condition === option.value}
-                onClick={() => setCondition(option.value)}
+                onClick={() => {
+                  setCondition(option.value)
+                  setConditionTouched(true)
+                }}
               >
                 {option.label}
               </Button>

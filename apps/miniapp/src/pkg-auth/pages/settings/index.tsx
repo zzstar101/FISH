@@ -6,6 +6,7 @@ import { ICONS } from '@/assets/lib-icons'
 import AppVersion from '@/components/app-version'
 import NavBar from '@/components/nav-bar'
 import UserAvatar from '@/components/user-avatar'
+import { isCompanionEnabled, setCompanionEnabled } from '@/features/assistant/preferences'
 import { useAuthGuard } from '@/features/auth/guard'
 import { clearLocalSession, revokeServerSession, useAuth } from '@/features/auth/store'
 import { usePhoneBind } from '@/features/auth/use-phone-bind'
@@ -88,6 +89,8 @@ export default function Settings() {
   const [notifyDeal, setNotifyDeal] = useState(initial.notifyDeal)
   const [notifyNews, setNotifyNews] = useState(initial.notifyNews)
   const [commentPolicy, setCommentPolicy] = useState(initial.commentPolicy)
+  /** AI 伴随点评：本地偏好，关闭后商品详情页不再显示小应气泡。 */
+  const [companionEnabled, setCompanionEnabledLocal] = useState(() => isCompanionEnabled())
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -256,21 +259,21 @@ export default function Settings() {
         {/* ============================ 通用 ============================ */}
         <Text className="st__grouplabel">通用</Text>
         <View className="st__group">
-          <View className="st__row">
+          <View
+            className="st__row"
+            onClick={() => {
+              const next = !(notifyChat || notifyWish || notifyDeal)
+              setNotifyChat(next)
+              setNotifyWish(next)
+              setNotifyDeal(next)
+              persist({ notifyChat: next, notifyWish: next, notifyDeal: next })
+            }}
+          >
             <View className="st__ric">
               <Image className="st__ric-ic" src={ICONS.bellFg} mode="aspectFit" />
             </View>
             <Text className="st__rlabel">通知设置</Text>
-            <View
-              className={`st__sw${notifyChat || notifyWish || notifyDeal ? ' is-on' : ''}`}
-              onClick={() => {
-                const next = !(notifyChat || notifyWish || notifyDeal)
-                setNotifyChat(next)
-                setNotifyWish(next)
-                setNotifyDeal(next)
-                persist({ notifyChat: next, notifyWish: next, notifyDeal: next })
-              }}
-            >
+            <View className={`st__sw${notifyChat || notifyWish || notifyDeal ? ' is-on' : ''}`}>
               <View className="st__sw-knob" />
             </View>
           </View>
@@ -307,22 +310,45 @@ export default function Settings() {
           </View>
         </View>
 
+        {/* ============================ AI 助手 ============================ */}
+        <Text className="st__grouplabel">AI 助手</Text>
+        <View className="st__group">
+          <View
+            className="st__row"
+            onClick={() => {
+              const next = !companionEnabled
+              setCompanionEnabledLocal(next)
+              setCompanionEnabled(next)
+            }}
+          >
+            <View className="st__ric">
+              <Image className="st__ric-ic" src={ICONS.sparkleBrand} mode="aspectFit" />
+            </View>
+            <Text className="st__rlabel">AI 伴随点评</Text>
+            <View className={`st__sw${companionEnabled ? ' is-on' : ''}`}>
+              <View className="st__sw-knob" />
+            </View>
+          </View>
+        </View>
+        <Text className="st__note">关闭后，商品详情页不再显示小应的伴随点评气泡。</Text>
+
         {/* ---- 通知明细（展开后才出现，对应设计稿第 02 帧） ---- */}
         <View className="st__grouplabel">通知设置</View>
         <View className="st__group">
           {notifyRows.map((item) => (
-            <View key={item.key} className="st__row">
+            <View
+              key={item.key}
+              className="st__row"
+              onClick={() => {
+                item.set(!item.value)
+                persist({ [item.key]: !item.value })
+              }}
+            >
               <View className="st__ric">
                 <Image className="st__ric-ic" src={item.icon} mode="aspectFit" />
               </View>
               <Text className="st__rlabel">{item.label}</Text>
-              <View
-                className={`st__sw${item.value ? ' is-on' : ''}`}
-                onClick={() => {
-                  item.set(!item.value)
-                  persist({ [item.key]: !item.value })
-                }}
-              >
+              <View className={`st__sw${item.value ? ' is-on' : ''}`}>
                 <View className="st__sw-knob" />
               </View>
             </View>

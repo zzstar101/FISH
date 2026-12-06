@@ -203,6 +203,15 @@ export default function CustomTabBar() {
    * 新账号的快照重新算。
    */
   const [prevUserId, setPrevUserId] = useState<string | null>(userId)
+  // AI 助手面板打开时：底栏整体禁用点击（页面层由助手遮罩负责），避免发布/切页被误触。
+  const [modalBlocked, setModalBlocked] = useState(false)
+  useEffect(() => {
+    const handler = (visible: boolean) => setModalBlocked(Boolean(visible))
+    Taro.eventCenter.on('assistant-modal', handler)
+    return () => {
+      Taro.eventCenter.off('assistant-modal', handler)
+    }
+  }, [])
   if (prevUserId !== userId) {
     setPrevUserId(userId)
     setBadge(null)
@@ -360,7 +369,7 @@ export default function CustomTabBar() {
   }
 
   return (
-    <View className="tabbar">
+    <View className={`tabbar${modalBlocked ? ' tabbar--blocked' : ''}`}>
       {/*
         选中胶囊：半透明高光层（#686 起不再带实时背景模糊，原因见 index.scss 该规则块注释），
         位置由 `capsuleX`（当前页面路径，首次切入的实例从上一页当前位置起）驱动，

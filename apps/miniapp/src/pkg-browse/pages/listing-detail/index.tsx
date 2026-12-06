@@ -29,6 +29,8 @@ import Taro, {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import { ICONS } from '@/assets/lib-icons'
+import AssistantCompanion from '@/components/assistant-companion'
+import AssistantCompanionBoundary from '@/components/assistant-companion/boundary'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
@@ -2162,6 +2164,13 @@ export default function ListingDetail() {
             </Text>
           </View>
         </View>
+      ) : null}
+
+      {/* 伴随导购：右下角小应气泡（读商品自动点评）；用错误边界兜底，绝不因它把详情页打崩 */}
+      {listing ? (
+        <AssistantCompanionBoundary>
+          <AssistantCompanion listing={listing} />
+        </AssistantCompanionBoundary>
       ) : null}
 
       {/* 回到顶部：抬到底部操作栏上方 */}

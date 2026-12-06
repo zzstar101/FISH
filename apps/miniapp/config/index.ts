@@ -125,6 +125,11 @@ export default defineConfig<'webpack5'>(async (merge) => {
        */
       __RENTAL_ENTRY_ENABLED__: JSON.stringify(process.env.TARO_APP_RENTAL !== '0'),
       /**
+       * 出租发布页 AI 识别开关（默认**关**；后续版本用 `TARO_APP_RENTAL_AI=1` 打开）。
+       * 关闭时不渲染按钮、不请求上游（读取处 `features/rental/flag.ts`）。
+       */
+      __RENTAL_AI_RECOGNITION_ENABLED__: JSON.stringify(process.env.TARO_APP_RENTAL_AI === '1'),
+      /**
        * AI 润色的 mock 兜底门禁（读取处 `src/features/ai/api.ts`）。
        *
        * **只认显式的 `TARO_APP_MOCK=1`**（与 `__DEMO_AUTH__` 取同一个 `mockEnabled`；

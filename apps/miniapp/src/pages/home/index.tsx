@@ -13,6 +13,9 @@ import Taro, {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
+import AssistantEntry, { type AssistantIconAnchor } from '@/components/assistant-entry'
+import AssistantPanel from '@/components/assistant-panel'
+import AssistantSubscribeReminder from '@/components/assistant-subscribe-reminder'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
@@ -744,10 +747,17 @@ export default function Home() {
   const [bannerPageVisible, setBannerPageVisible] = useState(false)
   const [bannerInView, setBannerInView] = useState(true)
   const [bannerManuallyChanged, setBannerManuallyChanged] = useState(false)
+  // AI 助手：悬浮球锚点由 AssistantEntry 回报，传给面板做避让定位。
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const [assistantTyping, setAssistantTyping] = useState(false)
+  const [assistantIconPos, setAssistantIconPos] = useState<AssistantIconAnchor | null>(null)
+  // 每次回到首页自增，让“微信提醒余额不足”气泡重新拉取剩余次数。
+  const [subscribeRefreshKey, setSubscribeRefreshKey] = useState(0)
   const bannerExitAt = useRef(Number.POSITIVE_INFINITY)
   useDidShow(() => {
     setBannerPageVisible(true)
     setBannerManuallyChanged(false)
+    setSubscribeRefreshKey((key) => key + 1)
   })
   useDidHide(() => setBannerPageVisible(false))
 
@@ -1219,6 +1229,21 @@ export default function Home() {
           </View>
         )}
       </View>
+
+      {/* AI 助手：圆形悬浮窗打开悬浮面板（浮在当前页之上，不跳页面） */}
+      <AssistantEntry
+        state={assistantTyping ? 'typing' : 'idle'}
+        elevated={assistantOpen}
+        onPress={() => setAssistantOpen((value) => !value)}
+        onPositionChange={setAssistantIconPos}
+      />
+      <AssistantSubscribeReminder hidden={assistantOpen} refreshKey={subscribeRefreshKey} />
+      <AssistantPanel
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        onSendingChange={setAssistantTyping}
+        iconRect={assistantIconPos}
+      />
 
       {/* 回到顶部：Tab 页抬到底栏上方 */}
       <BackTop show={showTop} onTop={backToTop} bottom="147rpx" />

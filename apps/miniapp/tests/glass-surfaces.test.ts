@@ -192,6 +192,9 @@ const FORBIDDEN_CONTENT_CARDS = [
  */
 const ALLOWED_BACKDROP_RULES: Record<string, string[]> = {
   'components/back-top/index.scss': ['.backtop'],
+  'components/assistant-panel/index.scss': ['.assistant-panel', '.assistant-panel__bar'],
+  'components/assistant-companion/index.scss': ['.assistant-companion__bubble'],
+  'components/assistant-subscribe-reminder/index.scss': ['.assistant-subscribe-reminder__bubble'],
   'components/legal-doc/index.scss': ['.ld__agree'],
   'components/nav-bar/index.scss': ['.navfloat__btn', '.navfloat--glass'],
   'components/top-bar/index.scss': ['.topbar--glass', '.topbar__back'],

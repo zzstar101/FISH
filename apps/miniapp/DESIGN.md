@@ -171,7 +171,7 @@ Taro 配置 `designWidth: 750` 且 `deviceRatio[750] = 1`，因此 **SCSS 里的
 
 - 玻璃层必须**同时**给一个不透明兜底背景（如 `rgba(255,255,255,.72)`），
   不要在玻璃上直接压正文小字。
-- 只用于：底部悬浮 TabBar、吸顶筛选条、悬浮主按钮、底部操作栏、导航栏圆钮。
+- 只用于：底部悬浮 TabBar、吸顶筛选条、悬浮主按钮、底部操作栏、导航栏圆钮。**AI 助手模块为 Owner 明确要求的例外**：聊天窗（`.assistant-panel` / `.assistant-panel__bar`）、伴随点评气泡（`.assistant-companion__bubble`）、微信提醒余额不足气泡（`.assistant-subscribe-reminder__bubble`）同样使用毛玻璃，并已登记进 `tests/glass-surfaces.test.ts` 白名单。
 - 两套配方，别混用：
   - `@include glass` —— 常规玻璃（`--glass-bg` 72% 白、`blur(30px) saturate(180%)`、`--shadow-float`）。
   - `@include glass-bar` —— **底部浮条**（TabBar 与页面底部操作栏共用）：`--glass-bg`（72% 白）作不透明兜底、`blur(30px) saturate(190%)`、带一圈 `inset` 内高光。同屏两条浮条必须是同一种「冰蓝」，所以两处都走这一个 mixin。
@@ -210,7 +210,7 @@ Taro 配置 `designWidth: 750` 且 `deviceRatio[750] = 1`，因此 **SCSS 里的
 历史上有 313 处 `font-size` 写字面量 px（25 种取值，主峰 26px×60、24px×48、20px×46、22px×45），
 与令牌并行成了双轨。守门测试用「字面量债务基线」冻结现状 —— 粒度是**文件 → 取值 → 处数**的多重集，
 与实际情况严格相等才算通过：改值（如把 26px 改成 33px）、跨文件挪动、新增都会报红，
-归位一处就同步下调一处。归位按页面分批推进，基线清零后测试转为硬约束。当前 **242 处 / 44 个文件**。
+归位一处就同步下调一处。归位按页面分批推进，基线清零后测试转为硬约束。当前 **241 处 / 44 个文件**。
 
 比 #628 提交时的 297 处少 6 处，**不是本分支顺带归位了新条目**，而是合并最新 `main` 后 #618 统一默认头像：
 `pkg-auth/pages/settings`、`pkg-auth/pages/verify`、`pkg-browse/pages/user`、`pkg-browse/pages/watchers`、

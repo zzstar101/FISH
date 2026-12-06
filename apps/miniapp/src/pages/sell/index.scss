@@ -298,6 +298,10 @@
 }
 
 .sell__input {
+  display: block;
+  width: 100%;
+  /* 本仓没有全局 border-box：不加这行，height/padding 会把宽度撑出父容器（描述框右侧溢出）。 */
+  box-sizing: border-box;
   height: 96px;
   padding: 0 24px;
   border-radius: 24px;
@@ -328,6 +332,8 @@
 
 .sell__desc-wrap {
   position: relative;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .sell__polish {
@@ -371,7 +377,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: var(--btn-h-sm);
+  height: var(--btn-h-md);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--accent-weak);
@@ -400,7 +406,23 @@
 /* 按钮下方那行浅色说明（#735 验收） */
 .sell__draft-note {
   margin-top: -6px;
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+}
+
+/* AI 估价理由（一句话）：浅色辅助说明，跟随价格显示 */
+.sell__ai-price-note {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--muted-2);
+}
+
+/* 原价是“参考项”不是交付价：降级为次要输入，避免与价格抢主位 */
+.sell__price-row--muted .sell__price-cur,
+.sell__price-row--muted .sell__price-input {
+  font-size: var(--fs-body);
+  font-weight: 600;
   color: var(--muted-2);
 }
 
