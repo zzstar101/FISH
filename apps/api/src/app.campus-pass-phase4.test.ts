@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { ADMIN_ROUTES } from '@fish/contracts/admin/routes'
+import { ADMIN_AD_AUDIT_HEADER, ADMIN_ROUTES } from '@fish/contracts/admin/routes'
 import { AdminAuditLogPageSchema } from '@fish/contracts/admin/schema'
 import { ADS_ROUTES } from '@fish/contracts/ads/routes'
 import {
@@ -123,6 +123,15 @@ test('广告使用审核图片，按位和时间窗排序，登录用户幂等�
   }
 
   expect((await request(ADS_ROUTES.admin)).status).toBe(401)
+  const imagePreview = `${ADS_ROUTES.adminImagePreview}?${new URLSearchParams({ imageObjectKey: key })}`
+  expect((await request(imagePreview)).status).toBe(401)
+  expect((await request(imagePreview, viewer)).status).toBe(403)
+  const approvedPreview = await request(imagePreview, admin)
+  expect(approvedPreview.status).toBe(200)
+  expect(approvedPreview.headers.get('cache-control')).toBe('private, no-store')
+  expect(await approvedPreview.json()).toEqual({
+    imageUrl: `${env.S3_PUBLIC_URL.replace(/\/+$/, '')}/${key}`,
+  })
   expect((await store({}, viewer)).status).toBe(403)
   expect((await request(`${ADS_ROUTES.slots}?placements=splash`)).status).toBe(422)
   for (const override of [
@@ -175,8 +184,15 @@ test('广告使用审核图片，按位和时间窗排序，登录用户幂等�
   expect(legacyAudit.status).toBe(200)
   expect(AdminAuditLogPageSchema.parse(await legacyAudit.json()).items).toEqual([])
 
+  const capableAudit = await app.request(ADMIN_ROUTES.auditLogs, {
+    headers: { cookie: admin.cookie, [ADMIN_AD_AUDIT_HEADER]: '1' },
+  })
+  expect(capableAudit.status).toBe(200)
+  expect(capableAudit.headers.get('cache-control')).toBe('private, no-store')
+  expect(AdminAuditLogPageSchema.parse(await capableAudit.json()).items).toHaveLength(5)
+
   const audit = await request(
-    `${ADMIN_ROUTES.auditLogs}?targetType=NATIVE_AD_SLOT&targetId=${first.id}&includeAdEvents=1`,
+    `${ADMIN_ROUTES.auditLogs}?targetType=NATIVE_AD_SLOT&targetId=${first.id}`,
     admin,
   )
   expect(audit.status).toBe(200)
@@ -190,6 +206,7 @@ test('广告使用审核图片，按位和时间窗排序，登录用户幂等�
   ])
 
   await db.insert(listingImageDeletions).values({ objectKey: key, removedAt: new Date() })
+  expect((await request(imagePreview, admin)).status).toBe(422)
   expect((await visible()).feed_card).toEqual([])
   expect((await visible()).hero_slide).toEqual([])
   await media.delete(key)
@@ -233,6 +250,21 @@ test('热门求购按归一化关键词去重用户，隐藏敏感词、过期�
       ...[one, two, three].map(({ userId }) => ({
         userId,
         keyword: '电话 1234567890',
+        category: 'OTHER' as const,
+      })),
+      ...[one, two, three].map(({ userId }) => ({
+        userId,
+        keyword: '联系 ١٢٣-456-٧٨٩٠',
+        category: 'OTHER' as const,
+      })),
+      ...[one, two, three].map(({ userId }) => ({
+        userId,
+        keyword: '联系 1\uFE0F\u20E32\u115F34567',
+        category: 'OTHER' as const,
+      })),
+      ...[one, two, three].map(({ userId }) => ({
+        userId,
+        keyword: '电话：一二三-四五六七',
         category: 'OTHER' as const,
       })),
     ])

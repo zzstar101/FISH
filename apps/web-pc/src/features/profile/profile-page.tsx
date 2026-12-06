@@ -4,7 +4,6 @@ import { Button } from '@fish/ui/button'
 import { Card } from '@fish/ui/card'
 import { Popover, PopoverContent, PopoverTrigger } from '@fish/ui/popover'
 import { ErrorState, LoadingState } from '@fish/ui/states'
-import { UserAvatar } from '@fish/ui/user-avatar'
 import { Link } from '@tanstack/react-router'
 import {
   Ban,
@@ -28,6 +27,7 @@ import { useState } from 'react'
 import { useAuth } from '../auth/auth-provider'
 import { PhoneRequiredNotice } from '../auth/phone-required-notice'
 import { useLogout } from '../auth/queries'
+import { CampusPassCard } from '../campus-pass/pass-card'
 import { useFavoritesTotal } from '../favorites/queries'
 import { useViewHistoryTotal } from '../view-history/queries'
 import { historyCountLabel } from '../view-history/view'
@@ -73,6 +73,7 @@ function ProfileContent({ ownerId }: { ownerId: string }) {
   // 昵称/签名待审（#694 M5）：公开值仍是 user，待审新值只在这里提示本人。
   // `?? null`：PC 与 API 独立发版，旧 API 没有 pending 字段时页面不许炸。
   const pending = profile.data.pending ?? null
+  const growth = profile.data.growth
 
   async function handleLogout() {
     setLogoutError(null)
@@ -94,53 +95,51 @@ function ProfileContent({ ownerId }: { ownerId: string }) {
         <p className="text-ink-3 text-xs">{user.id === me?.id ? '真实 API · 当前账号' : ''}</p>
       </div>
 
-      <Card className="gap-0 border border-line p-6">
-        <div className="flex items-center gap-6">
-          <UserAvatar avatarUrl={user.avatarUrl} className="size-20" size="xl" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="truncate font-semibold text-2xl">{user.nickname}</h2>
-              {pending !== null ? (
-                <Badge shape="pill" variant="secondary">
-                  审核中
-                </Badge>
-              ) : null}
-              {/* 徽章本身就是认证入口（#380）：未认证时点它去 /verify 完成教育邮箱验证。 */}
-              <Link
-                aria-label={user.authStatus === 'VERIFIED' ? '查看校园认证' : '去完成校园认证'}
-                className="inline-flex items-center gap-1"
-                to="/verify"
-              >
-                {user.authStatus === 'VERIFIED' ? (
-                  <Badge variant="success">已认证</Badge>
-                ) : (
-                  <Badge shape="pill" variant="secondary">
-                    未认证 · 去认证
-                  </Badge>
-                )}
-                <ChevronRight className="size-3.5 text-ink-3" />
-              </Link>
-            </div>
-            {/* 个性签名（#179）：空就不渲染，不留死占位；展示取首行，与小程序口径一致。 */}
-            {user.signature ? (
-              <p className="mt-2 line-clamp-2 text-ink-2 text-sm">
-                {signatureFirstLine(user.signature)}
-              </p>
-            ) : null}
+      <CampusPassCard
+        actions={
+          <Button
+            className="rounded-full bg-white/85 text-ink hover:bg-white"
+            onClick={() => setEditOpen(true)}
+            size="sm"
+            variant="outline"
+          >
+            <Pencil className="size-4" />
+            编辑资料
+          </Button>
+        }
+        avatarUrl={user.avatarUrl}
+        badgeExtra={
+          pending !== null ? (
+            <Badge shape="pill" variant="secondary">
+              审核中
+            </Badge>
+          ) : null
+        }
+        renderVerifyBadge={(badge) => (
+          <Link
+            aria-label={user.authStatus === 'VERIFIED' ? '查看校园认证' : '去完成校园认证'}
+            className="inline-flex items-center gap-1 transition hover:opacity-85"
+            to="/verify"
+          >
+            {badge}
+          </Link>
+        )}
+        verifyLabel={{ verified: '已认证 · 广应科', unverified: '未认证 · 去认证' }}
+        footerExtra={
+          <div className="space-y-1.5 rounded-2xl border border-white/85 bg-white/85 px-4 py-3 text-ink text-sm">
             {pending !== null ? (
-              <p className="mt-2 text-brand text-sm" role="status">
+              <p className="font-medium text-brand" role="status">
                 {`新的${pendingFieldLabels(pending)}正在人工审核，通过后才会对外显示。`}
               </p>
             ) : null}
             {user.phoneBound ? (
-              <p className="mt-2 text-ink-3 text-sm">{`手机号 ${user.maskedPhone ?? '已绑定'}`}</p>
+              <p className="text-ink-2">{`手机号 ${user.maskedPhone ?? '已绑定'}`}</p>
             ) : (
-              // PC 端没有绑定能力（#514），只能给出去小程序绑定的确切路径。
-              <p className="mt-2 flex items-center gap-2 text-ink-3 text-sm">
+              <p className="flex items-center gap-2 text-ink-2">
                 未绑定手机号
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button className="h-auto p-0 text-sm" type="button" variant="link">
+                    <Button className="h-auto p-0 text-sm underline" type="button" variant="link">
                       如何绑定
                     </Button>
                   </PopoverTrigger>
@@ -151,12 +150,29 @@ function ProfileContent({ ownerId }: { ownerId: string }) {
               </p>
             )}
           </div>
-          <Button onClick={() => setEditOpen(true)} variant="outline">
-            <Pencil className="size-4" />
-            编辑资料
-          </Button>
-        </div>
-      </Card>
+        }
+        nickname={user.nickname}
+        pass={
+          growth
+            ? {
+                tier: growth.tier,
+                cardSkin: growth.appearance.equippedCardSkin ?? `skin_lv${growth.tier}`,
+                avatarFrame: growth.appearance.equippedAvatarFrame,
+                title: growth.appearance.equippedTitle,
+                featuredSeller: growth.featuredSeller,
+                creditLevel: growth.credit.level,
+                fulfillmentRate: growth.credit.fulfillmentRate,
+                goodRate: growth.credit.goodRate,
+                progressPercent: growth.progressPercent,
+                nextTierMinExp: growth.nextTierMinExp,
+                totalExp: growth.totalExp,
+              }
+            : null
+        }
+        signature={user.signature ? signatureFirstLine(user.signature) : null}
+        uid={user.uid}
+        verified={user.authStatus === 'VERIFIED'}
+      />
 
       <section aria-label="我的统计" className="grid grid-cols-6 gap-4">
         <StatCard icon={PackageOpen} label="在售商品" value={stats.activeListings} to="/mylist" />

@@ -666,7 +666,11 @@ export function createAdminService({
       const rows = await store.listAuditLogs({
         actorId: query.actorId ? decodePublicId(PUBLIC_ID_PREFIX.user, query.actorId) : undefined,
         action: query.action,
-        includeAdEvents: query.includeAdEvents === '1',
+        includeAdEvents:
+          query.includeAdEvents === '1' ||
+          query.action === 'AD_STATUS_CHANGED' ||
+          query.targetType === 'NATIVE_AD_SLOT' ||
+          targetId?.table === 'native_ad_slots',
         targetType: query.targetType,
         targetId: targetId?.id,
         targetTable: targetId?.table,

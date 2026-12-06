@@ -39,7 +39,7 @@ const RULES: readonly Rule[] = [
   },
 ]
 
-function normalize(value: string): string {
+export function normalizeModerationText(value: string): string {
   return (
     value
       .normalize('NFKC')
@@ -82,11 +82,11 @@ export function moderateContentFields(
 ): ModerationResult {
   const matches: ModerationMatch[] = []
   for (const [field, value] of Object.entries(input) as [ModerationField, string][]) {
-    const normalized = normalize(value)
+    const normalized = normalizeModerationText(value)
     for (const rule of RULES) {
       if (rule.fields && !rule.fields.includes(field)) continue
       for (const term of rule.terms) {
-        if (normalized.includes(normalize(term)))
+        if (normalized.includes(normalizeModerationText(term)))
           matches.push({
             field,
             ruleCode: rule.code,

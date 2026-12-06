@@ -1,4 +1,5 @@
 import { RecommendationMetricsQuerySchema } from '@fish/contracts/admin/recommendation-metrics'
+import { ADMIN_AD_AUDIT_HEADER } from '@fish/contracts/admin/routes'
 import {
   AdminAuditLogsQuerySchema,
   AdminListingsQuerySchema,
@@ -95,8 +96,8 @@ export type AdminRouterOptions = {
    * 注册在 `all('*')` catch-all 之前，否则路径会被吞成 404。
    */
   chatModerationRouter?: Hono<{ Variables: AuthVariables }>
-  /** 许愿墙待审子路由（#694 M5），同样必须在 catch-all 之前挂载。 */
   adsRouter?: Hono<{ Variables: AuthVariables }>
+  /** 许愿墙待审子路由（#694 M5），同样必须在 catch-all 之前挂载。 */
   wishModerationRouter?: Hono<{ Variables: AuthVariables }>
   /** 用户资料待审子路由（#694 M5），同样必须在 catch-all 之前挂载。 */
   profileModerationRouter?: Hono<{ Variables: AuthVariables }>
@@ -444,11 +445,19 @@ export function createAdminRouter(options: AdminRouterOptions) {
   })
 
   router.get('/audit-logs', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
     const parsed = AdminAuditLogsQuerySchema.safeParse(c.req.query())
     if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
 
     try {
-      return c.json(await service.listAuditLogs(parsed.data), 200)
+      return c.json(
+        await service.listAuditLogs({
+          ...parsed.data,
+          includeAdEvents:
+            c.req.header(ADMIN_AD_AUDIT_HEADER) === '1' ? '1' : parsed.data.includeAdEvents,
+        }),
+        200,
+      )
     } catch (error) {
       return toErrorResponse(c, error)
     }
