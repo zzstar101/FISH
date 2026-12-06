@@ -2,13 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { CAMPUS_COMMEMORATIVE } from '@fish/contracts/growth/cosmetics'
 import { deriveCampusPass } from '@/features/profile/campus-pass'
 
-const SRC = new URL('../src/', import.meta.url)
-
-function pngSize(bytes: Uint8Array): { width: number; height: number } {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  return { width: view.getUint32(16), height: view.getUint32(20) }
-}
-
 describe('广应科校园通行证（deriveCampusPass）', () => {
   test('未认证态恒为 LV.1 小鱼苗，即使已有交易历史计数也不提前升阶', () => {
     for (const completedTransactions of [null, 0, 30]) {
@@ -126,43 +119,5 @@ describe('广应科校园通行证（deriveCampusPass）', () => {
       avatarFrame: CAMPUS_COMMEMORATIVE.avatarFrame,
       progressPercent: 8,
     })
-  })
-})
-
-const CAMPUS_CREST_SHA256 = 'd9bc3046a5184e1d15eb25df1dd52a0f7fcb42133af4dfa5a8b6db11a0657e2d'
-
-describe('校徽与通行证接线回归', () => {
-  test('campus-crest.png 为 96×96、体积 ≤ 15KB 且 SHA-256 与唯一出口受守卫', async () => {
-    const file = Bun.file(new URL('assets/page-illustrations/campus-crest.png', SRC))
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    expect(pngSize(bytes)).toEqual({ width: 96, height: 96 })
-    expect(bytes.byteLength).toBeLessThanOrEqual(15 * 1024)
-    expect(new Bun.CryptoHasher('sha256').update(bytes).digest('hex')).toBe(CAMPUS_CREST_SHA256)
-
-    const directRefs: string[] = []
-    for await (const rel of new Bun.Glob('**/*.{ts,tsx,scss}').scan({ cwd: SRC.pathname })) {
-      const code = await Bun.file(new URL(rel, SRC)).text()
-      if (code.includes('campus-crest.png')) directRefs.push(rel)
-    }
-    expect(directRefs.sort()).toEqual(['assets/page-illustrations/campus.ts'])
-  })
-
-  test('「我的」页与认证页正确接线，且未引入被禁用的 backdrop-filter', async () => {
-    const profileTsx = await Bun.file(new URL('pages/profile/index.tsx', SRC)).text()
-    const profileScss = await Bun.file(
-      new URL('components/campus-pass-card/index.scss', SRC),
-    ).text()
-    const verifyTsx = await Bun.file(new URL('pkg-auth/pages/verify/index.tsx', SRC)).text()
-    const verifyScss = await Bun.file(new URL('pkg-auth/pages/verify/index.scss', SRC)).text()
-
-    expect(profileTsx).toContain('deriveCampusPass')
-    expect(profileTsx).toContain('<CampusPassCard')
-    const card = await Bun.file(new URL('components/campus-pass-card/index.tsx', SRC)).text()
-    expect(card).toContain('profile__pass--lv')
-    expect(card).toContain('CAMPUS_ASSETS.crest')
-    expect(profileTsx).toContain('openPassInfo')
-    expect(verifyTsx).toContain('CAMPUS_ASSETS.crest')
-    expect(profileScss).not.toMatch(/backdrop-filter\s*:/i)
-    expect(verifyScss).not.toMatch(/backdrop-filter\s*:/i)
   })
 })

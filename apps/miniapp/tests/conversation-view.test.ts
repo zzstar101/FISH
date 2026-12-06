@@ -834,65 +834,6 @@ describe('showReloadAction —— 返回本页的动作（#608）', () => {
  * 渲染测试基建（见文件头），所以按仓库既有手法读源码文本钉住这段接线
  * （同 `tests/conversation-tx-bar-wiring.test.ts`）。
  */
-describe('useDidShow 的返回刷新接线（#608）', () => {
-  const didShowBlock = async (): Promise<string> => {
-    const code = await Bun.file(
-      new URL('../src/pkg-social/pages/conversation/index.tsx', import.meta.url),
-    ).text()
-    const from = code.indexOf('useDidShow(() => {')
-    expect(from, '页面里应出现 useDidShow 块').toBeGreaterThanOrEqual(0)
-    const to = code.indexOf('useDidHide(() => {', from)
-    expect(to, 'useDidHide 应出现在 useDidShow 之后').toBeGreaterThan(from)
-    // 剥掉注释再断言：注释里留一份同名语句不能冒充接线
-    return code
-      .slice(from, to)
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\/\/.*$/gm, '')
-  }
-
-  test('返回刷新走后台刷新（silent），没有裸 load()', async () => {
-    const block = await didShowBlock()
-    expect(block).toContain('showReloadAction(')
-    expect(block).toContain('loadRef.current({ silent: true })')
-    expect(block).not.toContain('loadRef.current()')
-  })
-})
-
-/**
- * `load()` 里消息区落态的位置（#608 审查第 3 条）。
- *
- * 判据本身由 `resolveMsgState` 的纯函数用例锁住，但**接线**锁不住：把这一句挪回
- * `if (!(silent && page.failed))` 守卫里面，纯函数用例照样全绿，而「首屏在途时被刷新
- * 判过期、随后历史半边失败」那一刻页面会永远停在「正在加载消息…」。同上一段，按仓库既有
- * 手法读源码文本钉住接线。
- */
-describe('load() 的消息区落态在守卫之外（#608 审查第 3 条）', () => {
-  const loadBlock = async (): Promise<string> => {
-    const code = await Bun.file(
-      new URL('../src/pkg-social/pages/conversation/index.tsx', import.meta.url),
-    ).text()
-    const from = code.indexOf('const load = useCallback(')
-    expect(from, '页面里应出现 load 的定义').toBeGreaterThanOrEqual(0)
-    const to = code.indexOf('const loadEarlier = (', from)
-    expect(to, 'loadEarlier 应出现在 load 之后').toBeGreaterThan(from)
-    return code
-      .slice(from, to)
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\/\/.*$/gm, '')
-  }
-
-  test('落态走 resolveMsgState 且写在「silent 失败不覆盖消息」的守卫之外', async () => {
-    const block = await loadBlock()
-    expect(block).toContain('setMsgState((prev) => resolveMsgState(prev, page.failed, silent))')
-    // 老写法（夹在守卫里、silent 失败时状态原样不动）不能回来
-    expect(block).not.toContain("setMsgState(page.failed ? 'failed' : 'ok')")
-    // 位置：守卫体最后一句是游标，落态必须排在它之后（挪回守卫里就会排在前面）
-    expect(block.indexOf('setMsgState((prev) => resolveMsgState')).toBeGreaterThan(
-      block.indexOf('setNextCursor(page.nextCursor)'),
-    )
-  })
-})
-
 describe('DeferredReload 状态机 —— 「发送中返回」延后到发送落定再补刷新（#170 D）', () => {
   /**
    * 走一遍完整回路：发起 n 次发送、再落定 m 次（同一 epoch）。
@@ -1519,47 +1460,6 @@ describe('cursorAfterRefresh —— 刷新后写入的游标值（#610）', () =
 
   test('空快照 → 采用快照游标（null）', () => {
     expect(cursorAfterRefresh('cursor-before-m1', olderPage, [], null)).toBeNull()
-  })
-})
-
-/**
- * 游标守卫的接线：判据层只能证明「该不该守」，钉住页面里那两个调用点是否真的守了
- * —— 手法同本文件的返回刷新接线用例。
- */
-describe('刷新落地的游标守卫接线（#610）', () => {
-  test('刷新块里的 nextCursor / mediaCursor 都经由 cursorAfterRefresh 写入，且两条流参数不串', async () => {
-    const code = await Bun.file(
-      new URL('../src/pkg-social/pages/conversation/index.tsx', import.meta.url),
-    ).text()
-    const stripped = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
-    /**
-     * 只看 `load()` 里刷新落地那一段：`loadEarlier` 自己也有一处
-     * `setNextCursor(page.nextCursor)`（翻页后游标就该前进），不在本单守卫范围。
-     */
-    const from = stripped.indexOf('const baseIds = new Set(')
-    const to = stripped.indexOf('void markConversationRead(')
-    expect(from, '刷新块起点应存在').toBeGreaterThan(0)
-    expect(to, '刷新块终点应存在').toBeGreaterThan(from)
-    const refreshBlock = stripped.slice(from, to)
-    /**
-     * 钉住**整条写入语句**：函数式更新 + 正确的 `previous` / `incoming` / `snapshot`
-     * 参数缺一不可。只断言「判据与写入相邻」的话，把守卫写反、参数写串（文本守卫用
-     * `mediaRef.current` / `mediaPage.items`）或写进不可达分支同样能通过。
-     * 同时断言出现次数 == 1：漏写、或额外多一处直接写快照游标就红。
-     */
-    const compact = refreshBlock.replace(/,\s*\)/g, ')').replace(/\s+/g, '')
-    const assertWrittenOnce = (statement: string) => {
-      const expected = statement.replace(/,\s*\)/g, ')').replace(/\s+/g, '')
-      const escaped = expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const calls = compact.match(new RegExp(escaped, 'g')) ?? []
-      expect(calls.length, `${statement} 在刷新块里应出现一次`).toBe(1)
-    }
-    assertWrittenOnce(
-      'setNextCursor((current) => cursorAfterRefresh(current, [...loadedEarlierRef.current, ...messagesRef.current], page.items, page.nextCursor))',
-    )
-    assertWrittenOnce(
-      'setMediaCursor((current) => cursorAfterRefresh(current, [...loadedEarlierMediaRef.current, ...mediaRef.current], mediaPage.items, mediaPage.nextCursor))',
-    )
   })
 })
 

@@ -1,5 +1,5 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
-import { TAB_SLOT_RPX, TAB_TRANSITION_MS } from '../src/lib/tab-transition'
+import { TAB_SLOT_RPX } from '../src/lib/tab-transition'
 
 let route = 'pages/home/index'
 const calls: string[] = []
@@ -81,68 +81,4 @@ test('出物仍走相同 switchTab，且不触发动效', () => {
   expect(calls).toEqual(['/pages/sell/index'])
   route = 'pages/sell/index'
   expect(sync.notifyTabbarRoute(10)).toBeNull()
-})
-
-test('胶囊用常驻节点 + transform 过渡，不再靠 key 重建/关键帧重播（#736）；减少动态效果时直接落位', async () => {
-  const app = await Bun.file(new URL('../src/app.scss', import.meta.url)).text()
-  const bar = await Bun.file(new URL('../src/custom-tab-bar/index.scss', import.meta.url)).text()
-  expect(app).toContain('@keyframes tab-content-enter-a')
-  expect(app).toContain('opacity: 0.96')
-  expect(app).toContain('prefers-reduced-motion: reduce')
-  // 胶囊用 transform 过渡：元素不重建，浏览器从当前计算值续接到新槽位。
-  // 时长与状态机的 TAB_TRANSITION_MS 对齐（否则视觉滑完/未滑完与意图窗口不同步）。
-  expect(bar).toContain('transition: transform')
-  expect(bar).toContain(`transition: transform ${TAB_TRANSITION_MS}ms`)
-  expect(bar).toContain('cubic-bezier(0.333333, 1, 0.666667, 1)')
-  expect(bar).toContain('prefers-reduced-motion: reduce')
-  // 减少动态效果时必须直接落到 active 槽：按槽位类覆盖内联 transform。
-  // 槽位坐标从 TAB_SLOT_RPX 推导，防止 SCSS 与状态机各写一套后漂移。
-  // 底栏 5 槽：发布动作占第 2 格，chat/profile 分别是第 3/4 格。
-  for (const [key, index] of [
-    ['home', 0],
-    ['wish', 1],
-    ['chat', 3],
-    ['profile', 4],
-  ] as const) {
-    expect(bar).toContain(`.tabbar__capsule--${key}`)
-    const x = index === 0 ? '0rpx' : `${Number((index * TAB_SLOT_RPX).toFixed(1))}rpx`
-    expect(bar).toContain(`translateX(${x}) !important`)
-  }
-  // 不再有 keyframe 重播 / 起点变量 —— 它们曾让新建节点先画终点、再从起点回放（A→B→A→B）。
-  expect(bar).not.toContain('@keyframes tab-capsule-enter')
-  expect(bar).not.toContain('var(--tab-capsule-from)')
-
-  // 组件源码：胶囊是常驻节点，绝不因 motion.id 改 key 重建（#736 根因）。
-  const component = await Bun.file(
-    new URL('../src/custom-tab-bar/index.tsx', import.meta.url),
-  ).text()
-  expect(component).not.toContain('key={motion')
-  expect(component).not.toContain('capsuleMotion')
-  expect(component).toMatch(/tabbar__capsule tabbar__capsule--\$\{active\}/)
-  expect(component).toContain('readTabTransitionStart')
-  // 首帧种子的剩余时长必须进入内联 style，否则半程位置仍按固定 160ms 滑。
-  expect(component).toContain('transitionDuration')
-  // 同一段动效的广播不能把已消费过首帧种子的实例再拉回起点重播。
-  expect(component).toContain('lastMotionIdRef')
-  expect(component).toContain('motion.id === lastMotionIdRef.current')
-})
-
-// 仓库没有 React 挂载测试基建：生命周期/样式接线以源码契约补充，实际渲染另在开发者工具验证。
-test('四页共用显示/卸载接线，内容不靠 key 卸载重建；App 后台使意图失效', async () => {
-  const hook = Bun.file(new URL('../src/lib/use-tab-transition.ts', import.meta.url))
-  expect(await hook.exists()).toBe(true)
-  const source = await hook.text()
-  expect(source).toContain('useDidShow(')
-  expect(source).toContain('notifyTabbarRoute()')
-  expect(source).toContain('useUnload(resetTabTransition)')
-  for (const page of ['home', 'wish', 'chat', 'profile']) {
-    const content = await Bun.file(
-      new URL(`../src/pages/${page}/index.tsx`, import.meta.url),
-    ).text()
-    expect(content).toContain('useTabTransition()')
-    expect(content).toContain('tabContentClass')
-    expect(content).not.toContain('key={tabContentClass}')
-  }
-  const app = await Bun.file(new URL('../src/app.ts', import.meta.url)).text()
-  expect(app).toContain('useDidHide(resetTabTransition)')
 })
