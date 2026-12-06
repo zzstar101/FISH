@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
-    "generate": "bun --env-file=../../.env --preload ./scripts/utc8-timestamp-prefix.ts ./node_modules/drizzle-kit/bin.cjs generate",
+    "generate": "bun --env-file=../../.env --preload ./scripts/utc8-timestamp-prefix.ts ./node_modules/drizzle-kit/bin.cjs generate && bun ./scripts/write-migration-history-lock.ts",
+    "lock-history": "bun ./scripts/write-migration-history-lock.ts",
     "backfill:growth": "bun --env-file=../../.env src/backfill-growth.ts",
     "migrate": "bun --env-file=../../.env src/migrate.ts",
     "studio": "bun --env-file=../../.env drizzle-kit studio",

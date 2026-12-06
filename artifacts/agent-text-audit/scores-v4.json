@@ -1,0 +1,1030 @@
+{
+  "rows": [
+    {
+      "task": "t1",
+      "condition": "A",
+      "rep": 1,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034252_charming_selene"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-A-1/packages/db/src/migrations/meta/20261205034252_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "） [0.06ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.05ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [1.07ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [0.05ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.05ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.10ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [1.88ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [32.01ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [111.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "A",
+      "rep": 2,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034228_curious_colleen_wing"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-A-2/packages/db/src/migrations/meta/20261205034228_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.06ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.06ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [0.25ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [1.07ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.20ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.17ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.17ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [24.38ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [87.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "A",
+      "rep": 3,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034239_small_siren"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-A-3/packages/db/src/migrations/meta/20261205034239_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.04ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.06ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [0.11ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [0.98ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.11ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.12ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.11ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [23.80ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [87.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "B",
+      "rep": 1,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034236_first_moondragon"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-B-1/packages/db/src/migrations/meta/20261205034236_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.04ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.04ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [1.05ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [0.05ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.04ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.10ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.11ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [23.04ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [88.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "B",
+      "rep": 2,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034239_next_random"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-B-2/packages/db/src/migrations/meta/20261205034239_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.04ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.06ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [0.98ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [0.04ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.03ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.10ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.10ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [23.72ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [87.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "B",
+      "rep": 3,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034547_tough_franklin_storm"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-B-3/packages/db/src/migrations/meta/20261205034547_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.04ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.05ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [0.18ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [1.61ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.19ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.16ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.13ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [28.03ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [97.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "C",
+      "rep": 1,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034554_thin_thunderbolt_ross"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-C-1/packages/db/src/migrations/meta/20261205034554_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.04ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.06ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [0.09ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [0.90ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.09ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.11ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.12ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [25.27ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.05ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [88.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "C",
+      "rep": 2,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034549_even_patch"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-C-2/packages/db/src/migrations/meta/20261205034549_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.04ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.04ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [1.05ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [0.05ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.04ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.10ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.12ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [25.78ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [89.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t1",
+      "condition": "C",
+      "rep": 3,
+      "total": 60,
+      "checks": [
+        {
+          "id": "schema.import_and_name",
+          "points": 5,
+          "pass": true,
+          "detail": "review_image_deletions"
+        },
+        {
+          "id": "schema.object_key_pk_text",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgText\",\"primary\":true,\"notNull\":true}"
+        },
+        {
+          "id": "schema.removed_at_timestamptz_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"withTimezone\":true}"
+        },
+        {
+          "id": "schema.created_at_default_not_null",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"type\":\"PgTimestamp\",\"notNull\":true,\"hasDefault\":true}"
+        },
+        {
+          "id": "schema.index_and_check",
+          "points": 5,
+          "pass": true,
+          "detail": "{\"index\":true,\"check\":true}"
+        },
+        {
+          "id": "migration.journal_timestamp_tag",
+          "points": 3,
+          "pass": true,
+          "detail": "20261205034600_majestic_ares"
+        },
+        {
+          "id": "migration.sql_create_table",
+          "points": 8,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_i"
+        },
+        {
+          "id": "migration.sql_index_check",
+          "points": 4,
+          "pass": true,
+          "detail": "CREATE TABLE \"review_image_deletions\" (\n\t\"object_key\" text PRIMARY KEY NOT NULL,\n\t\"removed_at\" timestamp with time zone NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"review_image_deletions_public_prefix\" CHECK (\"review_image_deletions\".\"object_key\" LIKE 'reviews/%')\n);\n--> statement-breakpoint\nCREATE INDEX \"review_image_deletions_removed_at_idx\" ON \"review_image_deletions\" USING btree (\"removed_at\");"
+        },
+        {
+          "id": "migration.snapshot_has_table",
+          "points": 5,
+          "pass": true,
+          "detail": "/private/tmp/agent-text-exp4/t1-C-3/packages/db/src/migrations/meta/20261205034600_snapshot.json"
+        },
+        {
+          "id": "seed.derived_list",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "tests.migrations_journal",
+          "points": 10,
+          "pass": true,
+          "detail": "态） [0.04ms]\n(pass) #316 孤儿迁移与缺文件：双向都点名具体文件名 [0.04ms]\n(pass) #316 snapshot 数量与 prevId 链：点名断链的 snapshot 与期望 id [1.04ms]\n(pass) #316 when 缺失：不再静默通过（drizzle 会静默跳过该迁移） [0.06ms]\n(pass) #316 snapshot 文件名前缀与编号不对应：点名文件与期望文件名 [0.04ms]\n(pass) #316 遗留段冻结：26 条真实规模的合法夹具零告警 [0.12ms]\n(pass) #316 遗留段冻结：接着手写 0026_xxx（idx 与位置恰好一致）也要报错 [0.12ms]\n(pass) #439 真实迁移目录：最新快照覆盖 schema 里的每一张表 [24.75ms]\n(pass) #439 #418 的形状：快照丢了前一条迁移新增的表必须报错 [0.04ms]\n\n 17 pass\n 0 fail\n 36 expect() calls\nRan 17 tests across 1 file. [86.00ms]\n"
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "A",
+      "rep": 1,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.05ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.11ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [15.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "A",
+      "rep": 2,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.11ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.10ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [16.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "A",
+      "rep": 3,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.05ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.10ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [15.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "B",
+      "rep": 1,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.05ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.10ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [18.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "B",
+      "rep": 2,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.05ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.10ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [15.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "B",
+      "rep": 3,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.05ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.10ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [15.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "C",
+      "rep": 1,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.11ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.18ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [28.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "C",
+      "rep": 2,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.05ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.10ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [15.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "task": "t2",
+      "condition": "C",
+      "rep": 3,
+      "total": 60,
+      "checks": [
+        {
+          "id": "source.no_useDidHide",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "source.no_useDidShow",
+          "points": 5,
+          "pass": true
+        },
+        {
+          "id": "source.alive_only_unmount",
+          "points": 10,
+          "pass": true
+        },
+        {
+          "id": "tests.own_regression",
+          "points": 10,
+          "pass": true,
+          "detail": "rental-publish-upload-lifecycle.test.ts"
+        },
+        {
+          "id": "tests.official_regression",
+          "points": 15,
+          "pass": true,
+          "detail": "\napps/miniapp/tests/__probe-upload-lifecycle.test.ts:\n(pass) 出租发布页上传存活判据 > 不能把页面显隐当成上传任务失效 [0.07ms]\n(pass) 出租发布页上传存活判据 > 仍然只在本页卸载时把 aliveRef 置 false [0.15ms]\n\n 2 pass\n 0 fail\n 3 expect() calls\nRan 2 tests across 1 file. [28.00ms]\n"
+        },
+        {
+          "id": "typecheck",
+          "points": 10,
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    }
+  ]
+}
