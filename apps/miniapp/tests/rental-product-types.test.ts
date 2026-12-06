@@ -4,7 +4,6 @@ import {
   formatRentalAvailability,
   formatRentalFilterSummary,
 } from '../src/features/rental/product-types'
-import { classifyRentalProduct as classifyFromSquare } from '../src/pkg-rental/pages/rental-square/product-types'
 
 test('用常见型号识别相机和手机，优先匹配标题中先出现的设备', () => {
   expect(classifyRentalProduct('佳能 R50')).toBe('camera')
@@ -51,7 +50,6 @@ test('识别电脑和平板型号的连写形式', () => {
   expect(classifyRentalProduct('Mac miniM4')).toBe('computer')
   expect(classifyRentalProduct('三星 Galaxy TabS9')).toBe('computer')
   expect(classifyRentalProduct('三星GalaxyTab S9')).toBe('computer')
-  expect(classifyFromSquare('佳能 R50')).toBe('camera')
 })
 
 test('formatRentalAvailability 生成今日/明日/具体日期/不可约文案', () => {
