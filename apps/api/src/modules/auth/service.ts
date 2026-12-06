@@ -30,12 +30,17 @@ export function createAuthService(deps: {
   const cacheTtlMs = deps.viewerCacheTtlMs ?? 0
   const now = deps.now ?? (() => Date.now())
   const viewerCache = new Map<string, CachedViewer>()
+  // 单调递增失效代次：任意 logout / invalidateUser / invalidateAll 都会推进代次，
+  // 正在飞行中的旧 loadViewer 读库返回时若发现代次已前进，绝不把陈旧快照写回缓存。
+  let invalidationGen = 0
 
   function invalidateTokenHash(tokenHash: string): void {
+    invalidationGen += 1
     viewerCache.delete(tokenHash)
   }
 
   function invalidateUser(userId: string): void {
+    invalidationGen += 1
     if (viewerCache.size === 0) return
     for (const [key, entry] of viewerCache) {
       if (entry.userId === userId) viewerCache.delete(key)
@@ -43,6 +48,7 @@ export function createAuthService(deps: {
   }
 
   function invalidateAll(): void {
+    invalidationGen += 1
     viewerCache.clear()
   }
 
@@ -51,8 +57,9 @@ export function createAuthService(deps: {
     userId: string,
     viewer: { me: Me; accountStatus: AccountDeletionState },
     sessionExpiresAt: number,
+    lookupGen: number,
   ): void {
-    if (cacheTtlMs <= 0) return
+    if (cacheTtlMs <= 0 || lookupGen !== invalidationGen) return
     const expiresAt = Math.min(now() + cacheTtlMs, sessionExpiresAt)
     if (expiresAt <= now()) return
     if (viewerCache.size >= VIEWER_CACHE_MAX_ENTRIES && !viewerCache.has(tokenHash)) {
@@ -65,8 +72,14 @@ export function createAuthService(deps: {
   return {
     async logout(token: string | undefined): Promise<void> {
       if (token) {
-        invalidateTokenHash(hashSessionToken(token))
-        await sessions.revoke(token)
+        const tokenHash = hashSessionToken(token)
+        invalidateTokenHash(tokenHash)
+        try {
+          await sessions.revoke(token)
+        } finally {
+          // 撤销落库后再清并推进一次代次：堵住在 revoke 提交前起飞的并发 loadViewer 回填已撤销会话。
+          invalidateTokenHash(tokenHash)
+        }
       }
     },
 
@@ -148,13 +161,14 @@ export function createAuthService(deps: {
       }
     }
 
+    const lookupGen = invalidationGen
     if (typeof sessions.resolveWithUser === 'function') {
       const resolved = await sessions.resolveWithUser(token)
       if (!resolved) return null
       const row = resolved.user
       if (row.accountStatus === 'DELETED') return null
       const viewer = { me: toMe(row), accountStatus: row.accountStatus }
-      putCache(tokenHash, row.id, viewer, resolved.expiresAt.getTime())
+      putCache(tokenHash, row.id, viewer, resolved.expiresAt.getTime(), lookupGen)
       return viewer
     }
 
@@ -166,7 +180,7 @@ export function createAuthService(deps: {
     if (!row) return null
     if (row.accountStatus === 'DELETED') return null
     const viewer = { me: toMe(row), accountStatus: row.accountStatus }
-    putCache(tokenHash, row.id, viewer, Number.POSITIVE_INFINITY)
+    putCache(tokenHash, row.id, viewer, Number.POSITIVE_INFINITY, lookupGen)
     return viewer
   }
 }

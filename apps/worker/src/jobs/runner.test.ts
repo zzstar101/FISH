@@ -63,9 +63,31 @@ describe('worker runner', () => {
     expect(elapsed).toBeLessThan(180)
   })
 
+  test('drainQueueBatch 遵守 maxJobs 上限，持续负载下把控制权交回调度循环而不饿死周期任务', async () => {
+    let nextId = 0
+    const queue = {
+      async runOnce(): Promise<RunOutcome | null> {
+        const id = `job-${nextId++}`
+        await Bun.sleep(2)
+        return { id, type: 'MATCH_LISTING', status: 'DONE', lastError: null }
+      },
+    }
+
+    // 队列永不返回 null（模拟持续高负载），单轮排空必须在 maxJobs 处返回
+    const firstBatch = await drainQueueBatch(queue, { concurrency: 4, maxJobs: 10 })
+    expect(firstBatch).toBe(10)
+    expect(nextId).toBe(10)
+
+    const secondBatch = await drainQueueBatch(queue, { concurrency: 4, maxJobs: 6 })
+    expect(secondBatch).toBe(6)
+    expect(nextId).toBe(16)
+  })
+
   test('createScheduleDispatcher 防止同一周期任务重叠执行并隔离异常', async () => {
     let clockMs = 1000
     let runs = 0
+    let failingRuns = 0
+    let shouldFail = true
     let release!: () => void
 
     const dispatcher = createScheduleDispatcher(
@@ -80,29 +102,47 @@ describe('worker runner', () => {
             })
           },
         },
+        {
+          intervalMs: 100,
+          lastRunAt: 0,
+          run: async () => {
+            failingRuns += 1
+            if (shouldFail) throw new Error('schedule boom')
+          },
+        },
       ],
       () => clockMs,
     )
 
     const first = dispatcher.tick()
-    expect(first).toHaveLength(1)
+    expect(first).toHaveLength(2)
+
+    // 间隔已过但慢任务仍在运行，慢任务不能重入
+    clockMs = 2000
+    // 等失败任务先结算（不会抛出未捕获拒绝），此时只剩慢任务在飞
+    await first[1]
+    expect(failingRuns).toBe(1)
     expect(dispatcher.inFlightCount()).toBe(1)
 
-    // 间隔已过但上一轮仍在运行，不能重入
-    clockMs = 2000
-    expect(dispatcher.tick()).toHaveLength(0)
+    // 失败任务在异常被隔离且释放运行态后，下次到达间隔可正常恢复派发；慢任务仍被防重入挡住
+    shouldFail = false
+    const recovery = dispatcher.tick()
+    expect(recovery).toHaveLength(1)
+    await Promise.all(recovery)
+    expect(failingRuns).toBe(2)
     expect(runs).toBe(1)
 
     release()
     await Promise.all(first)
     expect(dispatcher.inFlightCount()).toBe(0)
 
-    // 结束后再次到达间隔即可重新触发
+    // 慢任务结束后再次到达间隔即可重新触发
     clockMs = 2200
     const second = dispatcher.tick()
-    expect(second).toHaveLength(1)
+    expect(second).toHaveLength(2)
     expect(runs).toBe(2)
     release()
     await Promise.all(second)
+    expect(failingRuns).toBe(3)
   })
 })

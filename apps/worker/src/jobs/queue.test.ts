@@ -534,3 +534,81 @@ test('并发领取：同实体存在就绪或运行中的 EMBED_LISTING 时 MATC
     await isolated.delete(jobs).where(sql`${jobs.id} IN (${embedA}, ${matchA}, ${matchB})`)
   }
 })
+
+test('并发领取：同实体已有 RUNNING 的 MATCH_LISTING / MATCH_WISH 时新 PENDING MATCH_* 让位', async () => {
+  const isolated = await scratchDb()
+  const listingA = newId()
+  const listingB = newId()
+  const wishA = newId()
+  const runningMatchA = newId()
+  const pendingMatchA = newId()
+  const pendingMatchB = newId()
+  const runningWishA = newId()
+  const pendingWishA = newId()
+
+  await isolated.insert(jobs).values([
+    {
+      id: runningMatchA,
+      type: 'MATCH_LISTING',
+      status: 'RUNNING',
+      lockedAt: new Date(),
+      payload: jsonParam({ listingId: listingA }),
+      runAt: new Date('2000-01-01T00:00:00Z'),
+    },
+    {
+      id: pendingMatchA,
+      type: 'MATCH_LISTING',
+      status: 'PENDING',
+      payload: jsonParam({ listingId: listingA }),
+      runAt: new Date('2000-01-01T00:00:01Z'),
+    },
+    {
+      id: runningWishA,
+      type: 'MATCH_WISH',
+      status: 'RUNNING',
+      lockedAt: new Date(),
+      payload: jsonParam({ wishId: wishA }),
+      runAt: new Date('2000-01-01T00:00:00Z'),
+    },
+    {
+      id: pendingWishA,
+      type: 'MATCH_WISH',
+      status: 'PENDING',
+      payload: jsonParam({ wishId: wishA }),
+      runAt: new Date('2000-01-01T00:00:01Z'),
+    },
+    {
+      id: pendingMatchB,
+      type: 'MATCH_LISTING',
+      status: 'PENDING',
+      payload: jsonParam({ listingId: listingB }),
+      runAt: new Date('2000-01-01T00:00:02Z'),
+    },
+  ])
+
+  const queue = createJobQueue(isolated, { handlers: {} })
+
+  try {
+    // 跳过已有同实体 RUNNING 的 MATCH_LISTING(A) 与 MATCH_WISH(A)，直接领走不同实体的 MATCH_LISTING(B)
+    const first = await queue.claimNext()
+    expect(first?.id).toBe(pendingMatchB)
+
+    // 两项同实体 RUNNING 未结束前，不能并发领走新的 MATCH_*
+    expect(await queue.claimNext()).toBeNull()
+
+    // 旧 MATCH_* 结束后，新 PENDING MATCH_* 依次恢复可领
+    await isolated
+      .update(jobs)
+      .set({ status: 'DONE', lockedAt: null })
+      .where(sql`${jobs.id} IN (${runningMatchA}, ${runningWishA})`)
+
+    const nextIds = [await queue.claimNext(), await queue.claimNext()].map((j) => j?.id).sort()
+    expect(nextIds).toEqual([pendingMatchA, pendingWishA].sort())
+  } finally {
+    await isolated
+      .delete(jobs)
+      .where(
+        sql`${jobs.id} IN (${runningMatchA}, ${pendingMatchA}, ${pendingMatchB}, ${runningWishA}, ${pendingWishA})`,
+      )
+  }
+})

@@ -165,15 +165,15 @@ function toVisualExecRows<T>(result: unknown): T[] {
 }
 
 type VisualAnnRow = {
-  id: string | null
-  distance: number | string | null
-  ann_count: number | string
+  id: string
+  distance: number | string
 }
 
 /**
  * 视觉 Top-K 召回（HNSW + iterative_scan 两阶段自适应）：
  * 1. 先走单表 HNSW 索引（`listing_visual_embeddings_embedding_hnsw_idx`），对过采样候选复核封面新鲜度与结构化过滤；
- * 2. 若过滤极窄导致结果不足 `limit` 且第一阶段打满过采样上限，再回落精确查询以保证零漏召。
+ * 2. 若过滤后仍不足 `limit` 条（无论因过滤窄、存量少还是 `iterative_scan` 触达 `hnsw.max_scan_tuples`），
+ *    一律回落精确查询以保证零漏召。
  */
 export async function topKSimilarListingsByVisual(
   db: Db,
@@ -196,37 +196,22 @@ export async function topKSimilarListingsByVisual(
         WHERE ${listingVisualEmbeddings.model} = ${query.model}
         ORDER BY ${listingVisualEmbeddings.embedding} <=> ${vector}::vector
         FETCH FIRST ${sql.raw(String(overfetch))} ROWS WITH TIES
-      ),
-      matched AS (
-        SELECT ${listings.id} AS id, ann.distance AS distance
-        FROM ann
-        INNER JOIN ${listings} ON ${listings.id} = ann.id
-        INNER JOIN ${listingImages}
-          ON ${listingImages.listingId} = ${listings.id} AND ${listingImages.sortOrder} = 0
-        WHERE ann.source_object_key = ${listingImages.objectKey}
-          ${filterSql}
-        ORDER BY ann.distance ASC, ${listings.id} ASC
-        LIMIT ${query.limit}
       )
-      SELECT
-        (SELECT count(*)::int FROM ann) AS ann_count,
-        matched.id AS id,
-        matched.distance AS distance
-      FROM (SELECT 1) AS _probe
-      LEFT JOIN matched ON TRUE
+      SELECT ${listings.id} AS id, ann.distance AS distance
+      FROM ann
+      INNER JOIN ${listings} ON ${listings.id} = ann.id
+      INNER JOIN ${listingImages}
+        ON ${listingImages.listingId} = ${listings.id} AND ${listingImages.sortOrder} = 0
+      WHERE ann.source_object_key = ${listingImages.objectKey}
+        ${filterSql}
+      ORDER BY ann.distance ASC, ${listings.id} ASC
+      LIMIT ${query.limit}
     `)
     return toVisualExecRows<VisualAnnRow>(result)
   })
 
-  const annCount = Number(annRows[0]?.ann_count ?? 0)
-  const matched = annRows
-    .filter(
-      (row): row is { id: string; distance: number | string; ann_count: number | string } =>
-        row.id !== null,
-    )
-    .map((row) => ({ id: row.id, distance: Number(row.distance) }))
-
-  if (matched.length >= query.limit || annCount < overfetch) {
+  const matched = annRows.map((row) => ({ id: row.id, distance: Number(row.distance) }))
+  if (matched.length >= query.limit) {
     return matched
   }
 

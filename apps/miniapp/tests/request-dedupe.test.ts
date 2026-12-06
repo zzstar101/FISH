@@ -4,6 +4,7 @@ type TaroRequestCall = {
   url: string
   method: string
   enableHttp2?: boolean
+  timeout?: number
 }
 
 const calls: TaroRequestCall[] = []
@@ -14,11 +15,17 @@ mock.module('@tarojs/taro', () => ({
     getStorageSync: () => '',
     setStorageSync: () => {},
     removeStorageSync: () => {},
-    request: async (opts: { url: string; method?: string; enableHttp2?: boolean }) => {
+    request: async (opts: {
+      url: string
+      method?: string
+      enableHttp2?: boolean
+      timeout?: number
+    }) => {
       calls.push({
         url: opts.url,
         method: opts.method ?? 'GET',
         enableHttp2: opts.enableHttp2,
+        timeout: opts.timeout,
       })
       if (releaseRequest !== null) {
         const wait = new Promise<void>((resolve) => {
@@ -80,5 +87,24 @@ describe('miniapp lib/request HTTP/2 与并发 GET 去重', () => {
     const g2 = apiRequest('/listings/lst_1', { dedupe: false })
     await Promise.all([g1, g2])
     expect(calls).toHaveLength(4)
+  })
+
+  test('不同 timeout 的并发 GET 不共享在途 Promise；与默认 15s 相同的显式 timeout 仍可合并', async () => {
+    calls.length = 0
+    releaseRequest = () => {}
+
+    const shortReq = apiRequest('/listings/lst_2', { timeout: 5_000 })
+    const longReq = apiRequest('/listings/lst_2', { timeout: 25_000 })
+    expect(calls).toHaveLength(2)
+    expect(calls.map((c) => c.timeout)).toEqual([5_000, 25_000])
+
+    const defaultA = apiRequest('/listings/lst_3')
+    const defaultB = apiRequest('/listings/lst_3', { timeout: 15_000 })
+    expect(calls).toHaveLength(3)
+    expect(calls[2]?.timeout).toBe(15_000)
+
+    releaseRequest?.()
+    releaseRequest = null
+    await Promise.all([shortReq, longReq, defaultA, defaultB])
   })
 })

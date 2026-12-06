@@ -83,4 +83,78 @@ describe('createAuthService viewer cache & single-JOIN resolveWithUser', () => {
     await service.loadViewer('tok-a')
     expect(resolveCalls).toBe(4)
   })
+
+  test('并发失效竞态：在途 loadViewer 在 invalidateUser 或 logout 之后返回时不会把陈旧结果写回缓存', async () => {
+    const userId = newId()
+    const nowMs = 20_000
+    let resolveCalls = 0
+    let currentRow: typeof users.$inferSelect | null = makeUserRow(userId, { nickname: '旧昵称' })
+    let releaseStaleLookup: (() => void) | null = null
+
+    const sessions = {
+      resolve: async () => {
+        throw new Error('should use resolveWithUser')
+      },
+      resolveWithUser: async () => {
+        resolveCalls += 1
+        const snapshot = currentRow
+        if (releaseStaleLookup !== null) {
+          await new Promise<void>((resolve) => {
+            const prev = releaseStaleLookup
+            releaseStaleLookup = () => {
+              prev?.()
+              resolve()
+            }
+          })
+        }
+        return snapshot ? { user: snapshot, expiresAt: new Date(nowMs + 60_000) } : null
+      },
+      revoke: async () => {
+        currentRow = null
+      },
+      create: async () => {
+        throw new Error('unused')
+      },
+      createWith: async () => {
+        throw new Error('unused')
+      },
+    } as unknown as Sessions
+
+    const service = createAuthService({
+      db: {} as never,
+      sessions,
+      viewerCacheTtlMs: 3_000,
+      now: () => nowMs,
+    })
+
+    // 场景 1：loadViewer 读库途中发生资料变更并触发 invalidateUser
+    releaseStaleLookup = () => {}
+    const inFlightProfile = service.loadViewer('tok-race')
+    currentRow = makeUserRow(userId, { nickname: '新昵称' })
+    service.invalidateUser(userId)
+
+    releaseStaleLookup?.()
+    releaseStaleLookup = null
+    const staleResult = await inFlightProfile
+    expect(staleResult?.me.nickname).toBe('旧昵称')
+
+    // 后续请求必须重查拿到新昵称，而非命中被旧结果污染的缓存
+    const freshResult = await service.loadViewer('tok-race')
+    expect(resolveCalls).toBe(2)
+    expect(freshResult?.me.nickname).toBe('新昵称')
+
+    // 场景 2：loadViewer 读库途中发生 logout，旧结果返回后不得让已撤销会话复活进缓存
+    service.invalidateAll()
+    releaseStaleLookup = () => {}
+    const inFlightLogout = service.loadViewer('tok-race')
+    await service.logout('tok-race')
+
+    releaseStaleLookup?.()
+    releaseStaleLookup = null
+    await inFlightLogout
+
+    const afterLogout = await service.loadViewer('tok-race')
+    expect(afterLogout).toBeNull()
+    expect(resolveCalls).toBe(4)
+  })
 })

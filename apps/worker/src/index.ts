@@ -34,6 +34,7 @@ import { cleanupPendingRentalEvidence } from './jobs/rental-evidence-cleanup'
 import { expireStaleRentalRequests, sendDueRentalReminders } from './jobs/rental-expiry'
 import {
   createScheduleDispatcher,
+  DEFAULT_DRAIN_MAX_JOBS,
   drainQueueBatch,
   IDLE_MAX_POLL_MS,
   IDLE_MIN_POLL_MS,
@@ -541,6 +542,7 @@ for (;;) {
 
   const drained = await drainQueueBatch(queue, {
     concurrency: workerConcurrency,
+    maxJobs: DEFAULT_DRAIN_MAX_JOBS,
     onSettled: async (outcome, durationMs) => {
       // 每个 job 一行 JSON：`result` 就是 handler 的返回值（MATCH_* 是 MatchRunResult，
       // 带 recall / fallbackReason / vectorCandidates / topKLatencyMs / matched / downgraded）。

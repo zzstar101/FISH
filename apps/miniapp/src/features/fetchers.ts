@@ -330,16 +330,20 @@ async function fetchListingDetailExtras(
   }
 }
 
+export type ProgressiveListingDetailResult =
+  | { status: 'ok'; view: ListingDetailView; extrasPromise: Promise<ListingDetailExtras> | null }
+  | { status: 'notFound' }
+  | { status: 'failed' }
+
 /**
  * 渐进式商品详情加载：首包 `GET /listings/:id` 返回后**立刻**交付完整图集/价格/描述/卖家基础信息
- * （1 RTT 上屏），不再阻塞等待页面底部的「同类推荐」与卖家公开资料；两者在后台并行拉取，
- * 到达后经 `onExtras` 无缝补齐。
+ * （1 RTT 上屏），不再阻塞等待页面底部的「同类推荐」与卖家公开资料；两者在后台立刻并行起飞，
+ * 通过 `extrasPromise` 交回调用方在安装 `coreView` 之后再合并，避免微任务抢跑被 `setData(view)` 覆盖。
  */
 export async function loadListingDetailProgressive(
   id: string,
-  onExtras: (extras: ListingDetailExtras) => void,
   now: number = Date.now(),
-): Promise<ListingDetailResult> {
+): Promise<ProgressiveListingDetailResult> {
   try {
     const detail = await fetchListingDetail(id)
     if (detail === null) return { status: 'notFound' }
@@ -351,16 +355,16 @@ export async function loadListingDetailProgressive(
       goodRate: null,
     })
 
-    void fetchListingDetailExtras(detail, now).then((extras) => {
-      onExtras(extras)
-    })
+    const extrasPromise = fetchListingDetailExtras(detail, now)
+    // 调用方若因请求过期提前退出未挂载回调，避免孤立拒绝触发 unhandledRejection
+    void extrasPromise.catch(() => {})
 
-    return { status: 'ok', view: coreView }
+    return { status: 'ok', view: coreView, extrasPromise }
   } catch (error) {
     reportFailure('商品详情', error)
     if (!MOCK_FALLBACK_ENABLED) return { status: 'failed' }
     const view = await demoListingDetail(id)
-    return view ? { status: 'ok', view } : { status: 'notFound' }
+    return view ? { status: 'ok', view, extrasPromise: null } : { status: 'notFound' }
   }
 }
 

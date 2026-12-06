@@ -310,9 +310,8 @@ function toExecRows<T>(result: unknown): T[] {
 }
 
 type AnnStageRow = {
-  id: string | null
-  distance: number | string | null
-  ann_count: number | string
+  id: string
+  distance: number | string
 }
 
 /**
@@ -322,8 +321,8 @@ type AnnStageRow = {
  * 1. 先走单表部分 HNSW 索引（`embeddings_listing_embedding_hnsw_idx` + `hnsw.iterative_scan = strict_order`
  *    + `FETCH FIRST overfetch ROWS WITH TIES`），避免与 `listings` 做 join 时被规划器退回全表扫；
  *    因为用了 `WITH TIES`，边界并列项全部进入候选集，外层按 `(distance ASC, id ASC)` 兜底排序仍严格确定。
- * 2. 仅当结构化过滤极窄导致 `matched.length < limit` 且第一阶段打满 `overfetch` 上限时，回落精确过滤查询，
- *    保证结构化过滤先于 Top-K 的契约语义 100% 不丢失任何合法候选。
+ * 2. 若过滤后仍不足 `limit` 条（无论因结构化过滤极窄、存量本身少于 `limit`，还是 `iterative_scan`
+ *    触达 `hnsw.max_scan_tuples` 提前停止），一律回落精确过滤查询，保证零漏召。
  */
 export async function topKSimilarListings(
   db: Db,
@@ -347,35 +346,20 @@ export async function topKSimilarListings(
           AND ${embeddings.model} = ${query.model}
         ORDER BY ${embeddings.embedding} <=> ${vector}::vector
         FETCH FIRST ${sql.raw(String(overfetch))} ROWS WITH TIES
-      ),
-      matched AS (
-        SELECT ${listings.id} AS id, ann.distance AS distance
-        FROM ann
-        INNER JOIN ${listings} ON ${listings.id} = ann.id
-        WHERE date_trunc('milliseconds', ann.source_updated_at) = date_trunc('milliseconds', ${listings.updatedAt})
-          ${filterSql}
-        ORDER BY ann.distance ASC, ${listings.id} ASC
-        LIMIT ${query.limit}
       )
-      SELECT
-        (SELECT count(*)::int FROM ann) AS ann_count,
-        matched.id AS id,
-        matched.distance AS distance
-      FROM (SELECT 1) AS _probe
-      LEFT JOIN matched ON TRUE
+      SELECT ${listings.id} AS id, ann.distance AS distance
+      FROM ann
+      INNER JOIN ${listings} ON ${listings.id} = ann.id
+      WHERE date_trunc('milliseconds', ann.source_updated_at) = date_trunc('milliseconds', ${listings.updatedAt})
+        ${filterSql}
+      ORDER BY ann.distance ASC, ${listings.id} ASC
+      LIMIT ${query.limit}
     `)
     return toExecRows<AnnStageRow>(result)
   })
 
-  const annCount = Number(annRows[0]?.ann_count ?? 0)
-  const matched = annRows
-    .filter(
-      (row): row is { id: string; distance: number | string; ann_count: number | string } =>
-        row.id !== null,
-    )
-    .map((row) => ({ id: row.id, distance: Number(row.distance) }))
-
-  if (matched.length >= query.limit || annCount < overfetch) {
+  const matched = annRows.map((row) => ({ id: row.id, distance: Number(row.distance) }))
+  if (matched.length >= query.limit) {
     return matched
   }
 
@@ -418,35 +402,20 @@ export async function topKSimilarWishes(db: Db, query: SimilarQuery): Promise<Si
           AND ${embeddings.model} = ${query.model}
         ORDER BY ${embeddings.embedding} <=> ${vector}::vector
         FETCH FIRST ${sql.raw(String(overfetch))} ROWS WITH TIES
-      ),
-      matched AS (
-        SELECT ${wishes.id} AS id, ann.distance AS distance
-        FROM ann
-        INNER JOIN ${wishes} ON ${wishes.id} = ann.id
-        WHERE date_trunc('milliseconds', ann.source_updated_at) = date_trunc('milliseconds', ${wishes.updatedAt})
-          ${filterSql}
-        ORDER BY ann.distance ASC, ${wishes.id} ASC
-        LIMIT ${query.limit}
       )
-      SELECT
-        (SELECT count(*)::int FROM ann) AS ann_count,
-        matched.id AS id,
-        matched.distance AS distance
-      FROM (SELECT 1) AS _probe
-      LEFT JOIN matched ON TRUE
+      SELECT ${wishes.id} AS id, ann.distance AS distance
+      FROM ann
+      INNER JOIN ${wishes} ON ${wishes.id} = ann.id
+      WHERE date_trunc('milliseconds', ann.source_updated_at) = date_trunc('milliseconds', ${wishes.updatedAt})
+        ${filterSql}
+      ORDER BY ann.distance ASC, ${wishes.id} ASC
+      LIMIT ${query.limit}
     `)
     return toExecRows<AnnStageRow>(result)
   })
 
-  const annCount = Number(annRows[0]?.ann_count ?? 0)
-  const matched = annRows
-    .filter(
-      (row): row is { id: string; distance: number | string; ann_count: number | string } =>
-        row.id !== null,
-    )
-    .map((row) => ({ id: row.id, distance: Number(row.distance) }))
-
-  if (matched.length >= query.limit || annCount < overfetch) {
+  const matched = annRows.map((row) => ({ id: row.id, distance: Number(row.distance) }))
+  if (matched.length >= query.limit) {
     return matched
   }
 
@@ -465,7 +434,7 @@ export async function topKSimilarWishes(db: Db, query: SimilarQuery): Promise<Si
         query.filter,
       ),
     )
-    .orderBy(sql`${embeddings.embedding} <=> ${vector}::vector`)
+    .orderBy(sql`${embeddings.embedding} <=> ${vector}::vector`, asc(wishes.id))
     .limit(query.limit)
 }
 

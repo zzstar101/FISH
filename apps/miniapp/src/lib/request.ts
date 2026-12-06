@@ -153,6 +153,7 @@ function buildInflightGetKey(
   url: string,
   cookie: string | undefined,
   headers: Record<string, string> | undefined,
+  timeout: number,
 ): string {
   const extra = headers
     ? Object.keys(headers)
@@ -160,7 +161,7 @@ function buildInflightGetKey(
         .map((k) => `${k}:${headers[k] ?? ''}`)
         .join('\n')
     : ''
-  return `${epoch}\0${url}\0${cookie ?? ''}\0${extra}`
+  return `${epoch}\0${url}\0${timeout}\0${cookie ?? ''}\0${extra}`
 }
 
 async function performRequestWithMeta(
@@ -247,7 +248,8 @@ export async function apiRequestWithMeta(
     return performRequestWithMeta(url, method, header, cookie, epoch, options)
   }
 
-  const key = buildInflightGetKey(epoch, url, cookie, options.headers)
+  const timeout = options.timeout ?? REQUEST_TIMEOUT_MS
+  const key = buildInflightGetKey(epoch, url, cookie, options.headers, timeout)
   const existing = inflightGetRequests.get(key)
   if (existing) return existing
 

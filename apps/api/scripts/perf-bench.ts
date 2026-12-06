@@ -15,11 +15,33 @@ import { createRecommendationRecall } from '../src/modules/recommendation/recall
 import { createRecommendationService } from '../src/modules/recommendation/service'
 import { createSqlRecommendationStore } from '../src/modules/recommendation/store'
 
-const RAW_DATABASE_URL = process.env.DATABASE_URL
-if (!RAW_DATABASE_URL?.includes('fish_dev_')) {
-  throw new Error('Safety guard: DATABASE_URL must point to an isolated fish_dev_* database')
+const DEV_DB_NAME_RE = /^fish_dev_[a-z0-9][a-z0-9-]{0,39}_[0-9a-f]{8}$/
+
+function assertIsolatedDevDatabaseUrl(raw: string | undefined): string {
+  if (!raw) {
+    throw new Error(
+      'Safety guard: DATABASE_URL is required and must point to an isolated fish_dev_* database',
+    )
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw new Error('Safety guard: DATABASE_URL is not a valid URL')
+  }
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+    throw new Error('Safety guard: DATABASE_URL must use postgres:// or postgresql://')
+  }
+  const dbName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''))
+  if (!DEV_DB_NAME_RE.test(dbName)) {
+    throw new Error(
+      `Safety guard: target database "${dbName}" does not match isolated fish_dev_<slug>_<hash> whitelist`,
+    )
+  }
+  return raw
 }
-const DATABASE_URL: string = RAW_DATABASE_URL
+
+const DATABASE_URL: string = assertIsolatedDevDatabaseUrl(process.env.DATABASE_URL)
 
 const MODE = process.argv.includes('--seed')
   ? 'seed'

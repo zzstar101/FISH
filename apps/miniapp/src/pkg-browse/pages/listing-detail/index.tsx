@@ -723,29 +723,30 @@ export default function ListingDetail() {
     const commentsTask = loadComments(id, [])
     // 三态分明：`ok` 渲染详情、`notFound` 走空态（商品真不存在）、
     // `failed` 走错误态 —— 生产口径不退回 mock，拿演示商品顶上比空态更误导
-    void loadListingDetailProgressive(id, (extras) => applyDetailExtras(seq, extras)).then(
-      async (result) => {
-        // 迟到的一轮不能盖掉最新一轮（判据 D：重试不接受陈旧响应）
+    void loadListingDetailProgressive(id).then(async (result) => {
+      // 迟到的一轮不能盖掉最新一轮（判据 D：重试不接受陈旧响应）
+      if (!isLatestLoad(seq, loadSeqRef.current)) return
+      const view = result.status === 'ok' ? result.view : null
+      setData(view)
+      setConfirmedListingId(view ? view.listing.id : null)
+      setLoadState(result.status === 'ok' ? 'ok' : result.status)
+      if (result.status === 'ok' && result.extrasPromise) {
+        void result.extrasPromise.then((extras) => applyDetailExtras(seq, extras))
+      }
+      // 详情一到就收骨架屏：留言是独立端点（#111），已与详情并行拉取，这里直接消费在途结果。
+      if (view) {
+        const loaded =
+          view.comments.length > 0 ? await loadComments(id, view.comments) : await commentsTask
         if (!isLatestLoad(seq, loadSeqRef.current)) return
-        const view = result.status === 'ok' ? result.view : null
-        setData(view)
-        setConfirmedListingId(view ? view.listing.id : null)
-        setLoadState(result.status === 'ok' ? 'ok' : result.status)
-        // 详情一到就收骨架屏：留言是独立端点（#111），已与详情并行拉取，这里直接消费在途结果。
-        if (view) {
-          const loaded =
-            view.comments.length > 0 ? await loadComments(id, view.comments) : await commentsTask
-          if (!isLatestLoad(seq, loadSeqRef.current)) return
-          // 首次加载 / 重试：留言读失败仍展示兜底列表（既有口径），但分页游标只在**成功**
-          // 读取时才收下 —— 失败时那个 `null` 不是「没有下一页」，是「不知道」。
-          setComments(loaded.comments)
-          setCommentsCursor(loaded.status === 'ok' ? loaded.nextCursor : null)
-        } else {
-          setComments([])
-          setCommentsCursor(null)
-        }
-      },
-    )
+        // 首次加载 / 重试：留言读失败仍展示兜底列表（既有口径），但分页游标只在**成功**
+        // 读取时才收下 —— 失败时那个 `null` 不是「没有下一页」，是「不知道」。
+        setComments(loaded.comments)
+        setCommentsCursor(loaded.status === 'ok' ? loaded.nextCursor : null)
+      } else {
+        setComments([])
+        setCommentsCursor(null)
+      }
+    })
   }
 
   /**

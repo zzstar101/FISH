@@ -904,6 +904,11 @@ describe('详情页接线（#170 判据 C/D）', () => {
     const guard = 'if (!isLatestLoad(seq, loadSeqRef.current)) return'
     expect(block.split(guard).length - 1).toBe(2)
     expectBefore(block, guard, 'setData(view)')
+    expectBefore(
+      block,
+      'setData(view)',
+      'result.extrasPromise.then((extras) => applyDetailExtras(seq, extras))',
+    )
     expectBefore(block, guard, 'setComments(loaded.comments)')
   })
 

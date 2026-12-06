@@ -2,12 +2,18 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+interface SnapshotIndex {
+  method: string
+  columns: { expression: string; opclass?: string }[]
+  where?: string
+}
+
 interface Snapshot {
   tables: Record<
     string,
     {
       columns: Record<string, { type: string }>
-      indexes: Record<string, { method: string }>
+      indexes: Record<string, SnapshotIndex>
       checkConstraints: Record<string, { value: string }>
     }
   >
@@ -26,10 +32,11 @@ function latestSnapshot(): Snapshot {
 }
 
 /**
- * pgvector 维度的硬约束：
+ * pgvector 维度与向量索引的硬约束：
  * 1. `embeddings.embedding` 必须是 `vector(1536)`，不能写裸 `vector`（不校验维度、HNSW 也建不了）；
  * 2. `dimensions` 列必须有 `= 1536` 的 CHECK；
- * 3. 第一版不建 ANN 索引 —— 需要真实数据量 + `explain (analyze)` 证据后再加。
+ * 3. `embeddings` 与 `listing_visual_embeddings` 的 HNSW 索引必须使用 `vector_cosine_ops`（与 `<=>` 匹配），
+ *    且 `embeddings` 的两条部分索引必须带对应的 `listing_id / wish_id IS NOT NULL` 谓词。
  */
 function embeddingsTable(): Snapshot['tables'][string] {
   const table = latestSnapshot().tables['public.embeddings']
@@ -41,6 +48,23 @@ function column(table: Snapshot['tables'][string], name: string) {
   const value = table.columns[name]
   if (!value) throw new Error(`embeddings 缺少列 ${name}`)
   return value
+}
+
+function expectCosineHnswIndex(
+  index: SnapshotIndex | undefined,
+  name: string,
+  expectedWhere?: RegExp,
+) {
+  if (!index) throw new Error(`snapshot 缺少向量索引 ${name}`)
+  expect(index.method).toBe('hnsw')
+  expect(index.columns).toHaveLength(1)
+  expect(index.columns[0]?.expression).toBe('embedding')
+  expect(index.columns[0]?.opclass).toBe('vector_cosine_ops')
+  if (expectedWhere) {
+    expect(index.where ?? '').toMatch(expectedWhere)
+  } else {
+    expect(index.where).toBeUndefined()
+  }
 }
 
 test('embeddings 的 pgvector 维度契约由 snapshot 强制', () => {
@@ -62,6 +86,16 @@ test('embeddings 与 listing_visual_embeddings 已建立经实测验证的 HNSW 
     'embeddings_listing_embedding_hnsw_idx',
     'embeddings_wish_embedding_hnsw_idx',
   ])
+  expectCosineHnswIndex(
+    embeddings.indexes.embeddings_listing_embedding_hnsw_idx,
+    'embeddings_listing_embedding_hnsw_idx',
+    /listing_id"?\s+is not null/i,
+  )
+  expectCosineHnswIndex(
+    embeddings.indexes.embeddings_wish_embedding_hnsw_idx,
+    'embeddings_wish_embedding_hnsw_idx',
+    /wish_id"?\s+is not null/i,
+  )
 
   const visual = snapshot.tables['public.listing_visual_embeddings']
   if (!visual) throw new Error('snapshot 缺少 public.listing_visual_embeddings')
@@ -69,4 +103,8 @@ test('embeddings 与 listing_visual_embeddings 已建立经实测验证的 HNSW 
     .filter(([, index]) => index.method === 'hnsw')
     .map(([name]) => name)
   expect(visualHnswNames).toEqual(['listing_visual_embeddings_embedding_hnsw_idx'])
+  expectCosineHnswIndex(
+    visual.indexes.listing_visual_embeddings_embedding_hnsw_idx,
+    'listing_visual_embeddings_embedding_hnsw_idx',
+  )
 })
