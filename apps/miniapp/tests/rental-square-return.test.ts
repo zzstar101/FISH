@@ -138,7 +138,7 @@ test('从发布后的详情返回，按已提交的关键词保留已加载的�
 
   handler('rs__search-input', 'onInput')({ detail: { value: '手机' } })
   await handler('rs__fab', 'onClick')()
-  expect(navigateTo).toHaveBeenCalledWith({ url: '/pkg-rental/pages/rental-publish/index' })
+  expect(navigateTo).toHaveBeenCalledWith({ url: '/pages/sell/index?mode=rent' })
 
   // 发布页已被新商品详情替换，返回时广场只会收到页面显示回调。
   const refresh = Promise.withResolvers<void>()
