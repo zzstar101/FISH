@@ -9,8 +9,8 @@
 | [dev-db-isolation.md](dev-db-isolation.md)                 | 并行 worktree 独立开发数据库：`scripts/dev-db.ts`（`db:dev up/url/drop/list`）的库命名规则、建库/迁移/清理三步、独立容器指向与三条禁令 |
 | [rental-availability.md](rental-availability.md)           | 小程序出租方可租日期管理、租客档期规则、交互原型与验收场景                                                                             |
 | [campus-pass-backend-spec.md](campus-pass-backend-spec.md) | 广应科校园通行证、成长 EXP / 信用履约、装扮馆及后期原生琉璃广告位与热门求购池的后端 AI 工程技术方案                                    |
-| [../CONTRIBUTING.md](../CONTRIBUTING.md)                   | 文件所有权、分支与提交规范、PR 要求、Contract 流程、DB CHANGE REQUEST                                                                  |
-| [../AGENTS.md](../AGENTS.md)                               | 给 AI agent 的最小边界：Bun 命令、Issue 范围、基线、小程序门禁与 PR 纪律                                                               |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md)                   | 协作说明与常用开发命令                                                                                                                 |
+| [../AGENTS.md](../AGENTS.md)                               | 给 AI agent 的简要项目说明与常用命令                                                                                                   |
 | [../README.md](../README.md)                               | 最小启动路径与常用命令                                                                                                                 |
 
 ## 关于文档职责

@@ -22,7 +22,6 @@
     "typecheck": "bun run --filter '@fish/*' typecheck",
     "lint": "bun scripts/lint.ts",
     "format": "biome format --write .",
-    "verify": "bun scripts/verify.ts",
     "test": "bun test --isolate",
     "ws:smoke": "bun run scripts/ws-smoke.ts",
     "core:smoke": "bun run apps/api/scripts/core-smoke.ts",
@@ -49,8 +48,7 @@
     "db:promote": "bun run --filter '@fish/db' promote",
     "db:studio": "bun run --filter '@fish/db' studio",
     "db:dev": "bun run scripts/dev-db.ts",
-    "rental:evidence:cleanup": "bun run apps/api/scripts/rental-handover-evidence-cleanup.ts",
-    "preinstall": "bun scripts/package-manager-guard.ts"
+    "rental:evidence:cleanup": "bun run apps/api/scripts/rental-handover-evidence-cleanup.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.13",

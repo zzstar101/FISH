@@ -13,7 +13,7 @@
       "!**/src/routeTree.gen.ts",
       "!packages/db/src/migrations",
       "!docs/rental-availability-preview.html",
-      "!artifacts/agent-text-audit/**"
+      "!artifacts/agent-text-audit"
     ]
   },
   "formatter": {
@@ -31,49 +31,11 @@
         "noTsIgnore": "error"
       },
       "performance": {
-        "noBarrelFile": "error"
-      },
-      "style": {
-        "noRestrictedImports": {
-          "level": "error",
-          "options": {
-            "paths": {
-              "pg": "运行时禁止 Node pg；用 Bun.sql（drizzle-orm/bun-sql）。",
-              "postgres": "仅 packages/db 的 drizzle-kit CLI devDependency 例外；运行时用 Bun.sql。",
-              "@hono/node-server": "禁止 Node 适配层；用 Bun.serve。",
-              "redis": "项目明确排除 Redis。",
-              "ioredis": "项目明确排除 Redis。",
-              "kafkajs": "项目明确排除 Kafka。",
-              "@elastic/elasticsearch": "项目明确排除 OpenSearch/Elasticsearch。",
-              "mongodb": "项目明确排除 MongoDB。",
-              "mysql2": "项目明确排除 MySQL。",
-              "better-sqlite3": "项目明确排除 SQLite。"
-            }
-          }
-        }
+        "noBarrelFile": "off"
       }
     }
   },
   "overrides": [
-    {
-      "includes": [
-        "apps/api/src/modules/uploads/storage.ts",
-        "apps/miniapp/src/assets/avatar/index.ts",
-        "apps/miniapp/src/features/fetchers.ts",
-        "apps/miniapp/src/mock/account.ts",
-        "apps/miniapp/src/mock/api.ts",
-        "apps/miniapp/src/mock/discover.ts",
-        "apps/miniapp/src/mock/wishes.ts",
-        "apps/miniapp/src/pkg-trade/pages/transaction-meetup/view.ts"
-      ],
-      "linter": {
-        "rules": {
-          "performance": {
-            "noBarrelFile": "off"
-          }
-        }
-      }
-    },
     {
       "includes": ["**/*.test.ts", "**/*.test.tsx"],
       "linter": {

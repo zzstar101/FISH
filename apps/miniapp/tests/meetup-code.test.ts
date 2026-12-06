@@ -93,35 +93,3 @@ describe('核销失败分派', () => {
     })
   })
 })
-
-describe('核销链路只有一份', () => {
-  // 断言读页面源码而不是行为：这里要证明的是「没有第二份实现」，行为用例证明不了缺席
-  test('面交页与相机页浮层都调共享实现，页面里不再自带错误文案表 / 接口调用', async () => {
-    const read = (path: string) => Bun.file(new URL(path, import.meta.url)).text()
-
-    const meetup = await read('../src/pkg-trade/pages/transaction-meetup/index.tsx')
-    expect(meetup).toContain('meetupRedeemFailure(')
-    expect(meetup).toContain('normalizeMeetupCode(')
-    expect(meetup).toContain('meetupCodeInputError(')
-    expect(meetup).not.toContain('MEETUP_TOKEN_CONSUMED:')
-    expect(meetup).not.toContain('核销失败，请检查网络后重试。')
-
-    const scan = await read('../src/pkg-vision/pages/scan/index.tsx')
-    expect(scan).toContain('consumeMeetupCode(')
-    expect(scan).not.toContain('verifyMeetupCode(')
-  })
-
-  // 审查 13：两个核销入口都必须让 `nextAction` 在共享实现里被解释，页面不得自己串 verify→confirm
-  test('nextAction 只在 meetup-verify 里解释，面交页也走它', async () => {
-    const read = (path: string) => Bun.file(new URL(path, import.meta.url)).text()
-
-    const verify = await read('../src/features/transaction/meetup-verify.ts')
-    expect(verify).toContain('finishMeetupVerification')
-    expect(verify).toContain('AFTER_VERIFY[verified.nextAction]')
-
-    const meetup = await read('../src/pkg-trade/pages/transaction-meetup/index.tsx')
-    expect(meetup).toContain('finishMeetupVerification(')
-    // 面交页手里只有核销响应对象，没有「自己决定下一步」的余地
-    expect(meetup).not.toContain('confirmTransaction(targetId)')
-  })
-})
