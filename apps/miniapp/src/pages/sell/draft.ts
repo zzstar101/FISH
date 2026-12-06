@@ -2,8 +2,8 @@
  * 发布页「自动识别」的纯判定（#735；无 Taro、无 mock 依赖：`tests/sell-draft.test.ts` 直接 import）。
  *
  * 与 `./form` / `./polish` 同一取舍：这里只放**回填什么**与**按钮什么状态**的判定，不放网络调用。
- * 关键约束：价格永远不写回 —— 契约 `AiListingDraftFields` 根本没有价格字段，这里的入参也只有
- * 标题 / 描述 / 分类 / 成色四项。
+ * 关键约束：价格由**模型估价**给出（契约 `suggestedPriceCents` + `suggestedPriceReason`），
+ * 这里只决定「价格为空且非免费送时才填」。
  */
 import type { AiListingDraftFields } from '@fish/contracts/ai/schema'
 import type { ListingCategory } from '@fish/contracts/listings/schema'
@@ -25,33 +25,61 @@ export type DraftApplied = {
 }
 
 /**
- * 把识别结果**直接覆盖**到表单（Owner 口径：不弹确认）。
+ * 把识别结果**只填空白字段**（Owner 2026-12-05）：已有内容一律不覆盖，避免冲掉用户刚写的。
  *
- * 只覆盖响应里出现的字段：模型没给出分类时不能把用户已选的分类清空。
- * `aiFields` 用于「AI 生成」角标；用户随后手动编辑某一项时页面负责把对应 key 移出。
+ * - `title` / `description`：`trim()` 后为空才写；
+ * - `category`：未选（`null`）才写；
+ * - `condition`：有默认值，无法用「空」判断 —— 由 `conditionTouched` 表示用户是否手动选过，
+ *   未选过才写。
+ *
+ * 只返回**真正写回**的字段（`aiFields`），没写的字段不进入「AI 生成」角标。
  */
-export function applyDraft(state: DraftFormState, fields: AiListingDraftFields): DraftApplied {
+export function applyDraft(
+  state: DraftFormState,
+  fields: AiListingDraftFields,
+  options?: { conditionTouched?: boolean },
+): DraftApplied {
   const next: DraftFormState = { ...state }
   const aiFields: DraftFieldKey[] = []
 
-  if (fields.title !== undefined) {
+  if (fields.title !== undefined && state.title.trim() === '') {
     next.title = fields.title
     aiFields.push('title')
   }
-  if (fields.description !== undefined) {
+  if (fields.description !== undefined && state.description.trim() === '') {
     next.description = fields.description
     aiFields.push('description')
   }
-  if (fields.category !== undefined) {
+  if (fields.category !== undefined && state.category === null) {
     next.category = fields.category
     aiFields.push('category')
   }
-  if (fields.condition !== undefined) {
+  if (fields.condition !== undefined && options?.conditionTouched !== true) {
     next.condition = fields.condition
     aiFields.push('condition')
   }
 
   return { state: next, aiFields }
+}
+
+/**
+ * 是否填入**模型估价**：免费送 / 价格已填 / 模型没给有效价 → 不填。
+ * 抽成纯函数便于单测这些易错边界（组件只负责把最新状态传进来）。
+ */
+export function decideModelPrice(input: {
+  suggestedPriceCents: number | undefined
+  priceEmpty: boolean
+  free: boolean
+}): number | null {
+  if (input.free || !input.priceEmpty) return null
+  if (
+    typeof input.suggestedPriceCents !== 'number' ||
+    !Number.isFinite(input.suggestedPriceCents) ||
+    input.suggestedPriceCents <= 0
+  ) {
+    return null
+  }
+  return Math.round(input.suggestedPriceCents)
 }
 
 /**

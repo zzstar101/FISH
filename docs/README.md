@@ -3,6 +3,7 @@
 | 文档                                                       | 内容                                                                                                                                   |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | [architecture.md](architecture.md)                         | 系统形态、技术基线、运行时拓扑、HTTP / WebSocket / 异步链路、端口与环境变量、所有权与 Contract 流程                                    |
+| [ai-module-guide.md](ai-module-guide.md)                   | AI 能力（助手/点评/润色/识别估价）配置位置、生产环境变量模板、迁移与清理清单                                                           |
 | [agent-text-audit.md](agent-text-audit.md)                 | 智能体文本盘点、机制化清单、A/B/C 盲法消融结果与删除决定                                                                               |
 | [../apps/web-pc/README.md](../apps/web-pc/README.md)       | PC 浏览器 Web 站的开发、构建与 `/pc/` 生产部署约定                                                                                     |
 | [deployment.md](deployment.md)                             | 生产部署手册（Ubuntu + Bun 直跑，不用 Docker）：依赖安装、环境变量、systemd、反代与 HTTPS、发布/回滚、备份与硬约束                     |

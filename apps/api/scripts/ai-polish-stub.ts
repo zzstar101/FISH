@@ -5,8 +5,8 @@
  * **润色必须故意返回脏数据**：三条候选里只有第一条干净，第二条超 500 字、第三条带原文没有的新数字。
  * 理想格式的 stub 会让脱敏回填 / 长度 / 数字三层过滤在 CI 里从未被执行过——"全绿骗人"。
  *
- * **识别草稿返回四个字段 + 一个越界的 `priceCents`**：前端与契约都没有价格写回路径，
- * stub 故意带上它，端到端测试才能证明"价格永远不会被填进去"。
+ * **识别草稿返回内容字段 + 模型估价 `suggestedPriceCents` 与理由**：用于演示发布页
+ * 「AI 识别 → 回填 + 估价」，也验证价格只作为建议、仍需用户核对。
  *
  * 本地联调（#142）：
  *   bun apps/api/scripts/ai-polish-stub.ts
@@ -54,7 +54,11 @@ export type StubChatContentPart =
 
 export type StubChatMessage = { role: string; content: string | StubChatContentPart[] }
 
-export type StubChatRequest = { messages?: StubChatMessage[] }
+export type StubChatRequest = {
+  messages?: StubChatMessage[]
+  /** 助手流式请求会带 stream:true；stub 也必须回 SSE，否则小程序流式对话 502。 */
+  stream?: boolean
+}
 
 export type AiPolishStub = {
   fetch(request: Request): Promise<Response>
@@ -79,7 +83,49 @@ const DRAFT_STUB_FIELDS = {
     '【物品】无线键盘，白色，九成新\n【状态】外观如图，按键完整\n【规格】白色 / 含键盘本体\n【备注】瑕疵与配件以实拍为准',
   category: 'DIGITAL',
   condition: 'LIKE_NEW',
-  priceCents: 19900,
+  suggestedPriceCents: 12000,
+  suggestedPriceReason: '九成新、配件齐全，参考同款二手行情',
+}
+
+/** 助手对话的固定演示回复（与润色/草稿请求区分开，避免演示时出现 === 脏文案）。 */
+const ASSISTANT_STUB_REPLY =
+  '你好呀，我是鱼小应的小助手小应～可以在「出物」发布闲置，也可以告诉我想找什么，我帮你看看在售商品。'
+
+function isAssistantRequest(body: StubChatRequest | null): boolean {
+  const system = body?.messages?.find((message) => message.role === 'system')
+  const systemText = stubTextOf(system)
+  return (
+    body?.stream === true ||
+    systemText.includes('鱼小应') ||
+    systemText.includes('AI 小助手') ||
+    systemText.includes('AI 助手')
+  )
+}
+
+/** 把固定回复切成小段，按 OpenAI SSE 帧返回；`stream:true` 的 assistant 请求会走这里。 */
+function assistantSseResponse(reply: string): Response {
+  const encoder = new TextEncoder()
+  const pieces = reply.match(/.{1,8}/gu) ?? [reply]
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const piece of pieces) {
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n\n`,
+          ),
+        )
+      }
+      controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+      controller.close()
+    },
+  })
+  return new Response(stream, {
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+    },
+  })
 }
 
 export function createAiPolishStub(): AiPolishStub {
@@ -106,6 +152,15 @@ export function createAiPolishStub(): AiPolishStub {
             },
           ],
           usage: { prompt_tokens: 320, completion_tokens: 180 },
+        })
+      }
+
+      // 助手对话（含流式）：回一段自然的演示回复，不要走润色的 === 拼装。
+      if (isAssistantRequest(body)) {
+        if (body?.stream) return assistantSseResponse(ASSISTANT_STUB_REPLY)
+        return Response.json({
+          choices: [{ message: { content: ASSISTANT_STUB_REPLY }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 120, completion_tokens: 40 },
         })
       }
 

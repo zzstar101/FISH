@@ -64,7 +64,7 @@ export type EditLoadState = 'idle' | 'loading' | 'notfound' | 'failed'
 /** 成色（与 `CONDITIONS` 的 key 同源）。 */
 export type SellCondition = 'NEW' | 'LIKE_NEW' | 'GOOD' | 'FAIR'
 
-/** 自动识别允许写回的字段（价格永远不在其中）。 */
+/** 自动识别写入的字段（用于「AI 生成」角标）；价格单独由模型估价填入，不在角标集合里。 */
 export type DraftFieldKey = 'title' | 'description' | 'category' | 'condition'
 
 /**
@@ -112,6 +112,12 @@ export type ClearedSellScope = {
   price: string
   category: ListingCategory | null
   condition: SellCondition
+  /** 成色是否被用户手动选过（默认值非空，只填空字段要靠它判定）。 */
+  conditionTouched: boolean
+  /** 原价（选填，仅用于 AI 折价建议，不提交）。 */
+  originalPrice: string
+  /** 模型估价的一句话理由，随表单清空。 */
+  aiPriceNote: string
   free: boolean
   urgent: boolean
   negotiable: boolean
@@ -137,6 +143,9 @@ export function clearedSellScope(): ClearedSellScope {
     price: '',
     category: null,
     condition: 'LIKE_NEW',
+    conditionTouched: false,
+    originalPrice: '',
+    aiPriceNote: '',
     free: false,
     urgent: false,
     negotiable: true,

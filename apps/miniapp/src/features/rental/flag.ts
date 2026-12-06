@@ -28,3 +28,16 @@ declare const __RENTAL_ENTRY_ENABLED__: boolean | undefined
 export const RENTAL_ENTRY_ENABLED: boolean =
   // `typeof` 保护：bun test / 预览壳没有注入这个常量，直接读会抛 ReferenceError。
   typeof __RENTAL_ENTRY_ENABLED__ === 'undefined' ? true : __RENTAL_ENTRY_ENABLED__ !== false
+
+/**
+ * 出租发布页「AI 识别」开关（**默认关**；后续版本再启用）。
+ *
+ * 关闭时不渲染按钮、不发起任何上游请求。与 `RENTAL_ENTRY_ENABLED` 缺省相反：
+ * 新能力默认关，避免未验收的识别入口提前露出。
+ */
+declare const __RENTAL_AI_RECOGNITION_ENABLED__: boolean | undefined
+
+export const RENTAL_AI_RECOGNITION_ENABLED: boolean =
+  typeof __RENTAL_AI_RECOGNITION_ENABLED__ === 'undefined'
+    ? false
+    : __RENTAL_AI_RECOGNITION_ENABLED__ === true

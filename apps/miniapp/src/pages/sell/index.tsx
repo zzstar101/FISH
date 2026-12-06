@@ -1,3 +1,4 @@
+import { AI_LISTING_DRAFT_PRICE_MAX_CENTS } from '@fish/contracts/ai/schema'
 import {
   type ListingCategory,
   type ListingDetail,
@@ -27,7 +28,13 @@ import { goBackOrHome } from '@/lib/nav-back'
 import { isApiError } from '@/lib/request'
 import { routeParam } from '@/lib/route-param'
 
-import { applyDraft, draftButtonState, draftFailureMessage, mergeAiFields } from './draft'
+import {
+  applyDraft,
+  decideModelPrice,
+  draftButtonState,
+  draftFailureMessage,
+  mergeAiFields,
+} from './draft'
 import {
   parsePriceToCents,
   type SellFieldErrors,
@@ -66,6 +73,9 @@ import {
   shouldDropPendingTarget,
 } from './view'
 import './index.scss'
+
+const aria = (label: string) =>
+  ({ 'aria-role': 'button', 'aria-label': label }) as Record<string, string>
 
 /**
  * 「出物」页（设计稿 D1）。**本轮从「只能演示」改为真实写后端**（#89 sell 行 / #74）。
@@ -178,6 +188,12 @@ export default function Sell() {
   )
   const awaitingPrefillAuth = useRef(!editing && authStatus === 'unknown')
   const [condition, setCondition] = useState<SellCondition>('LIKE_NEW')
+  /** 成色是否被用户手动选过：只用「空白字段」判断不了默认值，这里显式记一下。 */
+  const [conditionTouched, setConditionTouched] = useState(false)
+  /** 原价（选填，仅用于 AI 估价参考，不提交、不落库）。 */
+  const [originalPrice, setOriginalPrice] = useState('')
+  /** 模型估价给出的折价理由（一句话），仅在价格由 AI 填入时展示。 */
+  const [aiPriceNote, setAiPriceNote] = useState('')
   const [free, setFree] = useState(false)
   const [urgent, setUrgent] = useState(false)
   const [negotiable, setNegotiable] = useState(true)
@@ -254,6 +270,9 @@ export default function Sell() {
     setPrice(cleared.price)
     if (!keepPrefill) setCategory(cleared.category)
     setCondition(cleared.condition)
+    setConditionTouched(cleared.conditionTouched)
+    setOriginalPrice(cleared.originalPrice)
+    setAiPriceNote(cleared.aiPriceNote)
     setFree(cleared.free)
     setUrgent(cleared.urgent)
     setNegotiable(cleared.negotiable)
@@ -326,6 +345,7 @@ export default function Sell() {
       const next = !prev
       if (next) {
         setPrice('')
+        setAiPriceNote('')
         setNegotiable(false)
       }
       return next
@@ -344,6 +364,10 @@ export default function Sell() {
     setPrice(priceToInput(detail.priceCents))
     setCategory(detail.category)
     setCondition(detail.condition)
+    // 编辑态已有成色属于用户既有内容，AI 识别不得覆盖；原价也不从旧商品推断。
+    setConditionTouched(true)
+    setOriginalPrice('')
+    setAiPriceNote('')
     setUrgent(detail.urgent)
     setNegotiable(detail.negotiable)
     setExistingPhotos(
@@ -364,6 +388,9 @@ export default function Sell() {
     setPrice('')
     setCategory(null)
     setCondition('LIKE_NEW')
+    setConditionTouched(false)
+    setOriginalPrice('')
+    setAiPriceNote('')
     setFree(false)
     setUrgent(false)
     setNegotiable(true)
@@ -833,6 +860,31 @@ export default function Sell() {
    * 只把**第一张已固化的图**送给服务端（Owner 口径：识图按第一张来，后面不用识图）；
    * 编辑态与新建态同一套取键顺序：原有图在前、本次新上传的在后，跳过没有键的图。
    */
+  /**
+   * 识别请求起飞后用户仍可继续输入；落地时以**最新**表单值为准，
+   * 避免用「点击瞬间」的旧闭包快照把用户刚填的内容覆盖掉（只填空字段要按最新值判断）。
+   */
+  const latestFormRef = useRef({
+    title,
+    description,
+    price,
+    category,
+    condition,
+    free,
+    originalPrice,
+    conditionTouched,
+  })
+  latestFormRef.current = {
+    title,
+    description,
+    price,
+    category,
+    condition,
+    free,
+    originalPrice,
+    conditionTouched,
+  }
+
   const openDraft = () => {
     if (
       draft.phase === 'loading' ||
@@ -868,8 +920,16 @@ export default function Sell() {
     const task = beginTask(epochRef.current, ownerId)
     draftCancelRef.current?.()
     setDraft({ phase: 'loading' })
+    // 原价只在 >0 且不超上限时才发：0/超限会被契约判 422，且用户会看到误导性的“图片不可用”。
+    const originalCents = parsePriceToCents(latestFormRef.current.originalPrice, false)
+    const originalPriceCents =
+      originalCents !== null &&
+      originalCents > 0 &&
+      originalCents <= AI_LISTING_DRAFT_PRICE_MAX_CENTS
+        ? originalCents
+        : undefined
     const load = cancellable(
-      () => fetchListingDraft({ objectKeys: [objectKey] }),
+      () => fetchListingDraft({ objectKeys: [objectKey], originalPriceCents }),
       () => true,
     )
     draftCancelRef.current = load.cancel
@@ -877,13 +937,47 @@ export default function Sell() {
       .then((response) => {
         if (!response || load.isCancelled() || !taskAlive(task)) return
         draftCancelRef.current = null
-        const applied = applyDraft({ title, description, category, condition }, response.fields)
-        // 只覆盖响应里真正出现的字段：识别期间用户手动改过的其它字段不能被旧闭包值冲掉。
-        if (response.fields.title !== undefined) setTitle(response.fields.title)
-        if (response.fields.description !== undefined) setDescription(response.fields.description)
-        if (response.fields.category !== undefined) setCategory(response.fields.category)
-        if (response.fields.condition !== undefined) setCondition(response.fields.condition)
-        // 第二次识别可能只返回部分字段：旧字段的值还留着，角标也必须留着。
+        const latest = latestFormRef.current
+        const applied = applyDraft(
+          {
+            title: latest.title,
+            description: latest.description,
+            category: latest.category,
+            condition: latest.condition,
+          },
+          response.fields,
+          { conditionTouched: latest.conditionTouched },
+        )
+        // 只写回真正为空的字段：已有内容（含识别期间新填的）一律不覆盖。
+        if (applied.aiFields.includes('title')) setTitle(applied.state.title)
+        if (applied.aiFields.includes('description')) setDescription(applied.state.description)
+        if (applied.aiFields.includes('category')) setCategory(applied.state.category)
+        if (applied.aiFields.includes('condition')) {
+          setCondition(applied.state.condition)
+          setConditionTouched(false)
+        }
+        // 价格：**模型估价**（契约 suggestedPriceCents）；仅在价格为空且非「0 元送」时填入，
+        // 并展示模型给出的一句折价理由。
+        const suggestedPrice = decideModelPrice({
+          suggestedPriceCents: response.fields.suggestedPriceCents,
+          priceEmpty: latest.price.trim() === '',
+          free: latest.free,
+        })
+        let priceFilled = false
+        if (suggestedPrice !== null) {
+          // 识别期间若用户把原价改低，落地时再按最新原价夹一次（不提交原价，仅影响建议值）。
+          const latestOriginal = parsePriceToCents(latest.originalPrice, false)
+          const capped =
+            latestOriginal !== null && latestOriginal > 0
+              ? Math.min(suggestedPrice, latestOriginal)
+              : suggestedPrice
+          setPrice(priceToInput(capped))
+          setAiPriceNote(response.fields.suggestedPriceReason ?? '')
+          priceFilled = true
+        } else if (latest.price.trim() === '') {
+          setAiPriceNote('')
+        }
+        // 第二次识别可能只返回部分字段：旧字段的角标仍需保留。
         setAiFields((prev) => mergeAiFields(prev, applied.aiFields))
         // 识别成功即证明第一张图可用；同时清掉被本次写入的字段错误（没写入的字段保留）
         setFieldErrors((prev) => {
@@ -894,10 +988,18 @@ export default function Sell() {
               delete next[field]
             }
           }
+          // 价格被本次 AI 估价写入时，上一次提交失败留下的价格错误也已过期。
+          if (priceFilled) delete next.price
           return next
         })
         setDraft({ phase: 'done', provider: response.provider })
-        toast('已填入识别结果')
+        toast(
+          priceFilled
+            ? '已填入识别结果与 AI 估价'
+            : applied.aiFields.length > 0
+              ? '已填入识别结果'
+              : '已保留你已填写的内容',
+        )
       })
       .catch((error: unknown) => {
         if (load.isCancelled() || !taskAlive(task)) return
@@ -1319,6 +1421,7 @@ export default function Sell() {
                     draft.phase === 'loading' ? ' is-busy' : ''
                   }`}
                   onClick={draftUi.disabled ? undefined : openDraft}
+                  {...aria('AI 识别图片填充商品信息')}
                 >
                   <Image className="sell__draft-ic" src={ICONS.sparkleBrand} mode="aspectFit" />
                   <Text>{draftUi.text}</Text>
@@ -1328,7 +1431,11 @@ export default function Sell() {
                 ) : null}
               </View>
             </View>
-            <Text className="sell__draft-note">AI 生成内容仅供参考，请核对后发布</Text>
+            <Text className="sell__draft-note">
+              {donePhotoCount === 0
+                ? '先上传 1 张图片，上传完成后点「自动识别」（会填标题/描述/成色/分类，并给出建议价）'
+                : 'AI 生成内容仅供参考，请核对后发布'}
+            </Text>
             <Input
               className={`sell__input${titleError ? ' is-err' : ''}`}
               value={title}
@@ -1389,10 +1496,37 @@ export default function Sell() {
             ) : null}
           </View>
 
+          {/* ---------------- 原价（选填，供 AI 估价参考） ---------------- */}
+          <View className="sell__field">
+            <View className="sell__frow">
+              <Text className="sell__label">原价（选填）</Text>
+              <Text className="sell__fhint num">
+                {originalPrice.trim().length > 0 ? 'AI 估价参考' : '供 AI 估价参考'}
+              </Text>
+            </View>
+            <View className="sell__price-row sell__price-row--muted">
+              <Text className="sell__price-cur">¥</Text>
+              <Input
+                className="sell__price-input"
+                type="digit"
+                value={originalPrice}
+                placeholder="0.00"
+                aria-label="原价，选填，供 AI 估价参考"
+                onInput={(event) => setOriginalPrice(event.detail.value)}
+              />
+            </View>
+            <Text className="sell__draft-note">
+              点「自动识别」前填写原价，AI 会结合图片与品类给出参考价（仅在价格为空时填入）
+            </Text>
+          </View>
+
           {/* ---------------- 价格 ---------------- */}
           <View className="sell__field">
             <View className="sell__frow">
-              <Text className="sell__label">价格</Text>
+              <View className="sell__label-row">
+                <Text className="sell__label">价格</Text>
+                {aiPriceNote.length > 0 ? <Text className="sell__ai-badge">AI 建议价</Text> : null}
+              </View>
               <Text className="sell__fhint num">{free ? '0 元送 · 已锁定' : '可议价'}</Text>
             </View>
             <View className={`sell__price-row${free ? ' is-off' : ''}`}>
@@ -1403,9 +1537,16 @@ export default function Sell() {
                 value={free ? '0' : price}
                 disabled={free}
                 placeholder="0.00"
-                onInput={(event) => setPrice(event.detail.value)}
+                aria-label="价格"
+                onInput={(event) => {
+                  setPrice(event.detail.value)
+                  setAiPriceNote('')
+                }}
               />
             </View>
+            {aiPriceNote.length > 0 ? (
+              <Text className="sell__ai-price-note">{`AI 建议价（可修改）：${aiPriceNote}`}</Text>
+            ) : null}
             {priceError ? (
               <View className="sell__err">
                 <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
@@ -1436,6 +1577,7 @@ export default function Sell() {
                   className={`sell__chip${item.key === condition ? ' is-on' : ''}`}
                   onClick={() => {
                     setCondition(item.key)
+                    setConditionTouched(true)
                     clearAiField('condition')
                   }}
                 >

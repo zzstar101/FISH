@@ -1,7 +1,8 @@
-import type {
-  AiListingDraftFields,
-  AiListingDraftResponse,
-  AiPolishErrorCode,
+import {
+  AI_LISTING_DRAFT_PRICE_MAX_CENTS,
+  type AiListingDraftFields,
+  type AiListingDraftResponse,
+  type AiPolishErrorCode,
 } from '@fish/contracts/ai/schema'
 import {
   ListingCategorySchema,
@@ -25,7 +26,8 @@ import type { AiPolishStore } from './store'
  * 图片识别草稿（#735）。
  *
  * 只识别 `objectKeys[0]`（Owner 口径 2026-11-27）：契约保留 1~3 的数组形状以兼容批量上传，
- * 但第二张起不读字节、不计费。价格/0 元送在请求与响应里都没有写回路径。
+ * 但第二张起不读字节、不计费。价格由**模型估价**（Owner 2026-12-05）：输出
+ * `suggestedPriceCents`（整数分）+ 一句 `suggestedPriceReason`；有原价时不超过原价。
  *
  * 配额与润色共用三桶（同一张 `ai_polish_requests` 表，按 `user_id` 计数）。所有本地可判定的
  * 失败（键无效 / 缺配置 / 图片超限 / 格式不符）都在**占位行之前**返回，不消耗用户额度；
@@ -43,7 +45,12 @@ export type AiListingDraftServiceDeps = {
 }
 
 export type AiListingDraftService = {
-  draft(input: { userId: string; objectKeys: string[] }): Promise<AiListingDraftResponse>
+  draft(input: {
+    userId: string
+    objectKeys: string[]
+    /** 用户填的原价（分），选填；仅作模型估价上限参考。 */
+    originalPriceCents?: number
+  }): Promise<AiListingDraftResponse>
 }
 
 /** 草稿自己的错误类型：422 的字段级校验在这里发生（润色的 422 在 router 层）。 */
@@ -99,6 +106,32 @@ function readCondition(value: unknown): AiListingDraftFields['condition'] | null
   if (typeof value !== 'string') return null
   const parsed = ListingConditionSchema.safeParse(value.trim().toUpperCase())
   return parsed.success ? parsed.data : null
+}
+
+/**
+ * 模型估价（分）：整数、>0、≤ 契约上限；**有原价时不得超过原价**（超出按原价夹住）。
+ * 非法值返回 null（该字段丢弃）。
+ */
+function readSuggestedPriceCents(value: unknown, originalPriceCents?: number): number | null {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value <= 0 ||
+    value > AI_LISTING_DRAFT_PRICE_MAX_CENTS
+  ) {
+    return null
+  }
+  if (originalPriceCents !== undefined && value > originalPriceCents) return originalPriceCents
+  return value
+}
+
+/** 折价理由：1~60 字，且不含价格文本 / 联系方式 / 交易承诺 / 字段名泄露。 */
+function readSuggestedPriceReason(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (text.length === 0 || text.length > 60) return null
+  if (hasDraftForbiddenContent(text) || hasDraftFieldNamePrefix(text)) return null
+  return text
 }
 
 /** 模型把 JSON 键名写进值里（如「成色：九成新」「【价格】500」）也要丢弃。 */
@@ -241,7 +274,7 @@ export function createAiListingDraftService(
       let completion: DraftCompletion
       try {
         completion = await deps.provider.complete({
-          ...buildDraftPrompt(),
+          ...buildDraftPrompt({ originalPriceCents: input.originalPriceCents }),
           image: { mime, bytes },
         })
       } catch (error) {
@@ -320,6 +353,26 @@ export function createAiListingDraftService(
       if (condition !== null) {
         fields.condition = condition
       } else if (raw.condition !== undefined) {
+        filteredCount += 1
+      }
+
+      // 模型估价 + 一句折价理由：理由只在价格有效时保留；无价格则理由无意义、丢弃。
+      const suggestedPriceCents = readSuggestedPriceCents(
+        raw.suggestedPriceCents,
+        input.originalPriceCents,
+      )
+      if (suggestedPriceCents !== null) {
+        fields.suggestedPriceCents = suggestedPriceCents
+        const reason = readSuggestedPriceReason(raw.suggestedPriceReason)
+        if (
+          reason !== null &&
+          moderation.moderate({ title: '', description: reason }).decision === 'ALLOW'
+        ) {
+          fields.suggestedPriceReason = reason
+        } else if (raw.suggestedPriceReason !== undefined) {
+          filteredCount += 1
+        }
+      } else if (raw.suggestedPriceCents !== undefined) {
         filteredCount += 1
       }
 

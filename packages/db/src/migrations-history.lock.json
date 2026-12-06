@@ -519,6 +519,13 @@
       "breakpoints": true,
       "sqlSha256": "ad75ae844bfff811a0cc9af33e259a6bb7ddcb8c8afab7d8c58c587de6b90779",
       "snapshotSha256": "1c309b95f76e235dc0a5488ddb16030c17ddb3c55567a14e75be8722a09e4d8a"
+    },
+    {
+      "tag": "20261206122840_windy_firebrand",
+      "when": 1796531320760,
+      "breakpoints": true,
+      "sqlSha256": "d4259e4cdddc8c53c42d14aed615a93b3c65cba98619723b44c8ab875cc367ab",
+      "snapshotSha256": "207547577208352f6d270099675c38f7a8ae6d5f7e947c6ae1dd58b2a91b38f6"
     }
   ]
 }

@@ -228,6 +228,48 @@ export type WechatEnv =
       qrEnvVersion: WechatQrEnvVersion
     }
 
+/**
+ * AI 助手上游配置：与 `AiPolishEnv` 同拆分原则（API-only，不进共享 ServerEnv）。
+ * 校验口径与 `loadAiPolishEnv` 完全一致：transport 无默认值、显式失败，不静默回退；
+ * 区别只在变量前缀 `AI_ASSISTANT_*` 与 stub 可复用润色的 stub 服务端点。
+ */
+export type AiAssistantEnv =
+  | { transport: 'stub'; baseUrl: string }
+  | { transport: 'live'; baseUrl: string; apiKey: string; model: string }
+
+export function loadAiAssistantEnv(
+  source: Record<string, string | undefined> = process.env,
+): AiAssistantEnv {
+  const transport = source.AI_ASSISTANT_TRANSPORT
+  const baseUrl = source.AI_ASSISTANT_BASE_URL?.trim()
+  if (transport === 'stub') {
+    if (source.NODE_ENV?.trim().toLowerCase() === 'production') {
+      throw new Error(
+        '环境变量校验失败：生产环境（NODE_ENV=production）禁止 AI_ASSISTANT_TRANSPORT=stub（会返回演示文案，不是真实模型输出）',
+      )
+    }
+    if (!baseUrl) {
+      throw new Error(
+        '环境变量校验失败：AI_ASSISTANT_TRANSPORT=stub 必须配置 AI_ASSISTANT_BASE_URL（指向兼容 stub 服务，如 apps/api/scripts/ai-polish-stub.ts）',
+      )
+    }
+    return { transport: 'stub', baseUrl }
+  }
+  if (transport === 'live') {
+    const apiKey = source.AI_ASSISTANT_API_KEY?.trim()
+    const model = source.AI_ASSISTANT_MODEL?.trim()
+    if (!baseUrl || !apiKey || !model) {
+      throw new Error(
+        '环境变量校验失败：AI_ASSISTANT_TRANSPORT=live 必须同时配置 AI_ASSISTANT_BASE_URL / AI_ASSISTANT_API_KEY / AI_ASSISTANT_MODEL',
+      )
+    }
+    return { transport: 'live', baseUrl, apiKey, model }
+  }
+  throw new Error(
+    '环境变量校验失败：AI_ASSISTANT_TRANSPORT 必须显式设置为 stub 或 live（无默认值，不允许静默回退）',
+  )
+}
+
 export function loadWechatEnv(
   source: Record<string, string | undefined> = process.env,
   nodeEnv: string | undefined = source.NODE_ENV,

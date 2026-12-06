@@ -51,6 +51,11 @@
   box-shadow: 0 -8px 24px -18px rgba(15, 23, 42, 0.14);
 }
 
+.tabbar--blocked {
+  /* 只禁用点击，不变灰/不降透明度 */
+  pointer-events: none;
+}
+
 .tabbar__tab {
   position: relative;
   flex: 1;
