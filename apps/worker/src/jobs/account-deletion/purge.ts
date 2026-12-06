@@ -29,6 +29,7 @@
 import { DELETED_ACCOUNT_NICKNAME } from '@fish/contracts/account-deletion/schema'
 import type { Db } from '@fish/db/client'
 import { adminAuditLogs } from '@fish/db/schema/admin'
+import { userAdDismissals } from '@fish/db/schema/ads'
 import { aiPolishRequests } from '@fish/db/schema/ai-polish-requests'
 import { favorites } from '@fish/db/schema/favorites'
 import { feedback } from '@fish/db/schema/feedback'
@@ -70,6 +71,7 @@ export interface AccountDeletionPurgeCounts {
   growthProfiles: number
   growthLedgerEntries: number
   cosmeticUnlocks: number
+  adDismissals: number
   /** #462：订阅消息的授权记账（按 user_id）与投递行（按 recipient_id）都随账号消失。 */
   subscribeMessageGrants: number
   subscribeMessageDeliveries: number
@@ -210,6 +212,12 @@ async function purgeOne(db: Db, userId: string, now: Date): Promise<AccountDelet
           .delete(userCosmeticUnlocks)
           .where(eq(userCosmeticUnlocks.userId, userId))
           .returning({ id: userCosmeticUnlocks.id })
+      ).length,
+      adDismissals: (
+        await tx
+          .delete(userAdDismissals)
+          .where(eq(userAdDismissals.userId, userId))
+          .returning({ adId: userAdDismissals.adId })
       ).length,
       // #462：授权记账按 `user_id`；投递行按**收件人** —— 投递行是「发给谁」的记录，
       // 别人收件箱里关于注销人的那几条（昵称在 `data` 里冻结）不归注销人所有，

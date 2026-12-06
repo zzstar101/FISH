@@ -113,15 +113,18 @@ export function createWishService({
   store,
   matchQueue,
   moderation,
+  onPoolChanged,
 }: {
   store: WishStore
   matchQueue: WishMatchQueue
+  onPoolChanged?: () => void
   moderation?: WishModerationPolicy
 }): WishService {
   let poolCache: { expiresAt: number; response: WishPoolResponse } | null = null
 
   const invalidatePoolCache = () => {
     poolCache = null
+    onPoolChanged?.()
   }
 
   const requireOwnedActiveWish = async (userId: string, id: string) => {

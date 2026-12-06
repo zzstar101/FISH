@@ -2,7 +2,7 @@ import {
   type RecommendationMetrics,
   RecommendationMetricsSchema,
 } from '@fish/contracts/admin/recommendation-metrics'
-import { ADMIN_ROUTES } from '@fish/contracts/admin/routes'
+import { ADMIN_AD_AUDIT_HEADER, ADMIN_ROUTES } from '@fish/contracts/admin/routes'
 import type { AdminAuditAction, AdminAuditTargetType, UserRole } from '@fish/contracts/admin/schema'
 import {
   type AdminAuditLogPage,
@@ -533,7 +533,11 @@ export async function fetchAdminAuditLogs(
   filters: AdminAuditFilters,
   cursor?: string,
 ): Promise<AdminAuditLogPage> {
-  return AdminAuditLogPageSchema.parse(await apiRequest(adminAuditPath(filters, cursor)))
+  return AdminAuditLogPageSchema.parse(
+    await apiRequest(adminAuditPath(filters, cursor), {
+      headers: { [ADMIN_AD_AUDIT_HEADER]: '1' },
+    }),
+  )
 }
 
 // ---------------------------------------------------------------------------

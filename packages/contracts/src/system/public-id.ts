@@ -36,6 +36,7 @@ export const ReviewModerationRecordIdSchema = publicIdSchema(
   PUBLIC_ID_PREFIX.reviewModerationRecord,
 )
 export const LegacyMediaAuditItemIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.legacyMediaAuditItem)
+export const NativeAdSlotIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.nativeAdSlot)
 export const ExpLedgerIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.expLedger)
 export const AuditLogIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.auditLog)
 

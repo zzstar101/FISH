@@ -512,6 +512,13 @@
       "breakpoints": true,
       "sqlSha256": "5b7d823917a62aeb76f8cfe0e7dae8c0b0ad160284a968cdd15882a95951d783",
       "snapshotSha256": "2c1b080520381002edc626d84f4f42d1f046baa19436ecfb249cf5751ce25959"
+    },
+    {
+      "tag": "20261205002601_slow_leader",
+      "when": 1796401561279,
+      "breakpoints": true,
+      "sqlSha256": "ad75ae844bfff811a0cc9af33e259a6bb7ddcb8c8afab7d8c58c587de6b90779",
+      "snapshotSha256": "1c309b95f76e235dc0a5488ddb16030c17ddb3c55567a14e75be8722a09e4d8a"
     }
   ]
 }

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/bun-sql/migrator'
 import { createDb } from './client'
 import { jsonParam } from './json'
+import { nativeAdSlots, userAdDismissals } from './schema/ads'
 import { chatModerationRecords } from './schema/chat-moderation'
 import { conversations } from './schema/conversations'
 import { disputeAttachments, disputeEvidenceMessages, disputes } from './schema/disputes'
@@ -119,6 +120,8 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       userGrowthProfiles,
       userExpLedger,
       userCosmeticUnlocks,
+      nativeAdSlots,
+      userAdDismissals,
     })) {
       counts[name] = await scratch.$count(table)
     }
@@ -184,6 +187,8 @@ test('seed 可生成基础数据（matches/notifications 留空，由 worker 产
       userGrowthProfiles: 0,
       userExpLedger: 0,
       userCosmeticUnlocks: 0,
+      nativeAdSlots: 0,
+      userAdDismissals: 0,
     })
 
     const originalNumbers = await scratch
