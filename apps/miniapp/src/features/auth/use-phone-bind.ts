@@ -1,5 +1,6 @@
 import Taro, { useDidHide, useDidShow, useUnload } from '@tarojs/taro'
 import { useRef, useState } from 'react'
+import { requestPrivacyAuthorize } from '@/lib/privacy'
 import { isApiError } from '@/lib/request'
 import { sessionEpoch } from '@/lib/session'
 import { bindPhone } from './api'
@@ -7,8 +8,10 @@ import {
   type PhoneAuthDetail,
   phoneAuthHint,
   phoneBindFailureMessage,
+  privacyAuthorizeHint,
   readPhoneAuthResult,
   runPhoneBind,
+  shouldRequestPrivacyAuthorize,
 } from './phone'
 import { applyPhoneBinding, authSnapshot } from './store'
 
@@ -61,6 +64,13 @@ export function usePhoneBind(options: UsePhoneBindOptions = {}): PhoneBind {
   const [binding, setBinding] = useState(false)
   const bindingRef = useRef(false)
   /**
+   * 是否已经拉起过一次官方隐私授权弹窗。用户在弹窗上做决定期间（最长 30s）连点原生按钮，
+   * 每次都会再触发一个 `privacy-denied` 事件；没有这个闸门就会并发拉起多个官方弹窗（叠层）。
+   * 它和 `bindingRef` 是两套闸门：`bindingRef` 挡的是「拿到 code 后的绑定请求」，
+   * 这里是「还没拿到 code、正在走隐私授权」。二者都在结果回来后复位。
+   */
+  const privacyPromptRef = useRef(false)
+  /**
    * 本页面实例是否还活着。#204 审查 P2：会话代次挡不住「返回设置页 → 再进来 → 新页面绑好 →
    * 旧页面的响应迟到」这一档 —— 同一个账号、同一个会话代次，旧响应的 `{ownerId, epoch}`
    * 与新任务**完全一样**，于是它会覆盖新掩码、再弹一次 toast、解开已作废页面的按钮态。
@@ -103,11 +113,31 @@ export function usePhoneBind(options: UsePhoneBindOptions = {}): PhoneBind {
    * 只带 `errMsg` —— 那时轻提示一句就行，不当成错误（后端一次都没被调用）。
    *
    * 隐私：`open-type="getPhoneNumber"` 本身就是隐私接口，未同意《用户隐私保护指引》时
-   * 微信会**自己**弹官方弹窗，所以这里不接自定义 `agreePrivacyAuthorization`
-   * （全仓都没有自定义隐私弹窗，见 `@/lib/privacy`；后台需声明隐私保护指引，不声明时平台不拦）。
+   * 微信会直接把接口拦下（只回 privacy 错误、没有 code），并不会总替你补弹官方弹窗。
+   * 所以识别到 `privacy-denied` 时必须主动拉起官方隐私授权弹窗（`requestPrivacyAuthorize`，
+   * 弹窗内含指引链接），同意后再让用户点一次绑定 —— 原生按钮的 code 无法程序化获取。
    */
   const onGetPhoneNumber = (event: PhoneNumberEvent) => {
     const auth = readPhoneAuthResult(event.detail)
+    if (shouldRequestPrivacyAuthorize(auth)) {
+      // 连点防抖：官方隐私弹窗已经在（或刚拉起）时，不再并发拉起第二个
+      if (privacyPromptRef.current) return
+      privacyPromptRef.current = true
+      void requestPrivacyAuthorize()
+        .then((authorized) => {
+          privacyPromptRef.current = false
+          // 用户在官方弹窗上操作（最长 30s）期间可能已离页 / 页面已卸载：按本 hook 的
+          // 可见性 / 存活纪律过滤提示，别把结果盖到无关页面（同 toastIfVisible 的理由）。
+          if (!pageAliveRef.current) return
+          toastIfVisible(privacyAuthorizeHint(authorized))
+        })
+        .catch(() => {
+          // `requirePrivacyAuthorize` 目前保证 settle、不 reject；这里兜底同步异常，
+          // 避免未处理拒绝，并确保防连点闸门一定复位（否则按钮会永久锁死）。
+          privacyPromptRef.current = false
+        })
+      return
+    }
     if (auth.kind !== 'code') {
       toast(phoneAuthHint(auth))
       return
