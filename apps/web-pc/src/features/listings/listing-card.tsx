@@ -6,7 +6,7 @@ import { Ban, Clock } from 'lucide-react'
 import { ListingThumb } from '../../components/listing-thumb'
 import { PriceText } from '../../components/price-text'
 import { formatRelativeTimeAt } from '../../lib/format'
-import { categoryLabel } from '../../lib/labels'
+import { categoryLabel, conditionLabel } from '../../lib/labels'
 import { rememberAttribution, trackEvent } from '../recommendation/track'
 import { useImpressionTracking } from '../recommendation/use-impressions'
 
@@ -69,7 +69,7 @@ export function PcListingCard({
         params={{ listingId: item.id }}
         to="/listing/$listingId"
       >
-        <Card className="h-full gap-0 overflow-hidden border border-line p-0 transition-all duration-200 group-hover:-translate-y-1 group-hover:border-brand/40 group-hover:shadow-lg">
+        <Card className="pc-glass-l h-full gap-0 overflow-hidden rounded-[24px] p-0 transition-all duration-200 group-hover:-translate-y-1 group-hover:border-brand/40 group-hover:shadow-lg">
           <div className="relative">
             <ListingThumb
               alt={item.title}
@@ -78,15 +78,16 @@ export function PcListingCard({
               emojiClassName="text-6xl"
               listingId={item.id}
             />
-            {item.urgent ? (
-              <Badge
-                className="absolute top-3 left-3 h-auto px-2 py-1"
-                shape="pill"
-                variant="danger"
-              >
-                急出
-              </Badge>
-            ) : null}
+            <div className="absolute top-3 left-3 flex items-center gap-1.5">
+              {item.urgent ? (
+                <Badge className="h-auto px-2 py-1" shape="pill" variant="danger">
+                  急出
+                </Badge>
+              ) : null}
+              <span className="rounded-full border border-white/90 bg-white/90 px-2.5 py-1 font-medium text-ink text-xs shadow-sm">
+                {conditionLabel(item.condition)}
+              </span>
+            </div>
           </div>
           <div className="flex flex-1 flex-col p-4">
             <h2 className="line-clamp-2 font-medium text-[15px] leading-[1.45]">{item.title}</h2>

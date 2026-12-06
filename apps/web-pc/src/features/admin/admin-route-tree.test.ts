@@ -17,4 +17,9 @@ describe('routeTree 生成产物（beb81a89）', () => {
     expect(routeTree).toContain("'/admin/': typeof AdminIndexRoute")
     expect(routeTree).toContain('preLoaderRoute: typeof AdminIndexRouteImport')
   })
+
+  test('登记了原生广告管理路由', () => {
+    expect(routeTree).toContain("import { Route as AdminAdsRouteImport } from './routes/admin.ads'")
+    expect(routeTree).toContain("'/admin/ads': typeof AdminAdsRoute")
+  })
 })

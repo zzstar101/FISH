@@ -1,14 +1,12 @@
-import { Badge } from '@fish/ui/badge'
 import { Button } from '@fish/ui/button'
-import { Card } from '@fish/ui/card'
 import { EmptyState, ErrorState, LoadingState } from '@fish/ui/states'
-import { UserAvatar } from '@fish/ui/user-avatar'
 import { Link } from '@tanstack/react-router'
-import { Loader2, ShieldCheck, UserRoundPlus } from 'lucide-react'
+import { Loader2, UserRoundPlus } from 'lucide-react'
 import { useState } from 'react'
 import { currentHref } from '../../lib/redirect'
 import { useAuth } from '../auth/auth-provider'
 import { BlockAction } from '../blocks/block-button'
+import { CampusPassCard } from '../campus-pass/pass-card'
 import { FollowButtonView, followButtonState } from '../follows/follow-button'
 import { useFollowMutation, useFollowState, useUnfollowMutation } from '../follows/queries'
 import { PcListingCard } from '../listings/listing-card'
@@ -66,50 +64,31 @@ export function UserProfilePage({ userId }: { userId: string }) {
 
   return (
     <div className="space-y-6">
-      <Card className="gap-0 border border-line p-6">
-        <div className="flex items-center gap-6">
-          <UserAvatar avatarUrl={user.avatarUrl} className="size-20" size="xl" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="truncate font-semibold text-2xl">{user.nickname}</h1>
-              {user.authStatus === 'VERIFIED' ? (
-                <Badge className="gap-1" variant="success">
-                  <ShieldCheck className="size-3.5" />
-                  已认证
-                </Badge>
-              ) : (
-                <Badge variant="secondary">未认证</Badge>
-              )}
-            </div>
-            {/* 个性签名（#179 的公开投影）：空就不渲染；展示取首行，与小程序口径一致。 */}
-            {user.signature ? (
-              <p className="mt-2 line-clamp-2 text-ink-2 text-sm">
-                {signatureFirstLine(user.signature)}
-              </p>
-            ) : null}
-            {/* 契约的公开 DTO 九个字段（含 #179 的 signature），这里只出统计三样，不补编造指标。 */}
-            <dl className="mt-4 flex gap-8">
-              {profileStats(user).map((stat) => (
-                <div key={stat.label}>
-                  <dd className="font-bold text-xl tabular-nums">{stat.value}</dd>
-                  <dt className="mt-0.5 text-ink-3 text-xs">{stat.label}</dt>
-                </div>
-              ))}
-            </dl>
-          </div>
-          {isSelf ? (
-            <Button asChild variant="outline">
+      <CampusPassCard
+        actions={
+          isSelf ? (
+            <Button
+              asChild
+              className="rounded-full bg-white/85 text-ink hover:bg-white"
+              size="sm"
+              variant="outline"
+            >
               <Link to="/profile">这是你的公开主页 · 去个人中心</Link>
             </Button>
           ) : isInitializing ? null : me === null ? (
-            <Button asChild variant="outline">
+            <Button
+              asChild
+              className="rounded-full bg-white/85 text-ink hover:bg-white"
+              size="sm"
+              variant="outline"
+            >
               <Link search={{ redirect: currentHref() }} to="/login">
                 <UserRoundPlus className="size-4" />
                 登录后关注
               </Link>
             </Button>
           ) : (
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
               <FollowButtonView
                 mutual={followState.data?.kind === 'loaded' ? followState.data.mutual : false}
                 onToggle={handleFollowToggle}
@@ -130,14 +109,41 @@ export function UserProfilePage({ userId }: { userId: string }) {
                 })}
               />
               {followError !== null ? <p className="text-danger text-xs">{followError}</p> : null}
-              {/* #466：拉黑 / 解除拉黑与关注钮同区（单方面动作，确认弹窗在 BlockAction 内）。 */}
-              <div className="mt-2">
-                <BlockAction nickname={user.nickname} userId={user.id} />
-              </div>
+              <BlockAction nickname={user.nickname} userId={user.id} />
             </div>
-          )}
-        </div>
-      </Card>
+          )
+        }
+        avatarUrl={user.avatarUrl}
+        footerExtra={
+          <dl className="grid grid-cols-3 gap-4 rounded-2xl border border-white/85 bg-white/85 px-5 py-3.5 text-ink">
+            {profileStats(user).map((stat) => (
+              <div key={stat.label}>
+                <dd className="font-bold text-xl tabular-nums">{stat.value}</dd>
+                <dt className="mt-0.5 text-ink-2 text-xs">{stat.label}</dt>
+              </div>
+            ))}
+          </dl>
+        }
+        headingAs="h1"
+        nickname={user.nickname}
+        pass={
+          user.pass
+            ? {
+                tier: user.pass.tier,
+                cardSkin: user.pass.cardSkin,
+                avatarFrame: user.pass.avatarFrame,
+                title: user.pass.title,
+                featuredSeller: user.pass.featuredSeller,
+                creditLevel: user.pass.creditLevel,
+                fulfillmentRate: user.pass.fulfillmentRate,
+                goodRate: user.pass.goodRate,
+              }
+            : null
+        }
+        signature={user.signature ? signatureFirstLine(user.signature) : null}
+        uid={user.uid}
+        verified={user.authStatus === 'VERIFIED'}
+      />
 
       <section aria-label="TA 的在售商品" className="space-y-5">
         <div className="flex items-end justify-between gap-6">
