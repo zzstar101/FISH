@@ -77,7 +77,8 @@ export function AdminAdsPage() {
     queryFn: previewKey ? ({ signal }) => fetchAdminAdImagePreview(previewKey, signal) : skipToken,
     retry: false,
   })
-  const previewUrl = approvedImage.trim() ? preview.data?.imageUrl : imagePreview
+  const approvedPreviewUrl = preview.isError ? undefined : preview.data?.imageUrl
+  const previewUrl = approvedImage.trim() ? approvedPreviewUrl : imagePreview
 
   function revokeObjectUrl() {
     if (objectUrlRef.current) {
