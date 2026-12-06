@@ -27,6 +27,7 @@ import { useRef, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import UserAvatar from '@/components/user-avatar'
 import { fetchFavoriteState, setFavorite } from '@/features/favorites/api'
+import { listingPreviewCache } from '@/features/listing/preview-cache'
 import { outOfMarketLabel } from '@/features/listing/status-mark'
 import { buildListingDetailUrl, type FeedAttribution } from '@/features/recommendation/attribution'
 import { hideListing, readHiddenListingIds } from '@/features/recommendation/hidden'
@@ -34,6 +35,7 @@ import { trackRecommendationEvent } from '@/features/recommendation/track'
 import { conditionLabel } from '@/lib/listing-labels'
 import { formatAmount } from '@/lib/money'
 import { isApiError } from '@/lib/request'
+import { sessionEpoch } from '@/lib/session'
 import type { MockListing, MockUser } from '@/mock/types'
 import { wantsLabel } from './wants-label'
 import './index.scss'
@@ -150,6 +152,7 @@ export default function ProductCard({
       return
     }
     onOpen?.()
+    listingPreviewCache.stash(listing, seller, String(sessionEpoch()))
     void Taro.navigateTo({ url: buildListingDetailUrl(listing.id, attribution) })
   }
 

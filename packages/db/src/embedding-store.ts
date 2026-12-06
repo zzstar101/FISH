@@ -301,48 +301,154 @@ export type SimilarQuery = {
   filter?: SQL
 }
 
+function toExecRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[]
+  if (result && typeof result === 'object' && Array.isArray((result as { rows?: unknown }).rows)) {
+    return (result as { rows: T[] }).rows
+  }
+  return []
+}
+
+type AnnStageRow = {
+  id: string | null
+  distance: number | string | null
+  ann_count: number | string
+}
+
 /**
- * 语义召回（#322 M2）：与目标**愿望**最相近的前 `limit` 条商品。
+ * 语义召回（#322 M2；HNSW + iterative_scan 两阶段自适应）：与目标**愿望**最相近的前 `limit` 条商品。
  *
- * 两个方向共用同一套语义定义：同一个 `model`、同一个距离算子（`<=>`）、同一个 Top-K 常量、
- * 同一份结构化收窄规则（由调用方以 `filter` 传入），只有"候选是哪张表"不同。
- *
- * 只返回 `{id, distance}`：打分需要的是完整实体行，而 Top-K 只需要 id 与顺序。让调用方按 id
- * 再取一遍实体（而不是在这里宽表 join 出打分字段），是为了让"召回"与"打分输入"各自只有一处
- * 投影定义——见 `engine.ts` 里两个方向的 `*Columns`。
- *
- * 不建 ANN 索引（M2 实测数据量下 exact scan 足够）：本函数就是一次
- * `ORDER BY embedding <=> $1 LIMIT K` 的全表 exact 扫描。
- *
- * **只召回新鲜向量**：`freshListingsEmbedding()` 把"实体编辑后还没重算向量"的候选挡在
- * Top-K 之外——它们既不占 K 名额，也不会被送去 hybrid 打分（评审 blocker 修复）。
+ * 两阶段执行：
+ * 1. 先走单表部分 HNSW 索引（`embeddings_listing_embedding_hnsw_idx` + `hnsw.iterative_scan = strict_order`
+ *    + `FETCH FIRST overfetch ROWS WITH TIES`），避免与 `listings` 做 join 时被规划器退回全表扫；
+ *    因为用了 `WITH TIES`，边界并列项全部进入候选集，外层按 `(distance ASC, id ASC)` 兜底排序仍严格确定。
+ * 2. 仅当结构化过滤极窄导致 `matched.length < limit` 且第一阶段打满 `overfetch` 上限时，回落精确过滤查询，
+ *    保证结构化过滤先于 Top-K 的契约语义 100% 不丢失任何合法候选。
  */
 export async function topKSimilarListings(
   db: Db,
   query: SimilarQuery,
 ): Promise<SimilarCandidate[]> {
+  if (query.limit <= 0) return []
   const vector = JSON.stringify(query.vector)
+  const overfetch = Math.max(query.limit * 2, 80)
+  const filterSql = query.filter ? sql`AND (${query.filter})` : sql``
 
-  return (
-    db
-      .select({
-        id: listings.id,
-        distance: sql<number>`${embeddings.embedding} <=> ${vector}::vector`,
-      })
-      .from(embeddings)
-      .innerJoin(listings, eq(listings.id, embeddings.listingId))
-      .where(and(eq(embeddings.model, query.model), freshListingsEmbedding(), query.filter))
-      // 距离并列时用 `id` 兜底：`<=>` 只有一个排序键，并列的行谁进 Top-K 会取决于物理返回顺序，
-      // 于是"同输入 ⇒ 同候选集"（#323 验收项 9）在并列边界上不成立。加上次键后 LIMIT K 的结果
-      // 由数据决定，与插入顺序 / 页填充 / vacuum 时机无关。
-      .orderBy(sql`${embeddings.embedding} <=> ${vector}::vector`, asc(listings.id))
-      .limit(query.limit)
-  )
+  const annRows = await db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL hnsw.iterative_scan = strict_order`)
+    const result = await tx.execute(sql`
+      WITH ann AS MATERIALIZED (
+        SELECT
+          ${embeddings.listingId} AS id,
+          ${embeddings.sourceUpdatedAt} AS source_updated_at,
+          (${embeddings.embedding} <=> ${vector}::vector) AS distance
+        FROM ${embeddings}
+        WHERE ${embeddings.listingId} IS NOT NULL
+          AND ${embeddings.model} = ${query.model}
+        ORDER BY ${embeddings.embedding} <=> ${vector}::vector
+        FETCH FIRST ${sql.raw(String(overfetch))} ROWS WITH TIES
+      ),
+      matched AS (
+        SELECT ${listings.id} AS id, ann.distance AS distance
+        FROM ann
+        INNER JOIN ${listings} ON ${listings.id} = ann.id
+        WHERE date_trunc('milliseconds', ann.source_updated_at) = date_trunc('milliseconds', ${listings.updatedAt})
+          ${filterSql}
+        ORDER BY ann.distance ASC, ${listings.id} ASC
+        LIMIT ${query.limit}
+      )
+      SELECT
+        (SELECT count(*)::int FROM ann) AS ann_count,
+        matched.id AS id,
+        matched.distance AS distance
+      FROM (SELECT 1) AS _probe
+      LEFT JOIN matched ON TRUE
+    `)
+    return toExecRows<AnnStageRow>(result)
+  })
+
+  const annCount = Number(annRows[0]?.ann_count ?? 0)
+  const matched = annRows
+    .filter(
+      (row): row is { id: string; distance: number | string; ann_count: number | string } =>
+        row.id !== null,
+    )
+    .map((row) => ({ id: row.id, distance: Number(row.distance) }))
+
+  if (matched.length >= query.limit || annCount < overfetch) {
+    return matched
+  }
+
+  return db
+    .select({
+      id: listings.id,
+      distance: sql<number>`${embeddings.embedding} <=> ${vector}::vector`,
+    })
+    .from(embeddings)
+    .innerJoin(listings, eq(listings.id, embeddings.listingId))
+    .where(
+      and(
+        isNotNull(embeddings.listingId),
+        eq(embeddings.model, query.model),
+        freshListingsEmbedding(),
+        query.filter,
+      ),
+    )
+    .orderBy(sql`${embeddings.embedding} <=> ${vector}::vector`, asc(listings.id))
+    .limit(query.limit)
 }
 
 /** 语义召回：与目标**商品**最相近的前 `limit` 条愿望（`topKSimilarListings` 的镜像）。 */
 export async function topKSimilarWishes(db: Db, query: SimilarQuery): Promise<SimilarCandidate[]> {
+  if (query.limit <= 0) return []
   const vector = JSON.stringify(query.vector)
+  const overfetch = Math.max(query.limit * 2, 80)
+  const filterSql = query.filter ? sql`AND (${query.filter})` : sql``
+
+  const annRows = await db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL hnsw.iterative_scan = strict_order`)
+    const result = await tx.execute(sql`
+      WITH ann AS MATERIALIZED (
+        SELECT
+          ${embeddings.wishId} AS id,
+          ${embeddings.sourceUpdatedAt} AS source_updated_at,
+          (${embeddings.embedding} <=> ${vector}::vector) AS distance
+        FROM ${embeddings}
+        WHERE ${embeddings.wishId} IS NOT NULL
+          AND ${embeddings.model} = ${query.model}
+        ORDER BY ${embeddings.embedding} <=> ${vector}::vector
+        FETCH FIRST ${sql.raw(String(overfetch))} ROWS WITH TIES
+      ),
+      matched AS (
+        SELECT ${wishes.id} AS id, ann.distance AS distance
+        FROM ann
+        INNER JOIN ${wishes} ON ${wishes.id} = ann.id
+        WHERE date_trunc('milliseconds', ann.source_updated_at) = date_trunc('milliseconds', ${wishes.updatedAt})
+          ${filterSql}
+        ORDER BY ann.distance ASC, ${wishes.id} ASC
+        LIMIT ${query.limit}
+      )
+      SELECT
+        (SELECT count(*)::int FROM ann) AS ann_count,
+        matched.id AS id,
+        matched.distance AS distance
+      FROM (SELECT 1) AS _probe
+      LEFT JOIN matched ON TRUE
+    `)
+    return toExecRows<AnnStageRow>(result)
+  })
+
+  const annCount = Number(annRows[0]?.ann_count ?? 0)
+  const matched = annRows
+    .filter(
+      (row): row is { id: string; distance: number | string; ann_count: number | string } =>
+        row.id !== null,
+    )
+    .map((row) => ({ id: row.id, distance: Number(row.distance) }))
+
+  if (matched.length >= query.limit || annCount < overfetch) {
+    return matched
+  }
 
   return db
     .select({
@@ -351,7 +457,14 @@ export async function topKSimilarWishes(db: Db, query: SimilarQuery): Promise<Si
     })
     .from(embeddings)
     .innerJoin(wishes, eq(wishes.id, embeddings.wishId))
-    .where(and(eq(embeddings.model, query.model), freshWishesEmbedding(), query.filter))
+    .where(
+      and(
+        isNotNull(embeddings.wishId),
+        eq(embeddings.model, query.model),
+        freshWishesEmbedding(),
+        query.filter,
+      ),
+    )
     .orderBy(sql`${embeddings.embedding} <=> ${vector}::vector`)
     .limit(query.limit)
 }

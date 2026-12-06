@@ -32,6 +32,14 @@ import { cleanupExpiredRecommendationData } from './jobs/recommendation/cleanup'
 import { expireRentalDisputeEvidence } from './jobs/rental-dispute-evidence-retention'
 import { cleanupPendingRentalEvidence } from './jobs/rental-evidence-cleanup'
 import { expireStaleRentalRequests, sendDueRentalReminders } from './jobs/rental-expiry'
+import {
+  createScheduleDispatcher,
+  drainQueueBatch,
+  IDLE_MAX_POLL_MS,
+  IDLE_MIN_POLL_MS,
+  nextIdleDelayMs,
+  parseWorkerConcurrency,
+} from './jobs/runner'
 import { cleanupExpiredViewHistory } from './jobs/view-history/cleanup'
 import { createVisualBackfillRunner } from './jobs/visual-embedding/backfill'
 import { cleanupExpiredVisualQueryImages } from './jobs/visual-embedding/cleanup'
@@ -40,7 +48,7 @@ import {
   VisualSourceImageError,
 } from './jobs/visual-embedding/handlers'
 import { createVisualMaintenance } from './jobs/visual-embedding/maintenance'
-import { elapsedMs, errorMessage, logErrorEvent, logEvent } from './log'
+import { errorMessage, logErrorEvent, logEvent } from './log'
 import { createWorkerMediaStorage } from './media-storage'
 
 const POLL_INTERVAL_MS = 1000
@@ -104,7 +112,8 @@ const ACCOUNT_DELETION_PURGE_INTERVAL_MS = 60_000
 const RENTAL_EXPIRY_INTERVAL_MS = 60_000
 
 const env = loadServerEnv()
-const db = createDb(env.DATABASE_URL)
+const workerConcurrency = parseWorkerConcurrency(process.env.WORKER_CONCURRENCY)
+const db = createDb(env.DATABASE_URL, { max: Math.max(16, workerConcurrency * 2) })
 
 // embedding provider 在启动期装配：`EMBEDDING_TRANSPORT` 没有默认值，配错/没配在这里就失败，
 // 而不是等第一条 EMBED_* job 跑起来才发疯（那时已经在库里留下状态）。
@@ -519,38 +528,44 @@ for (const failedId of recovered.failedIds) {
   await scheduleRetryFor(failedId)
 }
 
-console.log(`[worker] started (poll interval ${POLL_INTERVAL_MS}ms)`)
+console.log(
+  `[worker] started (concurrency=${workerConcurrency}, idle poll ${IDLE_MIN_POLL_MS}..${IDLE_MAX_POLL_MS}ms)`,
+)
+
+const scheduleDispatcher = createScheduleDispatcher(SCHEDULES)
+let idleDelayMs = IDLE_MIN_POLL_MS
 
 for (;;) {
-  const startedAt = Bun.nanoseconds()
-  const outcome = await queue.runOnce()
-  if (outcome) {
-    // 每个 job 一行 JSON：`result` 就是 handler 的返回值（MATCH_* 是 MatchRunResult，
-    // 带 recall / fallbackReason / vectorCandidates / topKLatencyMs / matched / downgraded）。
-    const event = {
-      event: 'job.settled',
-      jobId: outcome.id,
-      jobType: outcome.type,
-      status: outcome.status,
-      durationMs: elapsedMs(startedAt),
-      model: embeddingProvider.model,
-      rankingVersion: RANKING_VERSION,
-      result: outcome.result ?? null,
-      lastError: outcome.lastError ?? null,
-    }
-    if (outcome.status === 'DONE') logEvent(event)
-    else logErrorEvent(event)
-    if (outcome.status === 'FAILED') await scheduleRetryFor(outcome.id)
+  // 周期杂务异步分派（单任务防重入），不阻塞主队列排空。
+  scheduleDispatcher.tick()
+
+  const drained = await drainQueueBatch(queue, {
+    concurrency: workerConcurrency,
+    onSettled: async (outcome, durationMs) => {
+      // 每个 job 一行 JSON：`result` 就是 handler 的返回值（MATCH_* 是 MatchRunResult，
+      // 带 recall / fallbackReason / vectorCandidates / topKLatencyMs / matched / downgraded）。
+      const event = {
+        event: 'job.settled',
+        jobId: outcome.id,
+        jobType: outcome.type,
+        status: outcome.status,
+        durationMs,
+        model: embeddingProvider.model,
+        rankingVersion: RANKING_VERSION,
+        result: outcome.result ?? null,
+        lastError: outcome.lastError ?? null,
+      }
+      if (outcome.status === 'DONE') logEvent(event)
+      else logErrorEvent(event)
+      if (outcome.status === 'FAILED') await scheduleRetryFor(outcome.id)
+    },
+  })
+
+  if (drained > 0) {
+    idleDelayMs = IDLE_MIN_POLL_MS
+    continue
   }
 
-  // 首次循环立即跑一轮（每项 `lastRunAt = 0`）：启动就能补上历史数据的视觉向量、过期推荐数据
-  // 与过期浏览足迹，不必等一个完整间隔。
-  const now = performance.now()
-  for (const schedule of SCHEDULES) {
-    if (now - schedule.lastRunAt < schedule.intervalMs) continue
-    schedule.lastRunAt = now
-    await schedule.run(new Date())
-  }
-
-  await Bun.sleep(POLL_INTERVAL_MS)
+  await Bun.sleep(idleDelayMs)
+  idleDelayMs = nextIdleDelayMs(idleDelayMs)
 }

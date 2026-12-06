@@ -156,11 +156,79 @@ export type VisualSimilarQuery = {
  * - 无 ANN 索引（与 #322 M2 同一判断）：当前数据量下 `ORDER BY embedding <=> $1 LIMIT K`
  *   的 exact scan 足够，上了 ANN 反而要在"过滤后再排序"上做额外取舍。
  */
+function toVisualExecRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[]
+  if (result && typeof result === 'object' && Array.isArray((result as { rows?: unknown }).rows)) {
+    return (result as { rows: T[] }).rows
+  }
+  return []
+}
+
+type VisualAnnRow = {
+  id: string | null
+  distance: number | string | null
+  ann_count: number | string
+}
+
+/**
+ * 视觉 Top-K 召回（HNSW + iterative_scan 两阶段自适应）：
+ * 1. 先走单表 HNSW 索引（`listing_visual_embeddings_embedding_hnsw_idx`），对过采样候选复核封面新鲜度与结构化过滤；
+ * 2. 若过滤极窄导致结果不足 `limit` 且第一阶段打满过采样上限，再回落精确查询以保证零漏召。
+ */
 export async function topKSimilarListingsByVisual(
   db: Db,
   query: VisualSimilarQuery,
 ): Promise<VisualSimilarCandidate[]> {
+  if (query.limit <= 0) return []
   const vector = JSON.stringify(query.vector)
+  const overfetch = Math.max(query.limit * 2, 80)
+  const filterSql = query.filter ? sql`AND (${query.filter})` : sql``
+
+  const annRows = await db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL hnsw.iterative_scan = strict_order`)
+    const result = await tx.execute(sql`
+      WITH ann AS MATERIALIZED (
+        SELECT
+          ${listingVisualEmbeddings.listingId} AS id,
+          ${listingVisualEmbeddings.sourceObjectKey} AS source_object_key,
+          (${listingVisualEmbeddings.embedding} <=> ${vector}::vector) AS distance
+        FROM ${listingVisualEmbeddings}
+        WHERE ${listingVisualEmbeddings.model} = ${query.model}
+        ORDER BY ${listingVisualEmbeddings.embedding} <=> ${vector}::vector
+        FETCH FIRST ${sql.raw(String(overfetch))} ROWS WITH TIES
+      ),
+      matched AS (
+        SELECT ${listings.id} AS id, ann.distance AS distance
+        FROM ann
+        INNER JOIN ${listings} ON ${listings.id} = ann.id
+        INNER JOIN ${listingImages}
+          ON ${listingImages.listingId} = ${listings.id} AND ${listingImages.sortOrder} = 0
+        WHERE ann.source_object_key = ${listingImages.objectKey}
+          ${filterSql}
+        ORDER BY ann.distance ASC, ${listings.id} ASC
+        LIMIT ${query.limit}
+      )
+      SELECT
+        (SELECT count(*)::int FROM ann) AS ann_count,
+        matched.id AS id,
+        matched.distance AS distance
+      FROM (SELECT 1) AS _probe
+      LEFT JOIN matched ON TRUE
+    `)
+    return toVisualExecRows<VisualAnnRow>(result)
+  })
+
+  const annCount = Number(annRows[0]?.ann_count ?? 0)
+  const matched = annRows
+    .filter(
+      (row): row is { id: string; distance: number | string; ann_count: number | string } =>
+        row.id !== null,
+    )
+    .map((row) => ({ id: row.id, distance: Number(row.distance) }))
+
+  if (matched.length >= query.limit || annCount < overfetch) {
+    return matched
+  }
 
   return db
     .select({

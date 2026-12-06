@@ -949,12 +949,13 @@ export function createSqlListingStore(db: Db): ListingStore {
       if (cursorCondition) conditions.push(cursorCondition)
 
       // 多取一行用于判断"还有没有下一页"，返回前丢掉（契约 §2.1：不另给 hasMore）。
-      // innerJoin users（#191）：卡片要带卖家公开子集；`seller_id` 外键保证行存在，
-      // PK join 是 1:1，不影响分页、游标与排序。
+      // innerJoin users（#191）与 leftJoin listingImages(sort_order=0) 均有唯一键（1:1 / 1:0..1），
+      // 不放大行数、不影响分页与游标，同时省去每次列表读的第二次封面往返。
       const rows = await db
         .select({
           listing: listings,
           createdAtCursor: sql<string>`to_char(${listings.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+          coverObjectKey: listingImages.objectKey,
           seller: {
             id: users.id,
             nickname: users.nickname,
@@ -973,26 +974,18 @@ export function createSqlListingStore(db: Db): ListingStore {
         .from(listings)
         .innerJoin(users, eq(users.id, listings.sellerId))
         .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
+        .leftJoin(
+          listingImages,
+          and(eq(listingImages.listingId, listings.id), eq(listingImages.sortOrder, 0)),
+        )
         .where(and(...conditions))
         .orderBy(...orderBySql(criteria.sort))
         .limit(criteria.limit + 1)
 
-      if (rows.length === 0) return []
-
-      // 封面单独查一次而不是 join：一页最多 50 条、封面最多 50 张，
-      // 比让每行都带出 9 张图的行放大便宜得多。
-      const pageIds = rows.map((row) => row.listing.id)
-      const covers = await db
-        .select({ listingId: listingImages.listingId, objectKey: listingImages.objectKey })
-        .from(listingImages)
-        .where(and(inArray(listingImages.listingId, pageIds), eq(listingImages.sortOrder, 0)))
-
-      const coverByListing = new Map(covers.map((cover) => [cover.listingId, cover.objectKey]))
-
       return rows.map((row) => ({
         listing: row.listing,
         createdAtCursor: row.createdAtCursor,
-        coverObjectKey: coverByListing.get(row.listing.id) ?? null,
+        coverObjectKey: row.coverObjectKey ?? null,
         seller: row.seller,
         wants: row.wants,
         views: row.views,
@@ -1006,6 +999,7 @@ export function createSqlListingStore(db: Db): ListingStore {
         .select({
           listing: listings,
           createdAtCursor: sql<string>`to_char(${listings.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+          coverObjectKey: listingImages.objectKey,
           seller: {
             id: users.id,
             nickname: users.nickname,
@@ -1021,26 +1015,20 @@ export function createSqlListingStore(db: Db): ListingStore {
         .from(listings)
         .innerJoin(users, eq(users.id, listings.sellerId))
         .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
+        .leftJoin(
+          listingImages,
+          and(eq(listingImages.listingId, listings.id), eq(listingImages.sortOrder, 0)),
+        )
         // 可见性谓词复用 `@fish/db/recall-store` 的唯一一份定义：召回时复核过的可见性，在这里
         // 是**再次**生效而不是被信任 —— 候选集与真正发出去的卡片之间隔着排序耗时，这中间商品
         // 可能已被下架或治理删除。
         .where(and(inArray(listings.id, ids), ...visibleListingConditions(criteria.viewerUserId)))
         .orderBy(desc(listings.createdAt), desc(listings.id))
 
-      if (rows.length === 0) return []
-
-      const pageIds = rows.map((row) => row.listing.id)
-      const covers = await db
-        .select({ listingId: listingImages.listingId, objectKey: listingImages.objectKey })
-        .from(listingImages)
-        .where(and(inArray(listingImages.listingId, pageIds), eq(listingImages.sortOrder, 0)))
-
-      const coverByListing = new Map(covers.map((cover) => [cover.listingId, cover.objectKey]))
-
       return rows.map((row) => ({
         listing: row.listing,
         createdAtCursor: row.createdAtCursor,
-        coverObjectKey: coverByListing.get(row.listing.id) ?? null,
+        coverObjectKey: row.coverObjectKey ?? null,
         seller: row.seller,
         wants: row.wants,
         views: row.views,

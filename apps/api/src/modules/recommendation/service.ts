@@ -419,21 +419,22 @@ export function createRecommendationService(deps: {
     let ordered: ScoredCandidate[]
     let exploreListingIds: ReadonlySet<string>
     try {
-      const feedback = await loadNegativeFeedback({
-        viewerId: input.viewerId,
-        sessionId: input.sessionId,
-        candidates: recalled.candidates,
-        now,
-      })
+      // 负反馈与曝光冷却彼此独立且只依赖召回候选集合，并行查询省一次 DB 往返。
+      const [feedback, cooldown] = await Promise.all([
+        loadNegativeFeedback({
+          viewerId: input.viewerId,
+          sessionId: input.sessionId,
+          candidates: recalled.candidates,
+          now,
+        }),
+        loadCooldown({
+          viewerId: input.viewerId,
+          sessionId: input.sessionId,
+          listingIds: recalled.candidates.map((candidate) => candidate.listingId),
+          now,
+        }),
+      ])
       const scored = scoreCandidates({ candidates: recalled.candidates, feedback })
-
-      // 冷却在**重排之前**算：它是硬排除，不参与约束松弛谈判，也不该让被冷却的候选占掉 limit。
-      const cooldown = await loadCooldown({
-        viewerId: input.viewerId,
-        sessionId: input.sessionId,
-        listingIds: scored.map((item) => item.candidate.listingId),
-        now,
-      })
 
       const reranked = rerankCandidates({
         scored,

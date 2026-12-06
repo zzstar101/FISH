@@ -519,6 +519,13 @@
       "breakpoints": true,
       "sqlSha256": "ad75ae844bfff811a0cc9af33e259a6bb7ddcb8c8afab7d8c58c587de6b90779",
       "snapshotSha256": "1c309b95f76e235dc0a5488ddb16030c17ddb3c55567a14e75be8722a09e4d8a"
+    },
+    {
+      "tag": "20261207023615_handy_the_santerians",
+      "when": 1796582175675,
+      "breakpoints": true,
+      "sqlSha256": "f57786edbe0187d79a576245e4536ad1facd0d195bea34db40510a9769246dd1",
+      "snapshotSha256": "55827b2fabc69fe8efcc39d62fda40b1ecf25c83139b3eed1a97367b0e7cf2f0"
     }
   ]
 }

@@ -94,5 +94,10 @@ export const recommendationRequestItems = pgTable(
     // `recommendation/store.ts` 的 `findRequestItemAttribution` 注释）。若将来归因查询成为热点，
     // 再把这条换成 (request_id, listing_id) 复合索引即可。
     index('recommendation_request_items_request_id_idx').on(table.requestId),
+    // 热度匿名归因 EXISTS 与曝光归因查询复合索引：(request_id, listing_id) 索引探测。
+    index('recommendation_request_items_request_id_listing_id_idx').on(
+      table.requestId,
+      table.listingId,
+    ),
   ],
 )

@@ -246,54 +246,60 @@ export function createVisualSearchService(deps: {
         throw new VisualSearchServiceError(413, 'VISUAL_SEARCH_IMAGE_TOO_LARGE', '查询图分辨率过高')
       }
 
-      // 记一次使用（观测用），但不因"已用过"而拒绝——见文件头注释。
-      await store.markQueryImageUsed(input.objectKey)
-
+      // 记一次使用与查询图分析互不依赖，并行执行节省一次 DB 往返；
       // 主体检测（#584）：解析（同一次 VLM 调用顺带给出主体框）→ 按框裁出主体 → 向量化。
-      // 解析是可选增强，不抛（内部 fail-open）；没有可用的框就是整图，与 #584 之前一致。
-      const query = await analyzeQueryImage(bytes, mime, parser)
+      const [, query] = await Promise.all([
+        store.markQueryImageUsed(input.objectKey),
+        analyzeQueryImage(bytes, mime, parser),
+      ])
       const interpretation: VisualInterpretation | null = query.interpretation
       const subjectBox = query.subjectBox
-      const visualVector = await embedImageOrUnavailable(query.image, query.mime)
+      const textQuery = visualTextQueryOf(interpretation)
+
+      // 图片路与文本路向量化互不依赖，并行调用上游 Embedding API（省去整段文本向量 HTTP RTT）；
+      // 文本路保持严格 fail-open，图片路失败依然在触发任何 DB 召回前直接 503。
+      const [visualVector, textVector] = await Promise.all([
+        embedImageOrUnavailable(query.image, query.mime),
+        textQuery ? embedTextOrNull(textQuery) : Promise.resolve(null),
+      ])
+
+      // 两路 HNSW 向量召回并行执行。
+      const [visualHits, textHits] = await Promise.all([
+        store.recall({
+          model: provider.model,
+          vector: visualVector,
+          limit: VISUAL_RECALL_LIMIT,
+          excludeSellerId: viewerId,
+        }),
+        textVector
+          ? store.recall({
+              model: provider.model,
+              vector: textVector,
+              limit: VISUAL_RECALL_LIMIT,
+              excludeSellerId: viewerId,
+            })
+          : Promise.resolve([]),
+      ])
 
       const candidates = new Map<string, SearchCandidate>()
-      for (const hit of await store.recall({
-        model: provider.model,
-        vector: visualVector,
-        limit: VISUAL_RECALL_LIMIT,
-        excludeSellerId: viewerId,
-      })) {
+      for (const hit of visualHits) {
         candidates.set(hit.listingId, {
           listingId: hit.listingId,
           visualScore: similarityFromCosineDistance(hit.distance),
           textScore: null,
         })
       }
-
-      const textQuery = visualTextQueryOf(interpretation)
-      if (textQuery) {
-        // 文本路整段 fail-open：解析出的关键词只是加分项，向量化失败不该让整次搜索失败。
-        // 同一个多模态模型：文本与图片在同一个向量空间里，才能拿文本向量直接比对商品封面向量。
-        const textVector = await embedTextOrNull(textQuery)
-        if (textVector) {
-          for (const hit of await store.recall({
-            model: provider.model,
-            vector: textVector,
-            limit: VISUAL_RECALL_LIMIT,
-            excludeSellerId: viewerId,
-          })) {
-            const textScore = similarityFromCosineDistance(hit.distance)
-            const existing = candidates.get(hit.listingId)
-            if (existing) existing.textScore = textScore
-            else {
-              // 只被文本路召回：没有图片相似度就是没有，不拿文本分冒充 visualScore。
-              candidates.set(hit.listingId, {
-                listingId: hit.listingId,
-                visualScore: 0,
-                textScore,
-              })
-            }
-          }
+      for (const hit of textHits) {
+        const textScore = similarityFromCosineDistance(hit.distance)
+        const existing = candidates.get(hit.listingId)
+        if (existing) existing.textScore = textScore
+        else {
+          // 只被文本路召回：没有图片相似度就是没有，不拿文本分冒充 visualScore。
+          candidates.set(hit.listingId, {
+            listingId: hit.listingId,
+            visualScore: 0,
+            textScore,
+          })
         }
       }
 

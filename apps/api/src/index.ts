@@ -105,6 +105,10 @@ const app = createApp(
     },
   },
   recommendationEmbedding,
+  {
+    recommendationGlobalCacheTtlMs: 30_000,
+    authViewerCacheTtlMs: 3_000,
+  },
 )
 
 server = Bun.serve({

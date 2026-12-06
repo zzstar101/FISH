@@ -74,5 +74,9 @@ export const listingVisualEmbeddings = pgTable(
     uniqueIndex('listing_visual_embeddings_listing_id_model_uq').on(table.listingId, table.model),
     // 回填/清理按 model 扫描（换模型重建时用得上）。
     index('listing_visual_embeddings_model_idx').on(table.model),
+    // 视觉相似度 ANN 检索索引（pgvector 0.8 HNSW + iterative_scan）：消除全表暴力余弦扫描。
+    index('listing_visual_embeddings_embedding_hnsw_idx')
+      .using('hnsw', table.embedding.op('vector_cosine_ops'))
+      .with({ m: 16, ef_construction: 64 }),
   ],
 )

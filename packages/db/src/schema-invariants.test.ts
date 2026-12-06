@@ -51,10 +51,22 @@ test('embeddings 的 pgvector 维度契约由 snapshot 强制', () => {
   expect(dimensionCheck.value).toMatch(/^\s*\(?"embeddings"\."dimensions" = 1536\)?\s*$/)
 })
 
-test('embeddings 没有未经验证的 ANN 索引', () => {
+test('embeddings 与 listing_visual_embeddings 已建立经实测验证的 HNSW 向量索引', () => {
+  const snapshot = latestSnapshot()
   const embeddings = embeddingsTable()
-  const annIndexes = Object.values(embeddings.indexes).filter(
-    (index) => index.method === 'hnsw' || index.method === 'ivfflat',
-  )
-  expect(annIndexes).toEqual([])
+  const embeddingHnswNames = Object.entries(embeddings.indexes)
+    .filter(([, index]) => index.method === 'hnsw')
+    .map(([name]) => name)
+    .sort()
+  expect(embeddingHnswNames).toEqual([
+    'embeddings_listing_embedding_hnsw_idx',
+    'embeddings_wish_embedding_hnsw_idx',
+  ])
+
+  const visual = snapshot.tables['public.listing_visual_embeddings']
+  if (!visual) throw new Error('snapshot 缺少 public.listing_visual_embeddings')
+  const visualHnswNames = Object.entries(visual.indexes)
+    .filter(([, index]) => index.method === 'hnsw')
+    .map(([name]) => name)
+  expect(visualHnswNames).toEqual(['listing_visual_embeddings_embedding_hnsw_idx'])
 })

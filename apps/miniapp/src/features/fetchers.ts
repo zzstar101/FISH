@@ -257,19 +257,115 @@ export type ListingDetailResult =
   | { status: 'notFound' }
   | { status: 'failed' }
 
+export type ListingDetailExtras = {
+  similar: MockListing[]
+  soldCount: number | null
+  presence: MockUser['presence']
+  goodRate: number | null
+}
+
+/** 将渐进加载回来的卖家统计、在线态与同类推荐合并到已上屏的详情视图。 */
+export function mergeListingDetailExtras(
+  view: ListingDetailView,
+  extras: ListingDetailExtras,
+): ListingDetailView {
+  return {
+    ...view,
+    seller: {
+      ...view.seller,
+      soldCount: extras.soldCount,
+      presence: extras.presence,
+      goodRate: extras.goodRate,
+    },
+    similar: extras.similar,
+  }
+}
+
+function buildCoreListingDetailView(
+  detail: NonNullable<Awaited<ReturnType<typeof fetchListingDetail>>>,
+  now: number,
+  extras: {
+    similar: MockListing[]
+    soldCount: number | null
+    presence: MockUser['presence']
+    goodRate: number | null
+  },
+): ListingDetailView {
+  const seller: MockUser = toMockSeller(detail, extras.soldCount, extras.presence, extras.goodRate)
+  const [base] = toMockListings([detail], now)
+  const listing: MockListing = {
+    ...(base ?? toMockListing(detail, now)),
+    description: detail.description,
+    images: detail.images.map((image) => image.url),
+    coverUrl: detail.coverUrl ?? detail.images[0]?.url ?? '',
+    sellerId: seller.id,
+  }
+  return {
+    listing,
+    seller,
+    comments: [],
+    similar: extras.similar,
+  }
+}
+
+async function fetchListingDetailExtras(
+  detail: NonNullable<Awaited<ReturnType<typeof fetchListingDetail>>>,
+  now: number,
+): Promise<ListingDetailExtras> {
+  const [similar, sellerProfile] = await Promise.all([
+    fetchSimilarListings(detail.category, detail.id).catch((error) => {
+      console.warn('[miniapp] 相似推荐获取失败，本次不展示相似商品', error)
+      return []
+    }),
+    fetchPublicUserProfile(detail.seller.id).catch((error) => {
+      console.warn('[miniapp] 卖家公开资料获取失败，本次不展示卖出件数与在线态', error)
+      return null
+    }),
+  ])
+  return {
+    similar: toMockListings(similar, now),
+    soldCount: sellerProfile?.soldCount ?? null,
+    presence: sellerProfile?.presence ?? null,
+    goodRate: sellerProfile?.pass?.goodRate ?? null,
+  }
+}
+
 /**
- * 商品详情。
- *
- * 返回页面已有的 `ListingDetailView`（`listing` / `seller` / `comments` / `similar`）。
- * 真实数据下：`comments` 恒为空数组 —— 留言走独立端点
- * （`features/listing/comments.ts` 的 `fetchComments`，Issue #111），由详情页并行加载；
- * `similar` 走 `GET /listings?category=` 再排掉自己（契约无相似端点，与 Web 端同做法）。
- *
- * 404（商品真的不存在）返回 `null` **且不退 mock** ——
- * 一个已删除的商品显示出一条 mock 数据，比空态更误导。
- *
- * 刻意**不**回传「这次是不是 mock」：页面没有地方用这个信息（详情页没有「你在看演示数据」
- * 这种提示位），留一个没人消费的标志只会让人以为有分支没写。需要时再加。
+ * 渐进式商品详情加载：首包 `GET /listings/:id` 返回后**立刻**交付完整图集/价格/描述/卖家基础信息
+ * （1 RTT 上屏），不再阻塞等待页面底部的「同类推荐」与卖家公开资料；两者在后台并行拉取，
+ * 到达后经 `onExtras` 无缝补齐。
+ */
+export async function loadListingDetailProgressive(
+  id: string,
+  onExtras: (extras: ListingDetailExtras) => void,
+  now: number = Date.now(),
+): Promise<ListingDetailResult> {
+  try {
+    const detail = await fetchListingDetail(id)
+    if (detail === null) return { status: 'notFound' }
+
+    const coreView = buildCoreListingDetailView(detail, now, {
+      similar: [],
+      soldCount: null,
+      presence: null,
+      goodRate: null,
+    })
+
+    void fetchListingDetailExtras(detail, now).then((extras) => {
+      onExtras(extras)
+    })
+
+    return { status: 'ok', view: coreView }
+  } catch (error) {
+    reportFailure('商品详情', error)
+    if (!MOCK_FALLBACK_ENABLED) return { status: 'failed' }
+    const view = await demoListingDetail(id)
+    return view ? { status: 'ok', view } : { status: 'notFound' }
+  }
+}
+
+/**
+ * 商品详情（全量等待版，供静默刷新与单次调用方使用）。
  */
 export async function loadListingDetail(
   id: string,
@@ -279,52 +375,8 @@ export async function loadListingDetail(
     const detail = await fetchListingDetail(id)
     if (detail === null) return { status: 'notFound' }
 
-    // 相似推荐与卖家公开资料**并行**取，两件都不该拖垮整页：
-    // 失败降级成「没有相似推荐 / 不展示卖出件数」，但要留痕 —— 静默吞掉会让契约解析漂移
-    // 看起来像「这个分类恰好没有同类商品」或「这个卖家恰好没卖过东西」。
-    //
-    // 卖家公开资料一次拿两样：卖出件数，以及在线态（#359 第五点，详情页卖家行要显示）。
-    // 认证状态**不**从这里取：详情响应本身就带真值，不必多一次请求去问同一件事。
-    const [similar, sellerProfile] = await Promise.all([
-      fetchSimilarListings(detail.category, detail.id).catch((error) => {
-        console.warn('[miniapp] 相似推荐获取失败，本次不展示相似商品', error)
-        return []
-      }),
-      fetchPublicUserProfile(detail.seller.id).catch((error) => {
-        console.warn('[miniapp] 卖家公开资料获取失败，本次不展示卖出件数与在线态', error)
-        return null
-      }),
-    ])
-    const seller: MockUser = toMockSeller(
-      detail,
-      sellerProfile?.soldCount ?? null,
-      sellerProfile?.presence ?? null,
-      sellerProfile?.pass?.goodRate ?? null,
-    )
-    // 先按列表卡投影一次拿到公共字段（角标 / 比例 / 相对时间），再补详情独有的几项。
-    // 不用 `[0]!`：空数组断言会掩盖投影层的 bug，这里显式兜底。
-    const [base] = toMockListings([detail], now)
-    const listing: MockListing = {
-      ...(base ?? toMockListing(detail, now)),
-      // 详情比列表卡多这几项，契约里都有
-      description: detail.description,
-      images: detail.images.map((image) => image.url),
-      // 契约允许无图：优先封面，其次图集首图，都没有才留空由页面占位
-      coverUrl: detail.coverUrl ?? detail.images[0]?.url ?? '',
-      sellerId: seller.id,
-    }
-
-    return {
-      status: 'ok',
-      view: {
-        listing,
-        seller,
-        // 留言不在这里取（#111 的 GET /listings/:id/comments 由详情页调用）：
-        // 真实数据下给空数组，只有退 mock 时才带上 fixture。
-        comments: [],
-        similar: toMockListings(similar, now),
-      },
-    }
+    const extras = await fetchListingDetailExtras(detail, now)
+    return { status: 'ok', view: buildCoreListingDetailView(detail, now, extras) }
   } catch (error) {
     reportFailure('商品详情', error)
     if (!MOCK_FALLBACK_ENABLED) return { status: 'failed' }

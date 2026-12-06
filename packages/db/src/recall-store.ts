@@ -90,7 +90,7 @@ export async function findFreshRecallCandidates(
  */
 export type RecallActionWeight = { eventType: RecommendationEventType; weight: number }
 
-export type PopularRecallCandidate = { listingId: string; popularity: number }
+export type PopularRecallCandidate = { listingId: string; sellerId: string; popularity: number }
 
 /**
  * 热度（Popular 通道 + 排序的 `popularity` feature）：时间衰减后的**按身份去重**全局热度（#524）。
@@ -193,16 +193,20 @@ export async function findPopularRecallCandidates(
   const popularity = sql<number>`sum(popularity_signals.score) * ${listingDecay}`
 
   const rows = await db
-    .select({ listingId: listings.id, popularity })
+    .select({ listingId: listings.id, sellerId: listings.sellerId, popularity })
     .from(signalRows)
     .innerJoin(listings, sql`${listings.id} = popularity_signals.listing_id`)
     .where(and(...visibleListingConditions(input.viewerUserId)))
-    .groupBy(listings.id, listings.createdAt)
+    .groupBy(listings.id, listings.sellerId, listings.createdAt)
     .orderBy(desc(popularity), asc(listings.id))
     .limit(input.limit)
 
   // PG 的 `sum()` 可能回读为字符串：显式转数字，别让 "12" 这类字符串一路漂到排序器里。
-  return rows.map((row) => ({ listingId: row.listingId, popularity: Number(row.popularity) }))
+  return rows.map((row) => ({
+    listingId: row.listingId,
+    sellerId: row.sellerId,
+    popularity: Number(row.popularity),
+  }))
 }
 
 /* --------------------------------------------------------------- semantic */
@@ -326,7 +330,11 @@ export async function findCategoryRecallCandidates(
 
 /* ---------------------------------------------------------------- explore */
 
-export type ExploreRecallCandidate = { listingId: string; exposedIdentities: number }
+export type ExploreRecallCandidate = {
+  listingId: string
+  sellerId: string
+  exposedIdentities: number
+}
 
 /**
  * Exploration 通道：**曝光不足**的可见商品（#524）。
@@ -373,7 +381,11 @@ export async function findUnderexposedRecallCandidates(
     .as('exposure')
 
   const rows = await db
-    .select({ listingId: listings.id, exposedIdentities: exposure.identities })
+    .select({
+      listingId: listings.id,
+      sellerId: listings.sellerId,
+      exposedIdentities: exposure.identities,
+    })
     .from(listings)
     .innerJoinLateral(exposure, sql`true`)
     .where(
@@ -387,6 +399,7 @@ export async function findUnderexposedRecallCandidates(
 
   return rows.map((row) => ({
     listingId: row.listingId,
+    sellerId: row.sellerId,
     exposedIdentities: Number(row.exposedIdentities),
   }))
 }
