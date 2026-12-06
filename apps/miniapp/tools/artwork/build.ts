@@ -4,36 +4,40 @@
  * 与 `tools/brand`（母版 + 生成器）同一治理口径：**母版留在 `tools/artwork/`，
  * 产物写进 `src/assets/`**，CI 会重跑一遍并校验 `src/assets` 无 diff。
  *
- * 为什么要有这个生成器（#695）：入库的成品图是按设计稿原始分辨率给的，比端上显示
- * 尺寸大一个数量级——认证徽章 2172×724 只显示 51×17pt（102×34rpx），是 42 倍超采样；
- * 「我的」交易入口图 256×256 只显示 48rpx。小程序**主包上限 2MB**，这些像素全部
- * 打进主包会让上传直接报「主包过大」，所以产物按显示尺寸出图。
+ * 为满足小程序主包的体积预算（#695），插画与交易入口图按显示尺寸出图。
+ * 认证徽章使用 Owner 指定的 275×108 透明底原图，生成时从母版逐字节复制。
  *
  * 出图宽度 = 显示 rpx × 1.5（750rpx 设计宽 → 375pt，再 ×3 —— 与 `tools/brand` 同一条
  * 换算，也是 `lib-icons` 的惯例：显示 48rpx 的图标入库 72px）。
  *
- * | 母版                          | 产物                                        | 输出   | 依据                                        |
- * | ----------------------------- | ------------------------------------------- | ------ | ------------------------------------------- |
- * | `badge-master.png` 2172×724   | `src/assets/badge/verified-badge@3x.png`    | 153×51 | `pages/profile` 102×34rpx、行内 72×24rpx    |
- * | `profile-*-master.png` 256²   | `src/assets/page-illustrations/profile-*.png` | 72×72 | `pages/profile` 的 `.profile__cell-ic` 48rpx |
+ * | 母版                            | 产物                                          | 输出    | 依据                                        |
+ * | ------------------------------- | --------------------------------------------- | ------- | ------------------------------------------- |
+ * | `badge-master.png` 275×108      | `src/assets/badge/verified-badge@3x.png`      | 275×108 | `09f84c2a` 原图，通行证 127×50、行内 61×24 |
+ * | `campus-crest-master.png` 512²  | `src/assets/page-illustrations/campus-crest.png` | 96×96 | 通行证水印与认证页 64rpx 立体校徽印章      |
+ * | `profile-*-master.png` 256²     | `src/assets/page-illustrations/profile-*.png` | 72×72   | `pages/profile` 的 `.profile__cell-ic` 48rpx |
+ * | `wish-pool-floor-master.svg`    | `src/assets/page-illustrations/wish-pool-floor.png` | 540×465 | 许愿池底鹅卵石与池角琉璃荷叶（PNG-8，≤ 35 KiB） |
+ * | `wish-koi-gold-master.svg`      | `src/assets/page-illustrations/wish-koi-gold.png` | 198×99 | 许愿池鎏金锦鲤（显示 132×66rpx）           |
+ * | `wish-koi-ice-master.svg`       | `src/assets/page-illustrations/wish-koi-ice.png` | 198×99 | 许愿池冰蓝锦鲤（显示 132×66rpx）           |
  *
- * 徽章按 153×51 出图后仍由 `aspectFit` 显示：两档显示尺寸（102×34 / 72×24）比例都是 3:1，
- * 与画布一致，所以不变形、不留白。**不要再把分辨率调大**：主包放不下。
+ * 徽章显示宽度按 275:108 的画布比例四舍五入，各消费位使用 `aspectFit`。
  *
  * 输出是确定的（同一母版重跑字节不变）。母版是设计稿原字节，换图必须找 Owner 出手稿重出，
  * 不要自己缩图后覆盖母版。
  */
 import { readdirSync, unlinkSync } from 'node:fs'
 import { initWasm, Resvg } from '@resvg/resvg-wasm'
+import { indexedPng } from './indexed-png'
 
 const HERE = import.meta.dir
 const ICON_OUT_DIR = `${HERE}/../../src/assets/page-illustrations`
 const BADGE_OUT_DIR = `${HERE}/../../src/assets/badge`
 
-/** 认证徽章母版：设计稿 2172×724（宽高比 3:1），显示 102×34rpx / 72×24rpx */
+/** Owner 指定保留 09f84c2a 透明底徽章原图的字节。 */
 const BADGE_MASTER = 'badge-master.png'
-const BADGE_WIDTH = 153
-const BADGE_HEIGHT = 51
+
+/** 广应科立体纯校徽母版：512×512 透明底，供通行证暗纹与认证页印章使用 */
+const CAMPUS_CREST_MASTER = 'campus-crest-master.png'
+const CAMPUS_CREST_SIZE = 96
 
 /** 「我的」交易入口图：母版 256×256，显示 48rpx */
 const PROFILE_ICONS = [
@@ -45,29 +49,70 @@ const PROFILE_ICONS = [
 ] as const
 const PROFILE_ICON_SIZE = 72
 
+/** 许愿池矢量装饰母版与输出画布尺寸（显示 rpx × 1.5） */
+const WISH_ARTWORKS = [
+  { name: 'wish-pool-floor', width: 540, maxBytes: 35 * 1024 },
+  { name: 'wish-koi-gold', width: 198, maxBytes: 8 * 1024 },
+  { name: 'wish-koi-ice', width: 198, maxBytes: 8 * 1024 },
+] as const
+
 await initWasm(
   await Bun.file(Bun.resolveSync('@resvg/resvg-wasm/index_bg.wasm', HERE)).arrayBuffer(),
 )
 
+await Bun.write(`${BADGE_OUT_DIR}/verified-badge@3x.png`, Bun.file(`${HERE}/${BADGE_MASTER}`))
+console.log('verified-badge@3x.png  275×108')
+
 await Bun.write(
-  `${BADGE_OUT_DIR}/verified-badge@3x.png`,
-  await resize(`${HERE}/${BADGE_MASTER}`, BADGE_WIDTH, BADGE_HEIGHT),
+  `${ICON_OUT_DIR}/campus-crest.png`,
+  await resize(`${HERE}/${CAMPUS_CREST_MASTER}`, CAMPUS_CREST_SIZE, CAMPUS_CREST_SIZE),
 )
-console.log(`verified-badge@3x.png  ${BADGE_WIDTH}×${BADGE_HEIGHT}`)
+console.log(`campus-crest.png       ${CAMPUS_CREST_SIZE}×${CAMPUS_CREST_SIZE}`)
 
 for (const name of PROFILE_ICONS) {
   await Bun.write(
     `${ICON_OUT_DIR}/${name}.png`,
     await resize(`${HERE}/${name}-master.png`, PROFILE_ICON_SIZE, PROFILE_ICON_SIZE),
   )
-  console.log(`${name}.png`.padEnd(22) + `${PROFILE_ICON_SIZE}×${PROFILE_ICON_SIZE}`)
+  console.log(`${`${name}.png`.padEnd(22)}${PROFILE_ICON_SIZE}×${PROFILE_ICON_SIZE}`)
 }
 
-// 只清理本生成器负责的 `profile-*.png`（同目录还有首页分类图与 banner，不归这里管）：
+for (const item of WISH_ARTWORKS) {
+  const png = await renderSvg(`${HERE}/${item.name}-master.svg`, item.width)
+  if (png.length > item.maxBytes) {
+    throw new Error(`${item.name}.png: ${png.length} B exceeds ${item.maxBytes} B`)
+  }
+  await Bun.write(`${ICON_OUT_DIR}/${item.name}.png`, png)
+  console.log(`${`${item.name}.png`.padEnd(22)}${png.length} B`)
+}
+
+// 只清理本生成器负责的 `profile-*.png` 与 `wish-*.png`（同目录还有首页分类图与 banner，不归这里管）：
 // 母版改名 / 退役后不会留下没人引用的旧图
-const keep = new Set(PROFILE_ICONS.map((name) => `${name}.png`))
+const keep = new Set([
+  ...PROFILE_ICONS.map((name) => `${name}.png`),
+  ...WISH_ARTWORKS.map((item) => `${item.name}.png`),
+])
 for (const f of readdirSync(ICON_OUT_DIR)) {
-  if (f.startsWith('profile-') && !keep.has(f)) unlinkSync(`${ICON_OUT_DIR}/${f}`)
+  if ((f.startsWith('profile-') || (f.startsWith('wish-') && f.endsWith('.png'))) && !keep.has(f)) {
+    unlinkSync(`${ICON_OUT_DIR}/${f}`)
+  }
+}
+
+/**
+ * 把矢量 SVG 母版光栅化到目标宽度。
+ * 同样走 resvg，确保 macOS / Linux CI 产物逐字节一致。
+ */
+async function renderSvg(path: string, width: number): Promise<Uint8Array> {
+  const svg = await Bun.file(path).text()
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: 'width', value: width },
+    font: { loadSystemFonts: false },
+  })
+  const image = resvg.render()
+  const png = indexedPng(image.pixels, image.width, image.height)
+  image.free()
+  resvg.free()
+  return png
 }
 
 /**

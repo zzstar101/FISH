@@ -389,6 +389,8 @@ export type TxStageBubble = {
    * `amountCents`。`null` = 提案没带金额（脏数据）——气泡照画，但不凭空造一个价格。
    */
   amountCents: number | null
+  /** 真实交易进度或下一步说明，空值表示这一档没有额外信息。 */
+  detail: string | null
   /** 右侧动作区（竖排）；空数组 = 只陈述、没有可点的东西 */
   actions: TxStageAction[]
 }
@@ -462,19 +464,26 @@ export function txStageView(input: {
              * 卖家视角不能写「我已拍下」——拍下的是买家。同构只换人称（Owner 2026-11-04
              * 口述「卖家这边是同样的信息」，主语按视角改）。
              */
-            title: '买家已拍下，待我确认',
+            title: '买家已申请面交',
             ...goods,
             amountCents,
+            detail: '等待我确认 · 商品确认后将锁定',
             actions: [
-              { label: '确认', variant: 'primary', action: { kind: 'confirm', amountCents } },
               { label: '拒绝', variant: 'ghost', action: { kind: 'reject' } },
+              { label: '确认接受', variant: 'primary', action: { kind: 'confirm', amountCents } },
             ],
           },
         }
       }
       return {
         capsule: null,
-        bubble: { title: '我已拍下，待卖家确认', ...goods, amountCents, actions: [] },
+        bubble: {
+          title: '买家已申请面交',
+          ...goods,
+          amountCents,
+          detail: '等待卖家确认 · 商品仍在售',
+          actions: [],
+        },
       }
     }
     if (lastEvent?.type === 'tx.rejected') {
@@ -503,6 +512,7 @@ export function txStageView(input: {
           title: '评价已完成',
           ...goods,
           amountCents: currentTx.amountCents,
+          detail: null,
           actions: [{ label: '前往查看评价', variant: 'primary', action: { kind: 'reviews' } }],
         },
       }
@@ -517,6 +527,7 @@ export function txStageView(input: {
         title: input.reviewed === false ? '给对方评价' : null,
         ...goods,
         amountCents: currentTx.amountCents,
+        detail: null,
         actions: [
           {
             label: input.reviewed === false ? '前往评价' : '查看交易',
@@ -536,26 +547,22 @@ export function txStageView(input: {
     return null
   }
 
-  // PENDING_MEETUP：还没面交，买卖两侧同一句话、同一颗钮
+  // PENDING_MEETUP：成交锁定后显示双方确认进度，并保留交易入口与角色主操作。
+  const buyerConfirmed = currentTx.buyerConfirmedAt !== null
+  const sellerConfirmed = currentTx.sellerConfirmedAt !== null
+  const confirmationProgress = `买家${buyerConfirmed ? '已确认' : '待确认'} · 卖家${sellerConfirmed ? '已确认' : '待确认'}`
+  const ownConfirmation = currentTx.role === 'buyer' ? buyerConfirmed : sellerConfirmed
   return {
-    /** 胶囊留空：`tx.accepted` 那条 SYSTEM 灰胶囊已经在说「已接受交易，待面交」 */
-    capsule: null,
+    capsule: { label: '待面交 · 商品已原子锁定', tone: 'is-warn' },
     bubble: {
-      /**
-       * 没有大标题：这一档要说的「待面交」上一行灰胶囊已经说了，Owner 口述的待面交档
-       * 也只要求「商品图 + 价钱 + 右侧打开交易码」。顶部状态条在「我已确认、等对方确认」
-       * 时会写「待对方确认」（谁该动作），与这里的阶段陈述不是一回事，不冲突。
-       */
-      title: null,
+      title: '面交确认进度',
       ...goods,
       amountCents: currentTx.amountCents,
+      detail: `${confirmationProgress} · ${ownConfirmation ? '等待对方完成确认' : '请完成本方确认'}`,
       actions: [
+        { label: '查看交易', variant: 'ghost', action: { kind: 'code', transactionId } },
         {
-          /**
-           * 文案按 Owner 口述「双方内容一样」统一写「打开交易码」；**动作**仍按角色分派
-           * ——卖家在面交页出示码（`code`），买家进扫码页（`scan`），与顶部同一套分派。
-           */
-          label: '打开交易码',
+          label: role === 'seller' ? '打开交易码' : '开启扫码',
           variant: 'primary',
           action: role === 'seller' ? { kind: 'code', transactionId } : { kind: 'scan' },
         },

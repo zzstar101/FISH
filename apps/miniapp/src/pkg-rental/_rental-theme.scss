@@ -22,16 +22,14 @@
   min-width: 0;
   padding: 28px;
   border-radius: 38px;
-  border: 2px solid var(--border);
-  background: var(--surface);
+  @include surface-glass;
 }
 
 @mixin ticket {
   @include panel;
-  border-color: var(--accent-mid);
   border-radius: 38px 38px 26px 26px;
-  background: linear-gradient(155deg, var(--accent-weak), var(--surface) 70%);
-  box-shadow: var(--shadow-card);
+  border-bottom: 2px dashed var(--gold-border);
+  box-shadow: var(--shadow-glass), inset 0 2px 0 rgba(255, 255, 255, 0.96);
 }
 
 @mixin seam {
@@ -42,8 +40,9 @@
 @mixin notice {
   padding: 20px;
   border-radius: 20px;
-  background: var(--warn-weak);
-  color: var(--warn-ink);
+  background: var(--gold-soft);
+  border: 2px solid var(--gold-border);
+  color: var(--gold-ink);
   font-size: var(--fs-sm);
   line-height: 1.65;
 }

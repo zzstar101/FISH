@@ -30,8 +30,9 @@
  */
 import type { Me } from '@fish/contracts/auth/user'
 import type { ConversationDto, MessageDto } from '@fish/contracts/chat/schema'
+import type { GrowthOverview } from '@fish/contracts/growth/schema'
 import type { ListingCategory, ListingSort } from '@fish/contracts/listings/schema'
-import type { ProfileStats } from '@fish/contracts/profile/schema'
+import type { ProfileStats, RentalSummary } from '@fish/contracts/profile/schema'
 import type { TransactionRole } from '@fish/contracts/transactions/schema'
 import type { PublicUserProfile, UserPresence } from '@fish/contracts/users/schema'
 import { DEMO_AUTH_ENABLED, DEMO_USER } from '@/features/auth/demo'
@@ -298,6 +299,7 @@ export async function loadListingDetail(
       detail,
       sellerProfile?.soldCount ?? null,
       sellerProfile?.presence ?? null,
+      sellerProfile?.pass?.goodRate ?? null,
     )
     // 先按列表卡投影一次拿到公共字段（角标 / 比例 / 相对时间），再补详情独有的几项。
     // 不用 `[0]!`：空数组断言会掩盖投影层的 bug，这里显式兜底。
@@ -805,6 +807,8 @@ export async function loadOrders(
  */
 export type ProfileView = {
   user: Me
+  growth?: GrowthOverview | undefined
+  rentalSummary?: RentalSummary | undefined
   stats: ProfileStats
   listings: MockListing[]
   wishes: MockWish[]
@@ -861,6 +865,8 @@ export async function loadProfile(now: number = Date.now()): Promise<ProfileView
     ])
     return {
       user: profile.user,
+      growth: profile.growth,
+      rentalSummary: profile.rentalSummary,
       stats: profile.stats,
       listings: toMockListings(profile.listings, now),
       wishes: profile.wishes.map(toMockWish),

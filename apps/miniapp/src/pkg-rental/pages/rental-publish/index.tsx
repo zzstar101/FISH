@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import TopBar from '@/components/top-bar'
 import { useAuthGuard } from '@/features/auth/guard'
-import { createRental } from '@/features/rental/api'
+import { createRental, RENTAL_LISTING_STATUS_CHANGED } from '@/features/rental/api'
 import { type PickResult, pickPhotos, uploadListingImage } from '@/features/upload/api'
 import {
   fieldErrorsFromDetails,
@@ -182,6 +182,7 @@ export default function RentalPublishPage() {
     setFieldErrors({})
     try {
       const detail = await createRental(input)
+      Taro.eventCenter.trigger(RENTAL_LISTING_STATUS_CHANGED, detail.id, detail.status)
       // REVIEW 时商品是 OFFLINE 且不公开：文案要说「已提交审核」而不是「已发布」。
       const pending = detail.status !== 'ACTIVE'
       await Taro.showToast({

@@ -210,6 +210,12 @@ describe('#170 D 接线层：useDidShow 静默重拉', () => {
 })
 
 describe('#170 D 接线层：在途刷新被换号与卸载作废', () => {
+  test('渲染阶段即校验快照归属，旧账号成长状态不会闪现', async () => {
+    const code = await source()
+    const guard = "authStatus === 'authed' && loadedProfile?.user.id === authUser?.id"
+    expectBefore(code, guard, 'growth: profile?.growth')
+  })
+
   test('登录态 effect 先推进序号，再清场', async () => {
     const code = await source()
     const effect = loginEffect(code)

@@ -32,11 +32,13 @@ import { MOCK_FALLBACK_ENABLED } from '@/features/load-failure'
 // 演示兜底的 fixture 取值走 `mock-fallback`：生产构建由 `config/index.ts` 的 alias
 // 换成零 `@/mock/*` 依赖的桩，fixture 子图不进底栏（底栏在每个 Tab 页都渲染）。
 import { demoTabbarUnread } from '@/features/mock-fallback'
+import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import {
   gateUnreadForNotifyPrefs,
   NOTIFY_PREFS_EVENT,
   readNotifyPrefsFromStorage,
 } from '@/features/settings/unread-badge'
+import { requestPublishSheet } from '@/lib/publish-sheet-bus'
 import { TAB_SLOT_RPX, TAB_TRANSITION_MS, type TabTransitionStart } from '@/lib/tab-transition'
 import {
   currentTabRoute as currentRoute,
@@ -79,7 +81,7 @@ function isTabSlot(item: TabItem): item is TabItem & { key: TabKey; route: strin
 const TAB_ITEMS: TabItem[] = [
   {
     key: 'home',
-    label: '首页',
+    label: '发现',
     path: '/pages/home/index',
     route: 'pages/home/index',
     kind: 'tab',
@@ -336,8 +338,10 @@ export default function CustomTabBar() {
   }, [initialStart])
 
   const go = (item: TabItem) => {
-    // 中间动作钮：用 navigateTo 压栈打开出物页 —— 它已经不是 Tab 页，switchTab 打不开它。
+    // 中间动作钮：优先由当前可见 Tab 页弹出「发布闲置 / 发布出租」双材质浮层；
+    // 无挂载页接管或关闭租赁开关时，回退压栈打开出物页。
     if (item.kind === 'action') {
+      if (RENTAL_ENTRY_ENABLED && requestPublishSheet()) return
       // 连点不叠加：跳转在途时忽略后续点击（异步 API，光靠 active 早退挡不住）。
       if (navigatingRef.current) return
       navigatingRef.current = true
@@ -378,10 +382,12 @@ export default function CustomTabBar() {
            */
           return (
             <View key={item.key} className="tabbar__tab tabbar__tab--pub" onClick={() => go(item)}>
-              <View className="tabbar__pub">
+              <View
+                className="tabbar__pub"
+                aria-label={RENTAL_ENTRY_ENABLED ? '发布内容' : '发布闲置'}
+              >
                 <Image className="tabbar__plus" src={item.icon} mode="aspectFit" />
               </View>
-              <Text className="tabbar__label">{item.label}</Text>
             </View>
           )
         }

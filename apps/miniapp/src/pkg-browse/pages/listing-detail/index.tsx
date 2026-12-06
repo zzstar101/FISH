@@ -32,8 +32,10 @@ import { ICONS } from '@/assets/lib-icons'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
+import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
 import UserAvatar from '@/components/user-avatar'
+import { useIntentStripAd } from '@/features/ads/use-intent-strip-ad'
 import { DEMO_AUTH_ENABLED } from '@/features/auth/demo'
 import { useAuth } from '@/features/auth/store'
 import {
@@ -356,6 +358,7 @@ function splitColumns(items: MockListing[]): [MockListing[], MockListing[]] {
 type LoadState = 'loading' | 'ok' | 'notFound' | 'failed'
 
 export default function ListingDetail() {
+  const intentAd = useIntentStripAd()
   const router = useRouter()
   const id = router.params.id ?? FALLBACK_ID
 
@@ -1666,7 +1669,12 @@ export default function ListingDetail() {
             {/* ---------------------------------------------------- 卖家 */}
             <View className="detail__seller-section">
               <View className="detail__seller" onClick={openSellerHome}>
-                <UserAvatar className="detail__avatar" src={data.seller.avatarUrl} />
+                <UserAvatar
+                  className="detail__avatar"
+                  src={data.seller.avatarUrl}
+                  frame={data.seller.pass?.avatarFrame}
+                  frameSize="full"
+                />
                 <View className="detail__sinfo">
                   {/* 昵称行只有昵称 + 认证勾（稿子口径）：校区不在这里显示 */}
                   <View className="detail__sname">
@@ -1714,6 +1722,12 @@ export default function ListingDetail() {
                 </View>
               </View>
             </View>
+
+            {intentAd.ad ? (
+              <View className="detail__intent-ad">
+                <NativeGlassAdSlot ad={intentAd.ad} variant="strip" onDismiss={intentAd.dismiss} />
+              </View>
+            ) : null}
 
             {/* ---------------------------------------------------- 谁在求购 */}
             {/*

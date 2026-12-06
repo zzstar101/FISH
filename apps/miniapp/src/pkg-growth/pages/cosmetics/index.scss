@@ -1,0 +1,272 @@
+// 通行证与「我的」共用本地卡面样式，装扮目录只在成长分包加载。
+@use "../../../components/campus-pass-card/index";
+
+.wardrobe {
+  background:
+    radial-gradient(ellipse 75% 320px at 100% 0, #b9f5ed, transparent),
+    linear-gradient(165deg, #deedff, #f7faff 440px, #f7f9ff);
+}
+
+.wardrobe .growth-page__body {
+  padding-inline: 28px;
+  gap: 24px;
+}
+
+.wardrobe__heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: var(--fs-lg);
+  font-weight: 720;
+}
+
+.wardrobe__heading::before {
+  content: "";
+  width: 8px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(#88afff, var(--brand));
+}
+
+.wardrobe__tabs {
+  display: flex;
+  border-bottom: 2px solid var(--border);
+}
+
+.wardrobe__tab {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  color: var(--muted-2);
+  line-height: 88px;
+  font-size: var(--fs-lg);
+}
+
+.wardrobe__tab.is-active {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.wardrobe__tab.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 30%;
+  right: 30%;
+  height: 6px;
+  border-radius: 8px;
+  background: var(--brand);
+}
+
+.wardrobe__section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.wardrobe .wardrobe__follow {
+  background: var(--surface);
+  color: var(--brand);
+  border: 2px solid var(--line);
+}
+
+.wardrobe__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+
+.wardrobe__tile {
+  position: relative;
+  box-sizing: border-box;
+  border: 2px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(145deg, #fff, #eff3fd);
+}
+
+.wardrobe__pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 144px;
+  padding: 16px 8px;
+  box-sizing: border-box;
+}
+
+.wardrobe__tile--cardSkin {
+  background: transparent;
+  border-color: transparent;
+}
+
+.wardrobe__tile--cardSkin .wardrobe__pick {
+  padding: 0;
+  align-items: stretch;
+}
+
+.wardrobe__tile.is-worn:not(.wardrobe__tile--cardSkin),
+.wardrobe__tile--cardSkin.is-worn .wardrobe__sample {
+  border-color: #c49342;
+}
+
+.wardrobe__tile.is-preview {
+  outline: 2px solid var(--brand);
+}
+
+.wardrobe__sample {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  height: 138px;
+  border-radius: 20px;
+  box-shadow: 0 5px 14px rgba(37, 68, 117, 0.08);
+}
+
+.wardrobe__fish {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 34px;
+  height: 24px;
+}
+
+.wardrobe__chip {
+  position: absolute;
+  right: 24px;
+  top: 48px;
+  width: 32px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--pass-edge);
+  background:
+    linear-gradient(
+      90deg,
+      transparent 26%,
+      var(--pass-edge) 28%,
+      transparent 32%,
+      transparent 68%,
+      var(--pass-edge) 72%,
+      transparent 76%
+    ),
+    linear-gradient(transparent 47%, var(--pass-edge) 51%, transparent 56%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.5333333333), var(--pass-edge));
+}
+
+.wardrobe__caption {
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.wardrobe__corner {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #edf1fa;
+}
+
+.wardrobe__lock {
+  width: 24px;
+  height: 24px;
+}
+
+.wardrobe__corner.is-check {
+  color: white;
+  background: var(--brand);
+  font-weight: 800;
+}
+
+.wardrobe__state {
+  padding: 3px 14px;
+  align-self: center;
+  color: var(--muted-2);
+  background: #e7ebf5;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+}
+
+.wardrobe__state.is-check {
+  color: var(--brand-deep);
+  background: var(--accent-weak);
+}
+
+.wardrobe__frame {
+  width: 138px;
+  height: 138px;
+}
+
+.wardrobe__nameplate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.wardrobe__nickname {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 650;
+  font-size: var(--fs-sm);
+  flex: 0 1 auto;
+}
+
+.wardrobe__badge {
+  flex: 0 0 auto;
+  border: 2px solid var(--pass-pill-edge);
+  border-radius: var(--r-pill);
+  background: var(--pass-pill-bg);
+  color: var(--pass-pill-fg);
+  padding: 7px 12px;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.8), 0 3px 6px rgba(32, 49, 86, 0.1254901961);
+}
+
+.wardrobe__limited {
+  display: grid;
+  gap: 14px;
+}
+
+.wardrobe__tile.is-limited .wardrobe__pick {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding: 16px 28px;
+  min-height: 96px;
+  background: linear-gradient(125deg, #deedff, #f6fbff);
+  border-radius: inherit;
+  gap: 18px;
+}
+
+.wardrobe__tile.is-limited .wardrobe__frame {
+  width: 86px;
+  height: 86px;
+}
+
+.wardrobe__tile.is-limited .wardrobe__nameplate {
+  width: auto;
+}
+
+.wardrobe__tile.is-limited .wardrobe__sample {
+  width: 150px;
+  height: 86px;
+}
+
+.wardrobe__tile.is-limited .wardrobe__chip {
+  top: 28px;
+}
+
+.wardrobe .wardrobe__wear {
+  margin: 0 auto 10px;
+}

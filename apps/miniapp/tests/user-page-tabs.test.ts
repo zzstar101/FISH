@@ -105,6 +105,8 @@ describe('他人主页接线（#581）', () => {
     expect(sold).toContain('>卖出<')
 
     // 好评率没有对应列表可去（票面验收：不可点、无点击反馈）
+    expect(rate).toContain("profile.pass?.goodRate == null ? '--'")
+    expect(rate).toMatch(/profile\.pass\.goodRate\}%/)
     expect(rate).not.toContain('onClick')
     expect(rate).not.toContain('hoverClass')
     expect(rate).not.toContain('uhome__stat--link')

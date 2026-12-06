@@ -143,18 +143,18 @@ describe('custom-tab-bar 胶囊样式契约', () => {
       body.includes('width:'),
     )
     expect(block).toBeDefined()
-    expect(block).toContain('width: 130.8rpx')
+    expect(block).toContain('width: 144rpx')
     expect(block).toContain('box-sizing: border-box')
   })
 
-  test('.tabbar 内容区推导的槽宽常量与胶囊宽度一致（654/5）', async () => {
+  test('.tabbar 内容区推导的槽宽常量与胶囊宽度一致（720/5）', async () => {
     const style = await tabbarStyle()
-    // .tabbar 主体的 padding（左右各 16rpx）+ border（2rpx×2）决定内容区 654rpx；
-    // 这两个值若被改动，130.8rpx 的槽宽与 tsx 里的 TAB_SLOT_RPX 都要同步重算
+    // .tabbar 贴底全宽（750rpx），padding 左右各 15rpx 决定内容区 720rpx；
+    // 这两个值若被改动，144rpx 的槽宽与 tsx 里的 TAB_SLOT_RPX 都要同步重算
     const barBlock = ruleBlock(style, '.tabbar')
-    expect(barBlock).toContain('left: 30px')
-    expect(barBlock).toContain('right: 30px')
-    expect(barBlock).toContain('padding: 8px 16px 10px')
+    expect(barBlock).toContain('left: 0')
+    expect(barBlock).toContain('right: 0')
+    expect(barBlock).toContain('padding: 10px 15px 30px')
   })
 
   /**

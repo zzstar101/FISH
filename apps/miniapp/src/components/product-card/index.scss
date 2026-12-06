@@ -9,9 +9,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: var(--r-card);
+  @include surface-glass(var(--r-card));
   &:active {
     transform: scale(0.985);
   }
@@ -116,18 +114,21 @@
   word-break: break-all;
 }
 
-/* 成色印章：设计稿用青色→薄荷渐变垫在字后（这里用纯色近似，避免 background-size 在小程序上的差异） */
+/* 成色胶囊：位于图片左上角，已出局时退化为中性轮廓 */
 .pcard__cond {
-  display: inline-block;
-  margin-right: 12px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: rgba(25, 230, 255, 0.34);
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  border: 2px solid rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.92);
   color: var(--fg);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  font-weight: 700;
-  line-height: 1.5;
+  font-weight: 600;
+  line-height: 38px;
+  box-sizing: border-box;
 }
 
 .pcard__foot {
@@ -141,7 +142,7 @@
 .pcard__price {
   display: flex;
   align-items: baseline;
-  color: var(--danger);
+  color: var(--price);
 }
 
 .pcard__cur {
@@ -191,7 +192,39 @@
 
 /* 认证徽章（#563）：设计稿「校园认证」3D 整图 按比例显示，尺寸同详情卖家行 / 订单卡 */
 .pcard__tick {
-  width: 72px;
+  width: 61px;
   height: 24px;
   flex: 0 0 auto;
+}
+
+.pcard__badge--featured {
+  background: #0e172a;
+  color: #f3ca82;
+}
+
+.pcard__level {
+  flex-shrink: 0;
+  line-height: 36px;
+  padding: 0 7px;
+  border-radius: 18px;
+  background: rgba(219, 234, 254, 0.88);
+  color: var(--brand-deep);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+}
+
+.pcard__level--lv3,
+.pcard__level--lv4 {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.pcard__level--lv5 {
+  background: #0e172a;
+  color: #f3ca82;
+}
+
+.pcard__level--lv6 {
+  background: #f5f3ff;
+  color: #3b2f7a;
 }

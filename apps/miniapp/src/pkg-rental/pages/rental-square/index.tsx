@@ -9,12 +9,12 @@ import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
 import { fetchRentalFeed, RENTAL_LISTING_STATUS_CHANGED } from '@/features/rental/api'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
-import { formatAmount } from '@/lib/money'
 import {
   classifyRentalProduct,
   RENTAL_PRODUCT_TYPES,
   type RentalProductType,
-} from './product-types'
+} from '@/features/rental/product-types'
+import { formatAmount } from '@/lib/money'
 import './index.scss'
 
 /**

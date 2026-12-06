@@ -107,10 +107,10 @@ describe('商品详情：卖家区一个入口，留言作者可进主页（#517
   })
 })
 
-describe('「我的」页：主页钮进自己的公开主页（#578）', () => {
-  test('头部动作区新增主页钮，点击带当前登录用户 id 进公开主页', async () => {
+describe('「我的」页：主页与扫码移至顶栏（V3.1）', () => {
+  test('顶栏主页动作带当前登录用户 id 进公开主页，扫码动作仍有独立入口', async () => {
     const code = await source('pages/profile/index.tsx')
-    const open = sliceFrom(code, 'const openMyProfile = () => {', 'const onLogout =')
+    const open = sliceFrom(code, 'const openMyProfile = () => {', 'const profileActions =')
     expect(open).toContain('/pkg-browse/pages/user/index?id=')
     expect(open).toContain('encodeURIComponent(uid)')
     // 缺 id 先返回，不拼半截 url 去猜人。先断言守卫**存在**再比先后 —— 守卫被删掉时
@@ -118,10 +118,16 @@ describe('「我的」页：主页钮进自己的公开主页（#578）', () => 
     // 不照抄）。
     expect(open).toContain('if (!uid) return')
     expect(open.indexOf('if (!uid) return')).toBeLessThan(open.indexOf('Taro.navigateTo'))
-    expect(code).toContain('<View className="profile__homebtn" onClick={openMyProfile}>')
+    expect(code).toContain('className="profile__header-actions"')
+    expect(code).toContain('className="profile__header-action"')
+    expect(code).toContain('onClick={openMyProfile}')
+    expect(code).toContain("scanPageUrl('scan')")
+    expect(code).not.toContain('profile__homebtn')
+    expect(code).not.toContain('profile__scanbtn')
     // 未登录不该看见：钮在 `if (anonymous)` 早返回之后，匿名分支根本走不到这里
     expect(code.indexOf('if (anonymous)')).toBeGreaterThan(-1)
-    expect(code.indexOf('if (anonymous)')).toBeLessThan(code.indexOf('profile__homebtn'))
+    const anonymousBranch = sliceFrom(code, 'if (anonymous) {', "if (authStatus === 'unknown')")
+    expect(anonymousBranch).not.toContain('{profileActions}')
   })
 
   test('头像 / 昵称 / 右箭头仍是编辑资料（#86 B），主页钮不顶替它们', async () => {
@@ -129,10 +135,12 @@ describe('「我的」页：主页钮进自己的公开主页（#578）', () => 
     expect(code).toContain(
       "const openEditProfile = () => void Taro.navigateTo({ url: '/pkg-auth/pages/profile-edit/index' })",
     )
-    expect(code.replace(/\s+/g, ' ')).toContain(
-      '<UserAvatar className="profile__avatar" src={user.avatarUrl} onClick={openEditProfile} />',
+    expect(code).toContain('openEditProfile={openEditProfile}')
+    const card = await source('components/campus-pass-card/index.tsx')
+    expect(card).toMatch(
+      /<UserAvatar\s+className="profile__avatar"[^>]*onClick=\{openEditProfile\}/,
     )
-    expect(code).toContain('<Text className="profile__name" onClick={openEditProfile}>')
+    expect(card).toContain('<Text className="profile__name" onClick={openEditProfile}>')
   })
 })
 

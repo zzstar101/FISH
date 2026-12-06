@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test'
 
 const calls: string[] = []
 let stackLength = 2
+let rejectsBack = false
 
 mock.module('@tarojs/taro', () => ({
   default: {
@@ -21,6 +22,7 @@ mock.module('@tarojs/taro', () => ({
       Array.from({ length: stackLength }, (_, index) => ({ route: `p${index}` })),
     navigateBack: async () => {
       calls.push('navigateBack')
+      if (rejectsBack) throw new Error('navigateBack:fail')
     },
     switchTab: async (options: { url: string }) => {
       calls.push(`switchTab:${options.url}`)
@@ -28,11 +30,12 @@ mock.module('@tarojs/taro', () => ({
   },
 }))
 
-const { goBackOrHome } = await import('../src/lib/nav-back')
+const { goBackOrHome, goBackOrTab } = await import('../src/lib/nav-back')
 
 beforeEach(() => {
   calls.length = 0
   stackLength = 2
+  rejectsBack = false
 })
 
 describe('goBackOrHome —— 返回兜底', () => {
@@ -52,5 +55,32 @@ describe('goBackOrHome —— 返回兜底', () => {
     stackLength = 0
     goBackOrHome()
     expect(calls).toEqual(['switchTab:/pages/home/index'])
+  })
+})
+
+describe('成长页的返回兜底', () => {
+  test('成功返回上一页后不再切换到我的', async () => {
+    await goBackOrTab('/pages/profile/index')
+    expect(calls).toEqual(['navigateBack'])
+  })
+
+  test('直达成长页且无上一页时返回我的', async () => {
+    stackLength = 1
+    await goBackOrTab('/pages/profile/index')
+    expect(calls).toEqual(['switchTab:/pages/profile/index'])
+  })
+
+  test('微信无法弹回上一页时返回我的', async () => {
+    rejectsBack = true
+    await goBackOrTab('/pages/profile/index')
+    expect(calls).toEqual(['navigateBack', 'switchTab:/pages/profile/index'])
+  })
+
+  test('成长页将自己的返回键接到我的兜底', async () => {
+    const shell = await Bun.file(
+      new URL('../src/pkg-growth/page-shell.tsx', import.meta.url),
+    ).text()
+    expect(shell).toContain("goBackOrTab('/pages/profile/index')")
+    expect(shell).toContain('onBack={backToProfile}')
   })
 })

@@ -4,10 +4,12 @@
  * 路径一律取自契约常量（`@fish/contracts/wishes/routes`），响应一律用契约 schema
  * 收口 —— 形状漂移在解析处就炸，而不是渲染到页面上才炸。
  *
- * `/wishes` 整条挂在 `requireAuth` 之下（`apps/api/src/app.ts`），必须登录。
+ * 个人愿望与愿望池需要登录，热门求购只返回公开汇总。
  */
 import { WISH_ROUTES } from '@fish/contracts/wishes/routes'
 import {
+  type TrendingWishesResponse,
+  trendingWishesResponseSchema,
   type WishCreateInput,
   type WishDto,
   type WishPoolItem,
@@ -46,6 +48,10 @@ export async function fetchMyWishes(): Promise<WishDto[]> {
 export async function fetchWish(id: string): Promise<WishDto> {
   const payload = await apiRequest(WISH_ROUTES.detail(id))
   return wishDtoSchema.parse(payload)
+}
+
+export async function fetchTrendingWishes(): Promise<TrendingWishesResponse['items']> {
+  return trendingWishesResponseSchema.parse(await apiRequest(WISH_ROUTES.trending)).items
 }
 
 /** 愿望池：全站聚合（k-匿名门槛由服务端把关），只有聚合数字、没有所有者信息。 */

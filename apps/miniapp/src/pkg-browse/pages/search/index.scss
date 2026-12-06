@@ -1,5 +1,9 @@
 @use "@/styles/mixins" as *;
 
+.search__intent-ad {
+  margin: 8px 40px 20px;
+}
+
 /**
  * 搜索页。尺寸 = 设计稿 pt × 2（见 DESIGN.md）。
  *

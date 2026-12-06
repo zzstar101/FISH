@@ -25,6 +25,7 @@ import { cancellable } from '@/lib/cancellable'
 import { categoryLabel } from '@/lib/listing-labels'
 import { goBackOrHome } from '@/lib/nav-back'
 import { isApiError } from '@/lib/request'
+import { routeParam } from '@/lib/route-param'
 
 import { applyDraft, draftButtonState, draftFailureMessage, mergeAiFields } from './draft'
 import {
@@ -169,10 +170,13 @@ export default function Sell() {
   /** 身份未就绪时先记下的编辑目标，等 `authStatus` 就绪后补一次交接（判据 A） */
   const pendingEditRef = useRef<string | null>(null)
 
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(() => (editing ? '' : routeParam(router.params.title)))
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
-  const [category, setCategory] = useState<ListingCategory | null>(null)
+  const [category, setCategory] = useState<ListingCategory | null>(() =>
+    editing ? null : (CATEGORIES.find((key) => key === router.params.category) ?? null),
+  )
+  const awaitingPrefillAuth = useRef(!editing && authStatus === 'unknown')
   const [condition, setCondition] = useState<SellCondition>('LIKE_NEW')
   const [free, setFree] = useState(false)
   const [urgent, setUrgent] = useState(false)
@@ -227,6 +231,10 @@ export default function Sell() {
    * 代次 +1 让四条在途链的迟到响应全部作废。
    */
   if (ownerChanged(prevUserId, userId)) {
+    // A cold start can restore the first account after the route has initialized its public hints.
+    const keepPrefill =
+      awaitingPrefillAuth.current && prevUserId === null && pendingEditRef.current === null
+    awaitingPrefillAuth.current = false
     setPrevUserId(userId)
     setPhoneSheetOpen(false)
     epochRef.current += 1
@@ -241,10 +249,10 @@ export default function Sell() {
     draftCancelRef.current = null
     const cleared = clearedSellScope()
     setEditId(cleared.editId)
-    setTitle(cleared.title)
+    if (!keepPrefill) setTitle(cleared.title)
     setDescription(cleared.description)
     setPrice(cleared.price)
-    setCategory(cleared.category)
+    if (!keepPrefill) setCategory(cleared.category)
     setCondition(cleared.condition)
     setFree(cleared.free)
     setUrgent(cleared.urgent)

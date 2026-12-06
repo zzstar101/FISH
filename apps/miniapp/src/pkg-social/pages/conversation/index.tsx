@@ -70,6 +70,7 @@ import { isApiError } from '@/lib/request'
 import { sessionCookieHeader, sessionEpoch } from '@/lib/session'
 import { clockTime, dayLabelOf } from '@/lib/time'
 import { randomUuidV4 } from '@/lib/uuid'
+import MeetupTicketCard from './meetup-ticket-card'
 import {
   applyMediaRecalled,
   applyPresenceEvent,
@@ -154,7 +155,6 @@ import {
   stickAfterScroll,
   systemPillText,
   type TxBarAction,
-  type TxStageAction,
   txBarView,
   txStageView,
 } from './view'
@@ -4658,63 +4658,11 @@ export default function Conversation() {
               */}
               {txStage ? (
                 <View className="conv__txstage">
-                  {txStage.capsule ? (
-                    <View className={`conv__txstage-pill ${txStage.capsule.tone}`}>
-                      <Text className="conv__txstage-pill-tx">{txStage.capsule.label}</Text>
-                    </View>
-                  ) : null}
-                  {txStage.bubble ? (
-                    <View className="conv__txstage-card">
-                      {txStage.bubble.title === null ? null : (
-                        <Text className="conv__txstage-title">{txStage.bubble.title}</Text>
-                      )}
-                      <View className="conv__txstage-item">
-                        <View className="conv__txstage-thumb">
-                          {txStage.bubble.coverUrl ? (
-                            <Image
-                              className="conv__txstage-img"
-                              src={txStage.bubble.coverUrl}
-                              mode="aspectFill"
-                            />
-                          ) : (
-                            <Image
-                              className="conv__txstage-ph"
-                              src={ICONS.imageMuted}
-                              mode="aspectFit"
-                            />
-                          )}
-                        </View>
-                        <View className="conv__txstage-main">
-                          <Text className="conv__txstage-nm">{txStage.bubble.listingTitle}</Text>
-                          {/* 成交价 ≠ 挂价：提案态取提案金额，成交后取交易行的 amountCents。
-                              提案没带金额（脏数据）时宁可不画价格，也不凭空造一个。 */}
-                          {txStage.bubble.amountCents === null ? null : (
-                            <Text className="conv__txstage-price num">
-                              {'¥'}
-                              <Text className="conv__txstage-price-n">
-                                {formatAmount(txStage.bubble.amountCents)}
-                              </Text>
-                            </Text>
-                          )}
-                        </View>
-                        {txStage.bubble.actions.length === 0 ? null : (
-                          <View className="conv__txstage-acts">
-                            {txStage.bubble.actions.map((item: TxStageAction) => (
-                              <View
-                                key={`${item.action.kind}-${item.label}`}
-                                className={`conv__txstage-act${item.variant === 'ghost' ? ' is-ghost' : ''}`}
-                                onClick={(event: { stopPropagation: () => void }) =>
-                                  runTxBarAction(event, item.action)
-                                }
-                              >
-                                <Text>{item.label}</Text>
-                              </View>
-                            ))}
-                          </View>
-                        )}
-                      </View>
-                    </View>
-                  ) : null}
+                  <MeetupTicketCard
+                    stage={txStage}
+                    txId={txStage.capsule ? (txLoad.tx?.id ?? null) : null}
+                    onAction={runTxBarAction}
+                  />
                 </View>
               ) : null}
 
@@ -4859,7 +4807,7 @@ export default function Conversation() {
               */
                 focus={inputFocusRequest}
                 value={inputValue}
-                placeholder="发消息…"
+                placeholder="发消息或补充面交细节…"
                 placeholderClass="conv__input-ph"
                 autoHeight
                 maxlength={2000}

@@ -14,7 +14,7 @@
  *
  * 徽章这张说明卡必须与真实渲染一致（它教用户"徽章长什么样"）：个人页 / 卖家页
  * 现在用的是设计稿 3D 徽章 `BADGE.verified`（多色横向成品图，非 `ICONS` 里的单色图标），
- * 所以示意图也用 `BADGE.verified` —— 按两处真实槽位的尺寸画（下面 102×34 / 72×24）。
+ * 所以示意图也用 `BADGE.verified` —— 按两处真实槽位的尺寸画（下面 127×50 / 61×24）。
  */
 
 .verify {
@@ -620,9 +620,9 @@
   padding-top: 24px;
 }
 
-/* 稿 .ok-disc：外浅盘 160 + 内深蓝圆 104 + 白勾。
-   认证通过用薄荷色盘（--grad-ok）+ 一圈淡薄荷光晕，与未认证的冷色盘拉开档次。 */
+/* 稿 .ok-disc：外薄荷光晕盘 160 + 内象牙瓷釉校徽盘 108 + 右下认证绿勾角标 */
 .verify__okdisc {
+  position: relative;
   width: 160px;
   height: 160px;
   border-radius: 50%;
@@ -635,23 +635,46 @@
 }
 
 .verify__okring {
-  width: 104px;
-  height: 104px;
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--brand);
+  background: linear-gradient(145deg, #ffffff 0%, #eef5ff 68%, #f8e9c4 100%);
+  border: 4px solid var(--brand);
+  box-shadow: 0 0 0 4px rgba(246, 185, 77, 0.55), inset 0 2px 6px rgba(66, 133, 255, 0.14);
 }
 
-/* CSS 画白勾（本仓没有白勾线形 PNG）。
- * 勾径按内环（104px）比例取值 */
+.verify__okcrest {
+  width: 64px;
+  height: 64px;
+  display: block;
+}
+
+.verify__okbadge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--neon-2);
+  border: 4px solid var(--surface);
+  box-shadow: 0 4px 12px var(--neon-glow);
+  box-sizing: border-box;
+}
+
+/* CSS 画白勾（本仓没有白勾线形 PNG） */
 .verify__okcheck {
-  width: 52px;
-  height: 30px;
-  margin-top: -8px;
-  border-left: 6px solid #fff;
-  border-bottom: 6px solid #fff;
+  width: 18px;
+  height: 10px;
+  margin-top: -4px;
+  border-left: 4px solid #fff;
+  border-bottom: 4px solid #fff;
   border-radius: 2px;
   transform: rotate(-45deg);
 }
@@ -729,17 +752,17 @@
   color: var(--fg);
 }
 
-/* 「我的 · 个人页」档：徽章在昵称下方单独一行（102×34，与 pages/profile 同尺寸） */
+/* 「我的 · 个人页」档：徽章与通行证右上角同尺寸（127×50） */
 .verify__badge {
   display: block;
-  width: 102px;
-  height: 34px;
+  width: 127px;
+  height: 50px;
   margin-top: 10px;
 }
 
-/* 「商品详情 · 卖家页」档：徽章内联在昵称右侧（72×24，与 listing-detail 同尺寸） */
+/* 「商品详情 · 卖家页」档：徽章内联在昵称右侧（61×24，与 listing-detail 同尺寸） */
 .verify__badge-inline {
-  width: 72px;
+  width: 61px;
   height: 24px;
   flex: 0 0 auto;
 }

@@ -8,8 +8,10 @@ import { Button, ScrollView, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRentalAvailability } from '@/features/rental/orders-api'
+import { formatAmount } from '@/lib/money'
 import { availableReturns, pickupMonthQuery } from './availability'
 import RentalCalendar, { rentalMonth } from './calendar'
+import { rentalCalendarDateIntent } from './state'
 import './availability-sheet.scss'
 
 export default function AvailabilitySheet({
@@ -17,11 +19,17 @@ export default function AvailabilitySheet({
   onClose,
   initialDates,
   onConfirm,
+  onSelectionChange,
+  embedded = false,
+  dailyPriceCents = 0,
 }: {
   listingId: string
   onClose: () => void
   initialDates?: RentalAvailabilityQuery
   onConfirm?: (dates: RentalAvailabilityQuery) => void
+  onSelectionChange?: (dates: RentalAvailabilityQuery | null) => void
+  embedded?: boolean
+  dailyPriceCents?: number
 }) {
   const [today, setToday] = useState(shanghaiRentalDate)
   const [pickupMonth, setPickupMonth] = useState(() =>
@@ -125,6 +133,7 @@ export default function AvailabilitySheet({
   function changeMonth(date: string) {
     setDisplayDate(date)
     if (!selectingEnd) {
+      onSelectionChange?.(null)
       initialMonth.current = false
       setResult(null)
       setPickupMonth(`${date.slice(0, 7)}-01`)
@@ -133,15 +142,30 @@ export default function AvailabilitySheet({
     }
   }
 
-  function selectDate(date: string) {
-    if (selectingEnd) {
+  function resetEmbeddedStart() {
+    const visibleMonth = rentalMonth(displayDate)
+    setStartDate('')
+    setEndDate('')
+    setSelectingEnd(false)
+    onSelectionChange?.(null)
+    if (visibleMonth !== pickupMonth) {
+      initialMonth.current = false
+      setResult(null)
+      setPickupMonth(visibleMonth)
+    }
+  }
+
+  function selectDate(date: string, intent: 'pickup' | 'return') {
+    if (intent === 'return') {
       setEndDate(date)
+      onSelectionChange?.({ startDate, endDateExclusive: date })
       return
     }
     const range = starts?.get(date)
     if (!range) return
     setStartDate(date)
     setEndDate('')
+    onSelectionChange?.(null)
     setDisplayDate(range.earliest)
     setSelectingEnd(true)
   }
@@ -167,15 +191,21 @@ export default function AvailabilitySheet({
     }
   }
 
+  const selectedDays = canContinue ? rentalDays(startDate, endDateExclusive) : 0
+
   return (
-    <View className="rd-av" role="dialog" aria-label="选择租赁档期">
+    <View
+      className={`rd-av${embedded ? ' rd-av--embedded' : ''}`}
+      role={embedded ? undefined : 'dialog'}
+      aria-label="选择租赁档期"
+    >
       <View className="rd-av__header">
         <Text className="rd-av__title">选择租赁档期</Text>
         <Button className="rd-av__close" onClick={onClose} aria-label="关闭档期">
           ×
         </Button>
       </View>
-      <ScrollView className="rd-av__body" scrollY>
+      <ScrollView className="rd-av__body" scrollY={!embedded}>
         <View className="rd-av__selection">
           <Button
             className={`rd-av__date${!selectingEnd ? ' is-on' : ''}`}
@@ -201,29 +231,51 @@ export default function AvailabilitySheet({
           </Button>
         </View>
         <RentalCalendar
+          title={embedded ? '选择档期' : undefined}
           month={rentalMonth(displayDate)}
           minMonth={rentalMonth(calendarStart)}
           maxMonth={selectingEnd && returnRange ? rentalMonth(returnRange.latest) : undefined}
           onMonth={changeMonth}
         >
           {(date) => {
-            const enabled = selectingEnd
-              ? Boolean(returnRange && date >= returnRange.earliest && date <= returnRange.latest)
-              : (starts?.has(date) ?? false)
-            const selected = date === startDate || date === endDateExclusive
+            const validStart = starts?.has(date) ?? false
+            const validReturn = Boolean(
+              returnRange && date >= returnRange.earliest && date <= returnRange.latest,
+            )
+            const intent = rentalCalendarDateIntent({
+              selectingEnd,
+              embedded,
+              validStart,
+              validReturn,
+            })
+            const isStart = Boolean(startDate && date === startDate)
+            const isEnd = Boolean(endDateExclusive && date === endDateExclusive)
+            const selected = isStart || isEnd
             const inside = Boolean(
               startDate && endDateExclusive && date > startDate && date < endDateExclusive,
             )
+            const rangeClass =
+              isStart && isEnd
+                ? ' is-on is-single'
+                : isStart
+                  ? endDateExclusive
+                    ? ' is-on is-start'
+                    : ' is-on is-single'
+                  : isEnd
+                    ? ' is-on is-end'
+                    : inside
+                      ? ' is-between'
+                      : ''
             return (
               <Button
                 key={date}
                 id={`rental-day-${date}`}
-                className={`rd-av__day${selected ? ' is-on' : inside ? ' is-between' : ''}`}
-                disabled={!enabled}
+                className={`rd-av__day${rangeClass}`}
+                disabled={intent === null}
                 aria-label={date}
                 aria-pressed={selected}
                 onClick={() => {
-                  if (enabled) selectDate(date)
+                  if (intent) selectDate(date, intent)
                 }}
               >
                 {Number(date.slice(8))}
@@ -253,15 +305,37 @@ export default function AvailabilitySheet({
         ) : null}
       </ScrollView>
       <View className="rd-av__footer">
-        <Button
-          className="rd-av__continue"
-          disabled={!canContinue || navigating}
-          loading={navigating}
-          onClick={continueBooking}
-        >
-          {onConfirm ? '确认日期' : '继续预约'}
-          {canContinue ? ` · ${rentalDays(startDate, endDateExclusive)} 天` : ''}
-        </Button>
+        {embedded ? (
+          <View className="rd-av__summary">
+            <View className="rd-av__summary-left">
+              <Text className="rd-av__summary-dates">
+                {canContinue
+                  ? `${startDate.slice(5).replace('-', '.')} 取机 → ${endDateExclusive.slice(5).replace('-', '.')} 归还 · ${selectedDays} 天`
+                  : startDate
+                    ? `${startDate.slice(5).replace('-', '.')} 取机 · 请点选归还日期`
+                    : '点选起租日与归还日'}
+              </Text>
+              {startDate ? (
+                <Text className="rd-av__summary-reset" onClick={resetEmbeddedStart}>
+                  重选
+                </Text>
+              ) : null}
+            </View>
+            <Text className="rd-av__summary-price">
+              {canContinue ? `¥${formatAmount(dailyPriceCents * selectedDays)}` : '—'}
+            </Text>
+          </View>
+        ) : (
+          <Button
+            className="rd-av__continue"
+            disabled={!canContinue || navigating}
+            loading={navigating}
+            onClick={continueBooking}
+          >
+            {onConfirm ? '确认日期' : '继续预约'}
+            {canContinue ? ` · ${selectedDays} 天` : ''}
+          </Button>
+        )}
       </View>
     </View>
   )

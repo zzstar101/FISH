@@ -8,7 +8,7 @@ import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import { useAuth } from '@/features/auth/store'
-import { createTransactionReview } from '@/features/transaction/api'
+import { createTransactionReview, fetchTransactionReviews } from '@/features/transaction/api'
 import {
   appendWithinLimit,
   type ReviewImageSlot,
@@ -81,6 +81,7 @@ export default function ReviewDialog({ transactionId, listingTitle, onClose, onS
   const [body, setBody] = useState('')
   const [images, setImages] = useState<ReviewImageSlot[]>([])
   const [busy, setBusy] = useState(false)
+  const [rewardEligible, setRewardEligible] = useState(false)
   /** 同步权威列表：先写 ref 再进 state（见文件头） */
   const imagesRef = useRef<ReviewImageSlot[]>([])
   /** 卸载哨兵：关层后在途上传的迟到结果不再发后续请求 */
@@ -253,8 +254,9 @@ export default function ReviewDialog({ transactionId, listingTitle, onClose, onS
       ...(trimmed === '' ? {} : { body: trimmed }),
       ...(imageObjectKeys.length > 0 ? { imageObjectKeys } : {}),
     })
-      .then(() => {
-        void Taro.showToast({ title: '评价已提交', icon: 'none' })
+      .then(({ expAwarded }) => {
+        const title = expAwarded ? `评价已提交 · +${expAwarded} EXP` : '评价已提交'
+        void Taro.showToast({ title, icon: 'none' })
         onSubmitted()
       })
       .catch((caught: unknown) => {
@@ -269,6 +271,24 @@ export default function ReviewDialog({ transactionId, listingTitle, onClose, onS
         if (aliveRef.current) setBusy(false)
       })
   }
+
+  useEffect(() => {
+    let live = true
+    setRewardEligible(false)
+    if (user?.id) {
+      void fetchTransactionReviews(transactionId)
+        .then((result) => {
+          if (live && userRef.current === ownerRef.current)
+            setRewardEligible(result.canEarnReviewExp === true)
+        })
+        .catch(() => {
+          /* Older servers and failed previews leave the reward hint hidden. */
+        })
+    }
+    return () => {
+      live = false
+    }
+  }, [transactionId, user?.id])
 
   const close = () => {
     if (busy) return
@@ -346,6 +366,7 @@ export default function ReviewDialog({ transactionId, listingTitle, onClose, onS
           {`配图（可选）· 最多 ${MAX_REVIEW_IMAGES} 张 · JPG / PNG / WebP，单张不超过 5MB`}
         </Text>
 
+        {rewardEligible ? <Text className="rvw__exp">首次评价 +15 EXP</Text> : null}
         <View className="rvw__acts">
           <View className="rvw__cancel" onClick={close}>
             <Text>再想想</Text>

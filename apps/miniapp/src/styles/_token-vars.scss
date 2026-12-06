@@ -15,27 +15,37 @@
  */
 @mixin vars {
   /* ---- 品牌色 ---- */
-  --brand: #4285ff;
-  --electric: #19a7ff;
+  --brand: #2563eb;
+  --brand-hi: #3478ff;
+  --brand-deep: #1d56d8;
+  --electric: #38bdf8;
+  --live: #14b8a6;
   --cyan: #19e6ff;
   --mint: #54f5d0;
 
   /* ---- 中性 ---- */
-  --bg: #f7faff;
+  --bg: #f4f7fc;
   --ice: #eef4ff; // H218.8 同品牌色相（原 #eef6ff 偏青 −6.9°）
   --surface: #ffffff;
-  --fg: #17233d;
-  --muted: #71809c;
-  --muted-2: #3e4b66;
-  --border: #dce5f5; // H218.4 同品牌色相（原 #dce7f5 偏青 −5.1°）
+  --fg: #0f172a;
+  --fg-2: #334155;
+  --muted: #64748b;
+  --muted-2: #475569;
+  --border: #dce7f5;
   --line: #a8c5fa;
 
   /* ---- 语义色 ---- */
   --ok: #54f5d0;
   --warn: #ffb84d;
-  --danger: #ff5f6d;
-  --price: #4375e8;
-  --ink: #17233d;
+  --danger: #ef4444;
+  --price: #2563eb;
+  --ink: #0f172a;
+  --gold: #b4721e;
+  --gold-bright: #c98b3b;
+  --gold-ink: #9a5b13;
+  --gold-soft: #fff5e2;
+  --gold-border: rgba(212, 152, 66, 0.36);
+  --glass-gold-bg: linear-gradient(145deg, rgba(255, 253, 248, 0.9), rgba(255, 255, 255, 0.78));
   --accent: var(--brand);
 
   /* ---- 派生底色 ---- */
@@ -70,7 +80,40 @@
   /* color-mix(in oklab, var(--accent) 44%, var(--muted))：「查看全部 N 条留言」 */
   --more-fg: #5876ba;
   --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-line: rgba(255, 255, 255, 0.78);
+  --glass-line: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-bg-fallback: rgba(255, 255, 255, 0.9);
+
+  /* 晴光锦鲤池：静态叠色，水面动效只改变合成位置和透明度。 */
+  --wish-rim: linear-gradient(165deg, var(--surface), #e4efff 55%, #d3e5ff);
+  --wish-rim-shadow: 0 26px 60px -32px #6494d9, 0 8px 18px -8px #a7c6ee;
+  --wish-water: radial-gradient(ellipse at 35% 0%, #ebf8ff 0%, transparent 57%), linear-gradient(
+    155deg,
+    #b8dcff,
+    #8ac7fa 50%,
+    #63aef3
+  );
+  --wish-water-shadow: inset 0 8px 30px #426cb54d, inset 0 -10px 50px #2966ad45;
+  --wish-fish-shadow: #174d8240;
+  --wish-caustic: repeating-radial-gradient(
+    ellipse at 78% 24%,
+    transparent 0% 10%,
+    #e0f7ff70 11%,
+    transparent 14% 17%
+  );
+  --wish-caustic-second: repeating-radial-gradient(
+    ellipse at 12% 70%,
+    transparent 0% 8%,
+    #e0faff52 9%,
+    transparent 11% 16%
+  );
+  --wish-coin: linear-gradient(150deg, #ffedb1, #d9993e 60%, #f9ce70);
+  --wish-fog: radial-gradient(ellipse at center, #e8f6ffe8, #d1e8fb36 70%);
+  --wish-bead: linear-gradient(145deg, #ffffffeb, #e7f6ffdb);
+  --wish-gold-bead: linear-gradient(145deg, var(--surface), var(--gold-soft) 55%, #ffebc4);
+  --wish-compass: radial-gradient(circle at 34% 24%, var(--surface), #d8edff 75%);
+  --wish-hit-bg: linear-gradient(145deg, #fffaf0f0, #ffffffc7);
+  --wish-seeking-line: #2563eb3d;
   /* 设计稿的 --glass（导航圆钮、吸底条）：比 --glass-bg 更实一点 */
   --glass-strong: rgba(255, 255, 255, 0.82);
 
@@ -78,7 +121,7 @@
      WXSS 不支持 color-mix()/oklch()，以下均已按算式预计算成 hex。 */
 
   /* 派生主色 */
-  --brand-deep: #396fd4; /* 78% --brand + 22% --fg */
+  --brand-deep-legacy: #396fd4;
   --brand-deep-2: #3260b5; /* 62% --brand + 38% --fg，按下态 */
   --accent-soft-2: rgba(66, 133, 255, 0.1); /* 10% --brand 浅底（选中行/圆盘） */
 
@@ -179,15 +222,29 @@
        ph    linear-gradient(150deg, #eaf3ff 0%, #dcecff 58%, #cfe3ff 100%)
        wave  linear-gradient(180deg, #dbe9ff 0%, #f0f6ff 100%)（0 处引用）
        ok    linear-gradient(150deg, #e0fdf7 0%, #ffffff 62%)（0 处引用） */
-  --grad-brand: var(--brand);
+  --grad-brand: linear-gradient(135deg, #2f72ff 0%, #1d56d8 100%);
+  --grad-drop: radial-gradient(circle at 30% 24%, #76b6ff 0%, #3478ff 48%, #1d56d8 100%);
   --grad-icon: #e6efff;
   --grad-page: #eaf2ff;
+  --grad-page-glass: linear-gradient(165deg, #dcebff 0%, #eaf4ff 46%, #f4f7fc 100%);
   --grad-ph: #dce8ff;
   --grad-wave: #e5efff;
   --grad-ok: #effefb;
 
   /* ---- 阴影 ---- */
-  --shadow-card: 0 2px 4px rgba(23, 35, 61, 0.05), 0 24px 56px -36px rgba(66, 133, 255, 0.45);
+  --shadow-glass: 0 14px 36px -24px rgba(37, 99, 235, 0.34), inset 0 2px 0 rgba(
+    255,
+    255,
+    255,
+    0.96
+  );
+  --shadow-dock: 0 36px 84px -36px rgba(15, 23, 42, 0.38), 0 4px 12px -4px rgba(
+    15,
+    23,
+    42,
+    0.12
+  ), inset 0 2px 0 rgba(255, 255, 255, 0.94);
+  --shadow-card: 0 2px 4px rgba(15, 23, 42, 0.05), 0 24px 56px -36px rgba(37, 99, 235, 0.32);
   /* 搜索页输入胶囊投影：设计稿 0 12px 26px -20px rgba(65,70,78,.6)（换算后的 rpx 数值同源） */
   --shadow-field: 0 24px 52px -40px rgba(65, 70, 78, 0.6);
   --shadow-float: 0 36px 84px -36px rgba(23, 35, 61, 0.52), 0 4px 12px -4px rgba(23, 35, 61, 0.16);

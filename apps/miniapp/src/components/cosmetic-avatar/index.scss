@@ -1,0 +1,24 @@
+.cosmetic-avatar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cosmetic-avatar__portrait {
+  aspect-ratio: 1;
+}
+
+.cosmetic-avatar__image {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.cosmetic-avatar__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

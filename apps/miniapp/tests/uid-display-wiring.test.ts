@@ -24,28 +24,33 @@ function slice(text: string, start: string, end: string): string {
   return to < 0 ? '' : text.slice(from, to + end.length)
 }
 
-describe('「我的」页：昵称 / 认证徽章之后一行 UID', () => {
+describe('「我的」页：通行证凭证行 UID', () => {
   test('格式严格 `UID <10 位>`，整行可点复制且有可点击语义', async () => {
-    const code = await source('pages/profile/index.tsx')
+    const code = await source('components/campus-pass-card/index.tsx')
     const row = slice(code, 'className="profile__uid"', '</View>')
     expect(row).not.toBe('')
-    // 前缀 + 一个空格 + 原始 uid（不分组、不截断）
-    expect(row).toContain('profile__uid-txt">UID {user.uid}</Text>')
-    expect(row).toContain('aria-role="button"')
+    // 前缀 UID + 10 位原始 uid（不分组、不截断）
+    expect(row).toContain('profile__uid-label">UID</Text>')
+    expect(row).toContain('profile__uid-txt">{user.uid}</Text>')
+    expect(row).toContain("aria-role={copyUid ? 'button' : undefined}")
     // aria-label 的可点语义：`UID <uid>` + 「点击复制」（模板占位拆开断言，免得字符串里出现 `${`）
-    expect(row).toContain('aria-label={`UID ')
-    expect(row).toContain('，点击复制`}')
-    expect(row).toContain('onClick={() => void copyUid(user.uid)}')
+    expect(row).toContain('aria-label={copyUid ? `UID ')
+    expect(row).toContain('，点击复制` : undefined}')
+    expect(row).toContain('onClick={() => void copyUid?.(user.uid)}')
   })
 
-  test('位置在昵称行（含认证徽章）之后、签名行之前', async () => {
-    const code = await source('pages/profile/index.tsx')
+  test('凭证行位于身份行之后并保留 UID 压印标签', async () => {
+    const code = await source('components/campus-pass-card/index.tsx')
     const nameRow = code.indexOf('className="profile__name-row"')
     const uid = code.indexOf('className="profile__uid"')
     const signature = code.indexOf('className="profile__sig"')
+    const credential = code.indexOf('className="profile__pass-credential"')
     expect(nameRow).toBeGreaterThan(-1)
+    expect(signature).toBeGreaterThan(nameRow)
+    expect(credential).toBeGreaterThan(signature)
     expect(uid).toBeGreaterThan(nameRow)
-    expect(signature).toBeGreaterThan(uid)
+    expect(uid).toBeGreaterThan(credential)
+    expect(code).toContain('<Text className="profile__uid-label">UID</Text>')
   })
 
   test('复制载荷是裸 uid；成功 / 失败各一条 toast', async () => {

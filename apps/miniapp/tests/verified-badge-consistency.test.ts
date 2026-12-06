@@ -19,7 +19,7 @@ import { MANIFEST } from '../tools/icons/manifest'
  *
  * 大徽章为什么不进 `ICONS`：`ICONS` 是 `tools/icons` 生成的**单色语义图标**（字形 × 语义色，
  * 显示尺寸只走 24/32/40/48 正方形四档，清单外的文件生成时会删掉）。这张是设计稿的多色
- * **横向**成品图（2172×724，非正方形），登记进去会被当成新字形重建、或被生成器按清单删除。
+ * **横向**成品图（275×108，非正方形），登记进去会被当成新字形重建、或被生成器按清单删除。
  * 所以它走独立目录 + 独立出口，本文件同时钉住「它不许回流进 ICONS」、原图字节、按比例
  * 的显示尺寸 —— 独立出口不是为了让通用图标断言放过它。
  *
@@ -128,19 +128,10 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } {
 }
 
 const BADGE_ASSET = 'assets/badge/verified-badge@3x.png'
-/**
- * 产物字节的 sha256：产物由 `tools/artwork/build.ts` 从 `tools/artwork/badge-master.png`
- * 派生，重跑必须字节不变。手改这张 png（而不是改母版重出）会让 CI 的 `artwork` 重跑
- * 对不上，这里同步转红。
- */
-const BADGE_SHA256 = 'f655afe6f32022ace04be040e1549224f306fc15b8e0d3747741980330908d6f'
-/**
- * 产物画布：153×51（比例 3）= 显示 102×34rpx × 1.5，横向成品图，**不是**图标正方形四档。
- *
- * 不再是设计稿的 2172×724：那样是 42 倍超采样，单张 1016 KB 会把小程序主包（上限 2MB）
- * 顶穿。153×51 在 @3x 屏上按 51×17pt 显示正好 1:1，视觉无损。
- */
-const BADGE_DESIGN = { width: 153, height: 51 }
+// 09f84c2a 的透明底 3D 魔方原图。artwork 从母版逐字节复制。
+const BADGE_SHA256 = '7cb679e483804ecd7a53779b04ffee6d9310fed053c885771f92441bbe1601fc'
+const BADGE_DESIGN = { width: 275, height: 108 }
+const BADGE_MAX_BYTES = 40 * 1024
 
 /**
  * 大徽章的消费点：容器 scss 类名 → 设计尺寸；新增必须登记。
@@ -151,18 +142,18 @@ const BADGE_DESIGN = { width: 153, height: 51 }
  */
 const BADGE_DISPLAY = [
   {
-    tsx: 'pages/profile/index.tsx',
-    scss: 'pages/profile/index.scss',
+    tsx: 'components/campus-pass-card/index.tsx',
+    scss: 'components/campus-pass-card/index.scss',
     cls: 'profile__auth-badge',
-    width: 132,
-    height: 44,
+    width: 127,
+    height: 50,
     places: 1,
   },
   {
     tsx: 'components/order-list/index.tsx',
     scss: 'components/order-list/index.scss',
     cls: 'orders__vbadge',
-    width: 72,
+    width: 61,
     height: 24,
     places: 1,
   },
@@ -170,7 +161,7 @@ const BADGE_DISPLAY = [
     tsx: 'pkg-browse/pages/listing-detail/index.tsx',
     scss: 'pkg-browse/pages/listing-detail/index.scss',
     cls: 'detail__stick',
-    width: 72,
+    width: 61,
     height: 24,
     places: 1,
   },
@@ -179,15 +170,15 @@ const BADGE_DISPLAY = [
     tsx: 'pkg-auth/pages/verify/index.tsx',
     scss: 'pkg-auth/pages/verify/index.scss',
     cls: 'verify__badge',
-    width: 102,
-    height: 34,
+    width: 127,
+    height: 50,
     places: 1,
   },
   {
     tsx: 'pkg-auth/pages/verify/index.tsx',
     scss: 'pkg-auth/pages/verify/index.scss',
     cls: 'verify__badge-inline',
-    width: 72,
+    width: 61,
     height: 24,
     places: 1,
   },
@@ -196,7 +187,7 @@ const BADGE_DISPLAY = [
     tsx: 'components/product-card/index.tsx',
     scss: 'components/product-card/index.scss',
     cls: 'pcard__tick',
-    width: 72,
+    width: 61,
     height: 24,
     places: 1,
   },
@@ -204,7 +195,7 @@ const BADGE_DISPLAY = [
     tsx: 'pkg-browse/pages/favorites/index.tsx',
     scss: 'pkg-browse/pages/favorites/index.scss',
     cls: 'fav__tick',
-    width: 72,
+    width: 61,
     height: 24,
     places: 1,
   },
@@ -212,7 +203,7 @@ const BADGE_DISPLAY = [
     tsx: 'pkg-browse/pages/following/index.tsx',
     scss: 'pkg-browse/pages/following/index.scss',
     cls: 'fw__tick',
-    width: 72,
+    width: 61,
     height: 24,
     places: 1,
   },
@@ -221,7 +212,7 @@ const BADGE_DISPLAY = [
     tsx: 'pkg-browse/pages/user/index.tsx',
     scss: 'pkg-browse/pages/user/index.scss',
     cls: 'uhome__badge-ic',
-    width: 72,
+    width: 61,
     height: 24,
     places: 2,
   },
@@ -229,7 +220,7 @@ const BADGE_DISPLAY = [
     tsx: 'pkg-browse/pages/watchers/index.tsx',
     scss: 'pkg-browse/pages/watchers/index.scss',
     cls: 'wt__badge-ic',
-    width: 72,
+    width: 61,
     height: 24,
     places: 1,
   },
@@ -238,7 +229,10 @@ const BADGE_DISPLAY = [
 describe('大徽章资产（#534：设计稿「认证」整图，独立出口 @/assets/badge）', () => {
   test('资产在独立目录里，原图像素与字节都没被改过', async () => {
     const bytes = new Uint8Array(await Bun.file(new URL(BADGE_ASSET, SRC)).arrayBuffer())
+    const master = Bun.file(new URL('../tools/artwork/badge-master.png', import.meta.url))
+    expect(bytes.byteLength).toBeLessThanOrEqual(BADGE_MAX_BYTES)
     expect(pngSize(bytes)).toEqual(BADGE_DESIGN)
+    expect(new Uint8Array(await master.arrayBuffer())).toEqual(bytes)
     expect(new Bun.CryptoHasher('sha256').update(bytes).digest('hex')).toBe(BADGE_SHA256)
   })
 
@@ -322,33 +316,34 @@ describe('大徽章资产（#534：设计稿「认证」整图，独立出口 @/
 })
 
 describe('认证标识形态契约（#563 起：列表 / 卡片一律大徽章，仅设置页头像角标保留小图标）', () => {
-  test('「我的」页：已认证渲染设计稿徽章，且徽章与未认证胶囊都可点进认证页', async () => {
-    const text = await source('pages/profile/index.tsx')
-    const verifiedBranch = slice(text, '{verified ? (', ') : (')
-    expect(verifiedBranch).not.toBe('')
-    expect(verifiedBranch).toContain('BADGE.verified')
-    expect(verifiedBranch).toContain('profile__auth-badge')
-    expect(verifiedBranch).toContain('onClick={openVerify}')
-    // 未认证分支：锚在胶囊元素自身（以前用「文案前 400 字符」的窗口，会读到已认证徽章的
-    // onClick，于是删掉胶囊自己的 onClick 也全绿）
-    const unverified = slice(text, '<View className="profile__auth"', '</View>')
-    expect(unverified).not.toBe('')
-    expect(unverified).toContain('未认证，前往认证')
-    expect(unverified).toContain('onClick={openVerify}')
+  test('「我的」页：顶行已认证用原图，待认证用暖金虚线入口', async () => {
+    const card = await source('components/campus-pass-card/index.tsx')
+    const passTop = slice(card, 'className="profile__pass-top"', 'className="profile__head"')
+    expect(passTop).not.toBe('')
+    expect(passTop).toContain('verified ? (')
+    expect(passTop).toContain('className="profile__auth-badge"')
+    expect(passTop).toContain('src={BADGE.verified}')
+    expect(passTop).toContain('待校园认证 ›')
+    expect(passTop).toContain('openVerify')
+    expect(passTop).not.toContain('profile__auth-coin')
+    expect(passTop).not.toContain('profile__auth-badge--lv')
+
+    const styles = await scssBlock(
+      'components/campus-pass-card/index.scss',
+      'profile__auth-badge--pending',
+    )
+    expect(styles).toContain('min-height: var(--btn-h-sm)')
+    expect(styles).toContain('padding: 0 var(--btn-px-sm)')
+    expect(styles).toContain('border: 2px dashed #f59e0b')
+    expect(styles).toContain('background: #fffbeb')
+    expect(styles).toContain('color: #b45309')
   })
 
-  test('「我的」页：认证入口位于主页和扫码按钮下方', async () => {
+  test('「我的」页：主页和扫码操作保留在卡片外的顶栏', async () => {
     const text = await source('pages/profile/index.tsx')
-    // 同缩进闭标签是右栏边界，移到右栏外的认证入口不能被算进去。
-    const actionsPattern =
-      /^([ \t]*)<View\b[^>]*\bclassName="profile__actions"[^>]*>([\s\S]*?)^\1<\/View>/m
-    const actions = actionsPattern.exec(text)?.[2] ?? ''
-    const buttons = slice(actions, 'className="profile__action-row"', '{verified ? (')
-    expect(buttons).toContain('className="profile__homebtn"')
-    expect(buttons).toContain('className="profile__scanbtn"')
-    const auth = slice(actions, '{verified ? (', ')}')
-    expect(auth).toContain('className="profile__auth-badge"')
-    expect(auth).toContain('className="profile__auth"')
+    expect(text).toContain('className="profile__header-actions"')
+    expect(text).toContain('className="profile__header-action"')
+    expect(text).not.toContain('profile__actions')
   })
 
   test('商品详情卖家位：已验证用设计稿徽章，不再用灰勾 checkMuted', async () => {

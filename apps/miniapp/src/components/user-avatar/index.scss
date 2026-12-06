@@ -15,3 +15,41 @@
   height: 100%;
   border-radius: inherit;
 }
+
+.user-av.user-av--frame-full {
+  box-shadow: 0 0 0 3px var(--pass-ring-inner), 0 0 0 6px var(--pass-ring-outer);
+}
+
+.user-av.user-av--frame-compact {
+  box-shadow: 0 0 0 2px var(--pass-ring-outer);
+}
+
+.user-av--frame-lv1 {
+  --pass-ring-inner: var(--surface);
+  --pass-ring-outer: rgb(154, 184, 233);
+}
+.user-av--frame-lv2 {
+  --pass-ring-inner: #f5fffc;
+  --pass-ring-outer: rgb(98, 201, 188);
+}
+.user-av--frame-lv3 {
+  --pass-ring-inner: #fde1a3;
+  --pass-ring-outer: rgb(90, 138, 250);
+}
+.user-av--frame-lv4 {
+  --pass-ring-inner: #f5c4dd;
+  --pass-ring-outer: #aa86e0;
+}
+.user-av--frame-lv5 {
+  --pass-ring-inner: #ffe4a2;
+  --pass-ring-outer: #b47935;
+}
+.user-av--frame-lv6 {
+  --pass-ring-inner: #d0e8ff;
+  --pass-ring-outer: #d2a9e7;
+}
+
+.user-av--frame-campus {
+  --pass-ring-inner: rgb(255, 226, 149);
+  --pass-ring-outer: rgb(74, 169, 153);
+}

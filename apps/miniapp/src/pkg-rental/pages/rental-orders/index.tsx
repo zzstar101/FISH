@@ -1,7 +1,8 @@
 import type { RentalOrder, RentalOrderRole } from '@fish/contracts/rentals/orders'
-import { Button, Text, View } from '@tarojs/components'
+import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, usePullDownRefresh, useReachBottom } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
@@ -11,6 +12,7 @@ import { fetchRentalOrders } from '@/features/rental/orders-api'
 import { formatYuan } from '@/lib/money'
 import { rentalStatusLabel, rentalStatusTone } from '../../order-view'
 import '../../rental-orders.scss'
+import './index.scss'
 
 const ROLES = [
   { value: 'renter', label: '租入' },
@@ -77,16 +79,35 @@ function OrderList() {
 
   return (
     <View className="rental-order__content">
-      {/*
-        #710 RNT-06：「我的租赁争议」入口。放在角色切换的上方、列表之外 —— 争议是跨角色的
-        汇总（我发起 + 我被诉），跟「租入 / 租出」不是同一维度，塞进角色 Tab 会被误解成筛选。
-      */}
-      <Button
-        className="rental-order__help"
-        onClick={() => void Taro.navigateTo({ url: '/pkg-rental/pages/rental-disputes/index' })}
-      >
-        我的租赁争议
-      </Button>
+      {/* 两个入口在租入和租出视角下均可访问，争议包含发起和被诉记录。 */}
+      <View className="rental-order__quick-links">
+        <Button
+          className="rental-order__quick-link"
+          hoverClass="rental-order__quick-link--pressed"
+          onClick={() => void Taro.navigateTo({ url: '/pkg-rental/pages/rental-mine/index' })}
+        >
+          <Image className="rental-order__quick-icon" src={ICONS.boxMuted} mode="aspectFit" />
+          <Text>我发布的出租</Text>
+          <Image
+            className="rental-order__quick-arrow"
+            src={ICONS.chevronRightMuted}
+            mode="aspectFit"
+          />
+        </Button>
+        <Button
+          className="rental-order__quick-link"
+          hoverClass="rental-order__quick-link--pressed"
+          onClick={() => void Taro.navigateTo({ url: '/pkg-rental/pages/rental-disputes/index' })}
+        >
+          <Image className="rental-order__quick-icon" src={ICONS.shieldMuted} mode="aspectFit" />
+          <Text>我的租赁争议</Text>
+          <Image
+            className="rental-order__quick-arrow"
+            src={ICONS.chevronRightMuted}
+            mode="aspectFit"
+          />
+        </Button>
+      </View>
       <View className="rental-order__seg">
         {ROLES.map(({ value, label }) => (
           <Button

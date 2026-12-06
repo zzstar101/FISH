@@ -1,3 +1,4 @@
+@use "../../components/campus-pass-card/index";
 @use "@/styles/mixins" as *;
 
 /* 「我的」页：身份白卡、单行交易卡、独立胶囊菜单。 */
@@ -6,15 +7,15 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding-bottom: 157px;
-  background: #f7faff;
+  padding-bottom: 148px;
+  background: var(--grad-page-glass);
 }
 
 .profile__hero-bg {
   @include page-hero(500px, 64px);
   overflow: hidden;
   -webkit-transform: translateZ(0);
-  /* 旧版六层冰蓝→薄荷 mesh：恢复页头层次，白色资料卡继续叠在上面。 */
+  /* 六层冰蓝到薄荷渐变。 */
   background:
     radial-gradient(160% 122% at 6% -10%, #6ca0ff 0%, #a8c7ff 36%, rgba(247, 250, 255, 0) 82%),
     radial-gradient(145% 115% at 97% -6%, #5ec1ff 0%, #acdfff 42%, rgba(247, 250, 255, 0) 86%),
@@ -124,11 +125,52 @@
 
 .profile__page-title {
   position: absolute;
-  left: 30px;
+  left: 26px;
   z-index: 1;
-  font-size: var(--fs-h3);
-  font-weight: 700;
+  font-size: var(--fs-body);
+  font-weight: 600;
   color: var(--fg);
+}
+
+.profile__header-actions {
+  position: absolute;
+  left: 20px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile__header-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-width: 48px;
+  height: 56px;
+  padding: 0 6px;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.profile__header-action--title {
+  padding: 0 4px;
+}
+
+.profile__header-title {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.profile__header-action-ic {
+  width: 32px;
+  height: 32px;
+  filter: brightness(0) opacity(0.76);
 }
 
 .profile__body {
@@ -141,244 +183,20 @@
   flex-direction: column;
 }
 
-/* ---- 个人头部（3版稿 .prof）---- */
-.profile__head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 26px 20px 20px;
-}
-
-.profile__avatar {
-  flex: 0 0 auto;
-  width: 132px;
-  height: 132px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--grad-ph);
-  border: 2px solid #d9e6ff; /* 稿 .pav：brand 20% + #fff，预计算 */
-  overflow: hidden;
-}
-
-.profile__info {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-top: 12px;
-}
-
-.profile__name-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.profile__name {
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--fg);
-  /* 昵称可截断：长昵称省略号收尾，不挤压同行的小箭头与右侧元素 */
-  flex: 0 1 auto;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 昵称右侧的小箭头：提示「昵称可点，进编辑资料」（#86 B） */
-.profile__name-chev {
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-}
-
-/* 主页和扫码并排，认证入口居于其下。 */
-.profile__actions {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.profile__action-row {
-  display: flex;
-  align-self: flex-end;
-  gap: 14px;
-}
-
-/* 认证胶囊：白玻璃底 + 品牌字，整颗是入口（进校园认证页）。 */
-.profile__auth {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
-  background: var(--glass-bg);
-  border: 2px solid #aec9f8; /* 稿 .pbadge：brand 30% + --border，预计算 */
-
-  &:active {
-    background: var(--surface);
-  }
-}
-
-.profile__auth-txt {
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  color: var(--brand-deep);
-  white-space: nowrap;
-}
-
-/* 已认证徽章（#534）：保留设计稿 3:1 的原图比例。 */
-.profile__auth-badge {
-  display: block;
-  flex: 0 0 auto;
-  width: 132px;
-  height: 44px;
-}
-
-.profile__auth-arrow {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-}
-
-/* 签名行（稿 .psig）：纯文字一排，无胶囊无描边。
-   契约暂无签字段，默认文案与入口说明见 index.tsx */
-.profile__sig {
-  display: flex;
-  flex-direction: row-reverse;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  margin-top: 6px;
-  min-height: 44px;
-  box-sizing: border-box;
-
-  &:active {
-    opacity: 0.7;
-  }
-}
-
-.profile__sig-ic {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-}
-
-/* UID（#703）：紧跟昵称，整行可点复制。 */
-.profile__uid {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  min-height: 44px;
-  box-sizing: border-box;
-
-  &:active {
-    opacity: 0.7;
-  }
-}
-
-/* 次级文本（签名 / UID）共用同一档：字号 --fs-xs、颜色取稿 .psig 的预计算值。 */
-.profile__sig-txt,
-.profile__uid-txt {
-  font-size: var(--fs-xs);
-  color: #36435d; /* 稿 .psig：muted 34% + --fg，预计算 */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 没设置过签名：渲染「设置个性签名」占位。刻意用比其它页面 placeholder 惯例
-   （`--muted-2`）更浅一档的 `--muted` —— `--muted-2`(#3e4b66) 与真实签名色
-   (#36435d) 几乎同色，占位会被看成用户自己写的签名 */
-.profile__sig-txt.is-ph {
-  color: var(--muted);
-}
-
-.profile__scanbtn,
-.profile__homebtn {
-  flex: 0 0 auto;
-  width: 88px;
-  min-height: 96px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  color: var(--fg);
-  font-size: var(--fs-xs);
-
-  &:active {
-    opacity: 0.7;
-  }
-}
-
-.profile__scanbtn-ic,
-.profile__homebtn-ic {
-  width: 40px;
-  height: 40px;
-  box-sizing: content-box;
-  padding: 12px;
-  border-radius: 50%;
-  background: var(--accent-weak);
-}
-
-.profile__panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 36px;
-}
-
-.profile__panel--stats {
-  margin: 0 22px;
-  padding: 22px 0 24px;
-  border-top: 1px solid var(--border);
-}
-
 .profile__panel--trade {
+  margin-top: 24px;
   padding: 20px 10px 18px;
-}
-
-.profile__grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-
-  &--5 {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
-.profile__cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 88px;
-  border-radius: 20px;
-
-  &:active {
-    opacity: 0.65;
-  }
-}
-
-.profile__cell-num {
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--fg);
+  @include surface-glass;
 }
 
 .profile__cell-tile {
   position: relative;
   width: 74px;
   height: 74px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #dcebff 0%, #eff5ff 100%);
+  border: 2px solid #d4e4fc;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.9), 0 6px 14px -8px rgba(66, 133, 255, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -397,35 +215,25 @@
   @include num-badge(32px, var(--fs-sm), $ring: 4px);
 }
 
-.profile__cell-label {
-  font-size: var(--fs-xs);
-  color: var(--muted-2);
-  white-space: nowrap;
-}
-
-.profile__sec-label {
-  display: block;
-  margin: 34px 8px 16px;
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--fg);
+.profile__settings {
+  margin-top: 20px;
 }
 
 .profile__list {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 32px;
-  background: rgba(255, 255, 255, 0.78);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.88);
   box-shadow: 0 18px 40px -36px rgba(23, 35, 61, 0.32);
 }
 
 .profile__row-item {
   display: flex;
   align-items: center;
-  gap: 20px;
-  min-height: var(--btn-h-lg);
-  padding: 0 28px;
+  gap: 16px;
+  min-height: 76px;
+  padding: 0 24px;
   box-sizing: border-box;
   background: transparent;
 
@@ -438,37 +246,32 @@
   }
 }
 
-.profile__row-ic {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 auto;
-}
-
 .profile__row-title {
-  font-size: var(--fs-body);
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--fg);
   flex: 1 1 auto;
 }
 
-.profile__row-chev {
-  width: 32px;
-  height: 32px;
+.profile__row-status {
   flex: 0 0 auto;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+
+  &.is-verified {
+    color: var(--brand);
+  }
+
+  &.is-pending {
+    color: var(--gold-ink);
+  }
 }
 
-.profile__logout {
-  display: flex;
-  min-height: 88px;
-  margin-top: 12px;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted-2);
-  font-size: var(--fs-sm);
-
-  &:active {
-    opacity: 0.7;
-  }
+.profile__row-chev {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
 }
 
 /* ---- 页脚：组合 logo（BRAND.lockup：鱼形标 + 鱼小应 YUXIAOYING）+ 版权行 ---- */
@@ -488,7 +291,7 @@
 .profile__footer-copy {
   margin-top: 12px;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: #71809c;
 }
 
 /* ---- 未登录引导卡 ----
@@ -500,6 +303,7 @@
 }
 
 .profile__guest {
+  @include surface-glass;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -554,4 +358,93 @@
   &:active {
     filter: saturate(1.06) brightness(0.95);
   }
+}
+
+.profile__bento-icon {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--gold-border);
+  border-radius: 12px;
+  background: var(--gold-soft);
+}
+
+.profile__bento-icon-image {
+  width: 24px;
+  height: 24px;
+}
+
+.profile__bento-icon--blue {
+  border-color: var(--accent-mid);
+  background: var(--accent-soft);
+}
+
+.profile__bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.profile__bento--single {
+  grid-template-columns: 1fr;
+}
+
+.profile__bento-card {
+  @include surface-glass;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 18px 20px 18px;
+  border-radius: 28px;
+  box-sizing: border-box;
+
+  &:active {
+    opacity: 0.82;
+  }
+}
+
+.profile__bento-card--gold {
+  @include surface-glass-gold(28px);
+}
+
+.profile__bento-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.profile__bento-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  @include ellipsis;
+}
+
+.profile__bento-tag--blue {
+  background: var(--accent-weak);
+  color: var(--brand);
+}
+
+.profile__bento-tag--gold {
+  background: var(--gold-soft);
+  border: 2px solid var(--gold-border);
+  color: var(--gold-ink);
+}
+
+.profile__bento-title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--fg);
+  @include ellipsis;
 }

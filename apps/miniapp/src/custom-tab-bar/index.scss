@@ -33,24 +33,22 @@
   @include vars;
 
   position: fixed;
-  left: 30px;
-  right: 30px;
-  /* 距底 53px（26.7pt，瑞幸稿位置，Owner 2026-09-26 拍板只动位置）。整条栏顶边距屏底
-     = 53 + 101(自身高) = 154rpx，各 Tab 页的 padding-bottom(157px) 按这个值让位
-     （见 DESIGN.md 第 9 节） */
-  bottom: 53px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 100;
   display: flex;
   align-items: center;
-  /* 稿 padding:5px 8px 7px → 10px 16px 14px；上下各收紧 2/4px 压高度 */
-  padding: 8px 16px 10px;
+  box-sizing: border-box;
+  padding: 10px 15px 30px;
 
-  /*
-   * 玻璃配方照设计稿：`@include glass-bar` 以 `--glass-bg`（72% 白）作不透明兜底，
-   * 再叠 blur(30px) saturate(190%) 与一圈内高光；Android 不支持 backdrop-filter 时
-   * 底栏仍是可读的白玻璃而不是透明穿帮。页面底部操作栏（`.detail__bar`）同源复用。
-   */
   @include glass-bar;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 -8px 24px -18px rgba(15, 23, 42, 0.14);
 }
 
 .tabbar__tab {
@@ -96,23 +94,14 @@
   position: absolute;
   top: 4rpx;
   bottom: 6rpx;
-  left: 16rpx;
-  width: 130.8rpx;
-  /* #321 复审 blocker：全局只有 `.page` 有 border-box，本组件在页面外吃不到 ——
-     content-box 下外宽 = 130.8 + 左右 border，超出槽位且逐槽累积漂移 */
+  left: 15rpx;
+  width: 144rpx;
   box-sizing: border-box;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.22);
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.65), 0 10px 24px -14px rgba(23, 35, 61, 0.28);
+  background: transparent;
+  border: none;
+  box-shadow: none;
   pointer-events: none;
-  /*
-   * #736：胶囊位置一律用 `transform` 过渡，**不再用 key 重建节点 + keyframe 重播**。
-   * 元素不重建 → 浏览器从「当前计算值」平滑续接到新槽位（快速反向天然从当前曲线位置接上），
-   * 也不会出现「新建节点先画终点、再被动画从起点回放」的 A→B→A→B 回弹。
-   * 时长/缓动与 `tab-transition.ts` 的 `TAB_TRANSITION_MS`/easeOutCubic 对齐
-   * （用例断言时长字面量与 cubic-bezier token，避免两处漂移）。
-   */
   transition: transform 160ms cubic-bezier(0.333333, 1, 0.666667, 1);
 }
 
@@ -120,26 +109,21 @@
   .tabbar__capsule {
     transition: none;
   }
-  /*
-   * 减少动态效果：必须直接落在 `active` 槽，不经过 JS 首帧种子（那是上一槽的起点，
-   * 若只关 transition 会先画上一槽、下一帧才跳到目标）。按 active 的槽位类覆盖内联
-   * transform（样式表 !important 才能压过内联值）。
-   */
   .tabbar__capsule--home {
     /* biome-ignore lint/complexity/noImportantStyles: 必须压过 JS 内联首帧种子，仅 reduced-motion 落位用 */
     transform: translateX(0rpx) !important;
   }
   .tabbar__capsule--wish {
     /* biome-ignore lint/complexity/noImportantStyles: 必须压过 JS 内联首帧种子，仅 reduced-motion 落位用 */
-    transform: translateX(130.8rpx) !important;
+    transform: translateX(144rpx) !important;
   }
   .tabbar__capsule--chat {
     /* biome-ignore lint/complexity/noImportantStyles: 必须压过 JS 内联首帧种子，仅 reduced-motion 落位用 */
-    transform: translateX(392.4rpx) !important;
+    transform: translateX(432rpx) !important;
   }
   .tabbar__capsule--profile {
     /* biome-ignore lint/complexity/noImportantStyles: 必须压过 JS 内联首帧种子，仅 reduced-motion 落位用 */
-    transform: translateX(523.2rpx) !important;
+    transform: translateX(576rpx) !important;
   }
 }
 
@@ -150,16 +134,15 @@
 
 .tabbar__icon {
   position: relative;
-  /* 稿 `.tbi{height:42px}` → 84px；按 Owner 反馈收紧到 28pt（图标本身 24pt） */
-  height: 56px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .tabbar__img {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
 }
 
 /*
@@ -180,20 +163,17 @@
 
 /* 中间的凸起发布钮 */
 .tabbar__pub {
-  /* 稿 `.pub{34px}` → 68px；按 Owner 反馈收紧到 28pt */
-  width: 56px;
-  height: 56px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   background: var(--grad-brand);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 20px 40px -16px rgba(66, 133, 255, 0.62);
+  box-shadow: 0 12px 24px -10px rgba(37, 99, 235, 0.55);
 }
 
-/* 反白加号与其余 tab 一样走 `ICONS`（`plusWhite`），一栏一种绘制方式。
-   字形占画布约 3/4，48px 的图标画出约 36px 的「＋」，接近稿 `.pub svg` 的 40px 跨度 */
 .tabbar__plus {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
 }

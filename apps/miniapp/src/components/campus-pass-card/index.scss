@@ -1,0 +1,555 @@
+/* biome-ignore-all lint/correctness/noUnknownUnit: Biome treats hex colors starting with digits in these Sass custom properties as dimensions. */
+.profile__panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 36px;
+}
+
+/* ---- 个人通行证卡片（V3.1 LV.1–LV.6） ---- */
+.profile__pass {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 26px;
+  border-radius: 32px;
+}
+
+.profile__pass-wm {
+  position: absolute;
+  right: -4px;
+  top: calc(100% + var(--pass-progress-bottom-gap));
+  width: 176px;
+  height: 176px;
+  transform: translateY(-100%);
+  opacity: 0.095;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.profile__exp-track + .profile__pass-wm {
+  top: calc(100% - var(--pass-track-height));
+}
+
+.profile__pass-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: calc(var(--btn-h-sm) + 34px);
+  padding: 24px 28px 10px;
+  box-sizing: border-box;
+
+  &:active {
+    opacity: 0.78;
+  }
+}
+
+.profile__pass-brand {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.profile__pass-logo {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 24px;
+}
+
+.profile__pass-title {
+  flex: 0 0 auto;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--pass-fg, var(--fg));
+  white-space: nowrap;
+}
+
+.profile__tier-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--btn-h-sm);
+}
+
+.profile__tier-txt {
+  display: inline-flex;
+  align-items: center;
+  height: var(--btn-h-label);
+  padding: 0 var(--btn-px-label);
+  border-radius: var(--r-pill);
+  background: var(--pass-pill-bg);
+  border: 1px solid var(--pass-pill-edge);
+  box-sizing: border-box;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--pass-pill-fg);
+  white-space: nowrap;
+}
+
+.profile__head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 28px 22px;
+}
+
+.profile__avatar-frame {
+  flex: 0 0 auto;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--pass-ring);
+  box-shadow: 0 6px 16px -8px rgba(66, 133, 255, 0.36);
+}
+
+.profile__avatar {
+  flex: 0 0 auto;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--grad-ph);
+  border: 2px solid var(--surface);
+  overflow: hidden;
+}
+
+.profile__avatar-artwork {
+  width: 108px;
+  height: 108px;
+  flex: 0 0 auto;
+}
+
+.profile__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.profile__name-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.profile__name {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--pass-fg, var(--fg));
+  /* 昵称可截断：长昵称省略号收尾，不挤压同行的小箭头与右侧元素 */
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 昵称右侧的小箭头：提示「昵称可点，进编辑资料」（#86 B） */
+.profile__name-chev {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+}
+
+.profile__auth {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+
+  &:active {
+    opacity: 0.82;
+  }
+}
+
+.profile__auth-badge {
+  width: 127px;
+  height: 50px;
+}
+
+.profile__auth-badge--pending {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--btn-h-sm);
+  padding: 0 var(--btn-px-sm);
+  box-sizing: border-box;
+  border: 2px dashed #f59e0b;
+  border-radius: var(--r-pill);
+  background: #fffbeb;
+  color: #b45309;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 签名行（稿 .psig）：纯文字一排，无胶囊无描边。
+   契约暂无签字段，默认文案与入口说明见 index.tsx */
+.profile__sig {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 8px;
+  min-height: 40px;
+  box-sizing: border-box;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.profile__sig-ic {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+
+/* UID（#703）：严禁截断，整行可点复制。 */
+.profile__uid {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+  box-sizing: border-box;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.profile__uid-label {
+  color: var(--pass-uid);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* 次级文本（签名 / UID）共用同一档：字号 --fs-xs / --fs-sm。 */
+.profile__sig-txt {
+  font-size: var(--fs-xs);
+  color: var(--pass-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile__uid-txt {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--pass-uid);
+  white-space: nowrap;
+}
+
+/* 没设置过签名：渲染「设置个性签名」占位。刻意用比其它页面 placeholder 惯例
+   （`--muted-2`）更浅一档的 `--muted` —— `--muted-2`(#3e4b66) 与真实签名色
+   (#36435d) 几乎同色，占位会被看成用户自己写的签名 */
+.profile__sig-txt.is-ph {
+  color: var(--muted);
+}
+
+.profile__pass-progress {
+  --pass-progress-bottom-gap: 20px;
+  --pass-track-height: 4px;
+  position: relative;
+  margin: 4px 28px var(--pass-progress-bottom-gap);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile__pass-credential {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile__pass-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 0;
+  margin: 0;
+  box-sizing: border-box;
+
+  &.is-clickable:active {
+    opacity: 0.72;
+  }
+}
+
+.profile__pass-stxt {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--pass-status);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile__exp-track {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: var(--pass-track-height);
+  border-radius: var(--r-pill);
+  background: rgba(128, 145, 175, 0.24);
+  overflow: hidden;
+}
+
+.profile__exp-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--pass-exp);
+}
+
+.profile__panel--stats {
+  position: relative;
+  z-index: 2;
+  margin: 0 28px;
+  padding: 18px 0 4px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+
+  .profile__cell {
+    min-height: 76px;
+    gap: 6px;
+  }
+
+  .profile__cell-num {
+    font-size: var(--fs-lg);
+  }
+
+  .profile__cell-label {
+    font-size: var(--fs-xs);
+  }
+
+  .profile__cell + .profile__cell {
+    position: relative;
+  }
+
+  .profile__cell + .profile__cell::before {
+    content: "";
+    position: absolute;
+    left: -1px;
+    top: 14px;
+    bottom: 14px;
+    width: 1px;
+    background: rgba(15, 23, 42, 0.08);
+  }
+}
+
+.profile__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+
+  &--5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.profile__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 88px;
+  border-radius: 20px;
+
+  &:active {
+    opacity: 0.65;
+  }
+}
+
+.profile__cell-num {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--pass-fg, var(--fg));
+}
+
+.profile__cell-label {
+  font-size: var(--fs-xs);
+  color: var(--pass-secondary, var(--muted-2));
+  white-space: nowrap;
+}
+
+/* 套系 A · 全系清透晴空琉璃。水波细纹直接绘制在底材上。 */
+$pass-ripple: repeating-radial-gradient(
+  circle at 84% 68%,
+  transparent 0,
+  transparent 30px,
+  rgba(37, 99, 235, 0.035) 31px,
+  transparent 33px
+);
+
+.profile__pass--lv1 {
+  --pass-edge: #d4e4fc;
+  --pass-fg: #0f172a;
+  --pass-secondary: #475569;
+  --pass-uid: #1e3a8a;
+  --pass-status: #2563eb;
+  --pass-pill-bg: #eff5ff;
+  --pass-pill-edge: #c6dcff;
+  --pass-pill-fg: #1d56d8;
+  --pass-exp: linear-gradient(90deg, #60a5fa, #2563eb);
+  background: $pass-ripple, linear-gradient(150deg, #ffffff 0%, #f3f8ff 62%, #e6f0ff 100%);
+  border: 2px solid var(--pass-edge);
+  box-shadow: 0 28px 60px -40px rgba(37, 99, 235, 0.22);
+}
+
+.profile__pass--lv2 {
+  --pass-edge: #99e8e4;
+  --pass-fg: #0f172a;
+  --pass-secondary: #334155;
+  --pass-uid: #0369a1;
+  --pass-status: #0f766e;
+  --pass-pill-bg: rgba(255, 255, 255, 0.82);
+  --pass-pill-edge: #7ce3dc;
+  --pass-pill-fg: #0f766e;
+  --pass-exp: linear-gradient(90deg, #38bdf8, #14b8a6);
+  background:
+    $pass-ripple,
+    radial-gradient(360px 220px at 88% 12%, rgba(84, 245, 208, 0.28) 0%, transparent 70%),
+    linear-gradient(146deg, #f2fcff 0%, #ddf5ff 52%, #d8fbf2 100%);
+  border: 2px solid var(--pass-edge);
+  box-shadow: 0 28px 60px -36px rgba(20, 184, 166, 0.24);
+}
+
+.profile__pass--lv3 {
+  --pass-edge: #93c5fd;
+  --pass-fg: #0f172a;
+  --pass-secondary: #1e3a5f;
+  --pass-uid: #1d4ed8;
+  --pass-status: #1d56d8;
+  --pass-pill-bg: rgba(37, 99, 235, 0.12);
+  --pass-pill-edge: rgba(37, 99, 235, 0.35);
+  --pass-pill-fg: #1d4ed8;
+  --pass-exp: linear-gradient(90deg, #2563eb, #38bdf8);
+  background:
+    $pass-ripple,
+    radial-gradient(420px 240px at 88% 14%, rgba(56, 189, 248, 0.34) 0%, transparent 72%),
+    radial-gradient(360px 200px at 14% 88%, rgba(37, 99, 235, 0.14) 0%, transparent 70%),
+    linear-gradient(142deg, #eff6ff 0%, #d4e8ff 52%, #bfd9ff 100%);
+  border: 3px solid var(--pass-edge);
+  box-shadow: 0 32px 68px -36px rgba(37, 99, 235, 0.32);
+}
+
+.profile__pass--lv4 {
+  --pass-edge: #67d8f7;
+  --pass-fg: #0c1f3a;
+  --pass-secondary: #1e405d;
+  --pass-uid: #0c4a6e;
+  --pass-status: #0369a1;
+  --pass-pill-bg: rgba(255, 255, 255, 0.72);
+  --pass-pill-edge: #38bdf8;
+  --pass-pill-fg: #0369a1;
+  --pass-exp: linear-gradient(90deg, #0284c7, #2dd4bf);
+  background:
+    $pass-ripple,
+    radial-gradient(440px 260px at 86% 12%, rgba(25, 230, 255, 0.36) 0%, transparent 72%),
+    radial-gradient(400px 240px at 12% 85%, rgba(84, 245, 208, 0.32) 0%, transparent 72%),
+    linear-gradient(140deg, #e0f7ff 0%, #c4ebff 48%, #c7f9f1 100%);
+  border: 3px solid var(--pass-edge);
+  box-shadow: 0 32px 68px -36px rgba(14, 165, 233, 0.34);
+}
+
+.profile__pass--lv5 {
+  --pass-edge: #e2b86b;
+  --pass-fg: #0f172a;
+  --pass-secondary: #334155;
+  --pass-uid: #9a5b13;
+  --pass-status: #1d56d8;
+  --pass-pill-bg: rgba(255, 245, 226, 0.92);
+  --pass-pill-edge: rgba(212, 152, 66, 0.55);
+  --pass-pill-fg: #9a5b13;
+  --pass-exp: linear-gradient(90deg, #2563eb, #d9993e);
+  background:
+    $pass-ripple,
+    radial-gradient(440px 260px at 88% 12%, rgba(245, 196, 105, 0.36) 0%, transparent 70%),
+    radial-gradient(400px 240px at 10% 80%, rgba(56, 189, 248, 0.22) 0%, transparent 72%),
+    linear-gradient(142deg, #f4f8ff 0%, #dcebff 52%, #fff6e5 100%);
+  border: 3px solid var(--pass-edge);
+  box-shadow: 0 36px 72px -36px rgba(180, 114, 30, 0.28);
+}
+
+.profile__pass--lv6 {
+  --pass-edge: #7dd3fc;
+  --pass-fg: #0f172a;
+  --pass-secondary: #1e3a5f;
+  --pass-uid: #0f172a;
+  --pass-status: #0284c7;
+  --pass-pill-bg: linear-gradient(135deg, #2563eb, #0ea5e9);
+  --pass-pill-edge: rgba(255, 255, 255, 0.8);
+  --pass-pill-fg: #ffffff;
+  --pass-exp: linear-gradient(90deg, #2563eb, #19e6ff, #f5b942);
+  background:
+    $pass-ripple,
+    linear-gradient(
+      122deg,
+      rgba(255, 255, 255, 0.75) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, 0.55) 48%,
+      rgba(255, 255, 255, 0) 64%
+    ),
+    radial-gradient(420px 240px at 86% 14%, rgba(251, 207, 118, 0.34) 0%, transparent 70%),
+    radial-gradient(440px 260px at 14% 16%, rgba(56, 189, 248, 0.34) 0%, transparent 72%),
+    linear-gradient(140deg, #f2fbff 0%, #dbeeff 46%, #dafaf3 76%, #fff8e8 100%);
+  border: 3px solid var(--pass-edge);
+  box-shadow: 0 40px 80px -36px rgba(37, 99, 235, 0.32);
+}
+
+/* 未穿戴独立头像框时，头像环跟随当前成长等级。 */
+.profile__avatar-frame--lv1 {
+  --pass-ring: linear-gradient(135deg, #c6dcff, #93c5fd);
+}
+
+.profile__avatar-frame--lv2 {
+  --pass-ring: linear-gradient(135deg, #38bdf8, #54f5d0);
+}
+
+.profile__avatar-frame--lv3 {
+  --pass-ring: linear-gradient(135deg, #2563eb, #38bdf8);
+}
+
+.profile__avatar-frame--lv4 {
+  --pass-ring: linear-gradient(135deg, #0ea5e9, #54f5d0);
+}
+
+.profile__avatar-frame--lv5 {
+  --pass-ring: linear-gradient(135deg, #f6c465, #38bdf8);
+}
+
+.profile__avatar-frame--lv6 {
+  --pass-ring: linear-gradient(135deg, #2563eb, #54f5d0, #f6c465);
+}
+
+.profile__pass .profile__avatar-frame--equipped {
+  background: transparent;
+  box-shadow: none;
+}
+
+.profile__pass--campus {
+  --pass-edge: #d4b768;
+  background: $pass-ripple, linear-gradient(140deg, #f6fbff, #daf4ed 62%, #c7dcff);
+  border-color: var(--pass-edge);
+}

@@ -211,9 +211,9 @@ function decorateNotification(
       description:
         tierUp && item.payload.toTier !== undefined
           ? `已升级至 LV.${item.payload.toTier}`
-          : '你的成长进度有更新',
+          : '查看成长中心了解最新进度',
       tone: tierUp ? 'mint' : 'warn',
-      target: null,
+      target: { kind: 'growth' },
     }
   }
   return { ...item, title: '新通知', description: '', tone: 'warn', target: null }
