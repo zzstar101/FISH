@@ -956,8 +956,6 @@ export function createSqlListingStore(db: Db): ListingStore {
         //    不用显式 `ESCAPE '\'`（反斜杠本就是 PG 默认转义符，显式写反而依赖 `standard_conforming_strings`）。
         // 2. 语义路（提供 semanticSearch 时）：左连新鲜向量（`source_updated_at` 毫秒级等于 `updated_at`），
         //    余弦相似度 `>= minSimilarity` 即进入召回，与字面路取并集。
-        //    沿用本仓精确扫描策略（不建 HNSW 索引；详见 `apps/worker/scripts/ann-probe.ts`：
-        //    5,000 行 exact scan 实测 40.9ms，达 p95 > 50ms 或 ~10 万行再建 ANN 索引）。
         // 3. 结构过滤（status / category / price / free）都在最外层 AND，始终作为硬约束。
         const tokens = lexicalTokensOf(trimmedSearch)
         const lexicalCondition = lexicalMatchSql(tokens)
