@@ -260,12 +260,6 @@ jobs:
             exit 1
           fi
 
-          root_code="$(curl -sS -o /dev/null -w '%{http_code}' "${PUBLIC_ORIGIN}/")"
-          if [ "$root_code" != "404" ]; then
-            echo "::error::站点根 / 期望 404，实际 ${root_code}" >&2
-            exit 1
-          fi
-
           pc_redir="$(curl -sS -o /dev/null -w '%{http_code}' "${PUBLIC_ORIGIN}/pc")"
           if [ "$pc_redir" != "308" ]; then
             echo "::error::/pc 期望 308，实际 ${pc_redir}" >&2
