@@ -24,6 +24,9 @@ FISH_ROOT="/srv/fish"
 BUN_BIN="/usr/local/bin/bun"
 MINIAPP_CI_DIR="/opt/fish-miniprogram-ci"
 MINIPROGRAM_CI_VERSION="${MINIPROGRAM_CI_VERSION:-2.0.10}"
+NODE_VERSION="${NODE_VERSION:-22.14.0}"
+NODE_MIRROR="${NODE_MIRROR:-https://mirrors.cloud.tencent.com/nodejs-release}"
+NPM_REGISTRY="${NPM_REGISTRY:-https://mirrors.cloud.tencent.com/npm/}"
 
 log() {
   printf '[setup-prod %s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
@@ -91,11 +94,10 @@ else
   install -d -m 0755 -o fish -g fish "$staging_root" "${staging_root}/releases"
   install -m 0600 -o fish -g fish "${FISH_ROOT}/.env" "${staging_root}/.env"
 
-  # 复制一份原 git 仓库到 repo/，原目录留作备份直到切换完成
+  # 复制一份原 git 仓库到 repo/（不拉远端全量包，停服前先按本地当前 HEAD 建初始 release）
   sudo -u fish -H git clone --no-local "$FISH_ROOT" "${staging_root}/repo"
   orig_remote="$(sudo -u fish -H git -C "$FISH_ROOT" remote get-url origin)"
   sudo -u fish -H git -C "${staging_root}/repo" remote set-url origin "$orig_remote"
-  sudo -u fish -H git -C "${staging_root}/repo" fetch --all --tags
   sudo -u fish -H git -C "${staging_root}/repo" cat-file -e "${head_sha}^{commit}" 2>/dev/null \
     || sudo -u fish -H git -C "${staging_root}/repo" fetch "$FISH_ROOT" "$head_sha"
 
@@ -190,12 +192,30 @@ UNIT
 fi
 
 # ---------------------------------------------------------------------------
-# 4) 安装 Node.js（如未装）并初始化 /opt/fish-miniprogram-ci
+# 4) 安装 Node.js 22 LTS（如未装，优先走国内镜像二进制包）并初始化 /opt/fish-miniprogram-ci
 # ---------------------------------------------------------------------------
 if ! command -v node >/dev/null 2>&1; then
-  log "未检测到 node，安装 Node.js 22 LTS（供 miniprogram-ci 使用）"
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-  apt-get install -y nodejs
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64) node_arch="x64" ;;
+    aarch64 | arm64) node_arch="arm64" ;;
+    *)
+      echo "不支持的 CPU 架构：$arch" >&2
+      exit 1
+      ;;
+  esac
+  node_tar="node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"
+  node_tmp="$(mktemp /tmp/fish-node.XXXXXX.tar.xz)"
+  log "未检测到 node，安装 Node.js v${NODE_VERSION} (${node_arch})"
+  if ! curl -fsSL --retry 2 "${NODE_MIRROR}/v${NODE_VERSION}/${node_tar}" -o "$node_tmp"; then
+    curl -fsSL --retry 2 "https://nodejs.org/dist/v${NODE_VERSION}/${node_tar}" -o "$node_tmp"
+  fi
+  install -d -m 0755 /usr/local/lib/nodejs
+  tar -xJf "$node_tmp" -C /usr/local/lib/nodejs
+  rm -f "$node_tmp"
+  ln -sfn "/usr/local/lib/nodejs/node-v${NODE_VERSION}-linux-${node_arch}/bin/node" /usr/local/bin/node
+  ln -sfn "/usr/local/lib/nodejs/node-v${NODE_VERSION}-linux-${node_arch}/bin/npm" /usr/local/bin/npm
+  ln -sfn "/usr/local/lib/nodejs/node-v${NODE_VERSION}-linux-${node_arch}/bin/npx" /usr/local/bin/npx
 fi
 log "当前 Node 版本：$(node -v)"
 
@@ -212,7 +232,7 @@ cat > "${MINIAPP_CI_DIR}/package.json" <<JSON
 JSON
 install -m 0755 -o root -g root "${SCRIPT_DIR}/miniapp-upload.mjs" "${MINIAPP_CI_DIR}/upload.mjs"
 log "安装 miniprogram-ci@${MINIPROGRAM_CI_VERSION} 到 ${MINIAPP_CI_DIR}"
-npm --prefix "$MINIAPP_CI_DIR" install --omit=dev --no-audit --no-fund
+npm --prefix "$MINIAPP_CI_DIR" --registry="$NPM_REGISTRY" install --omit=dev --no-audit --no-fund
 
 cat <<'DONE'
 

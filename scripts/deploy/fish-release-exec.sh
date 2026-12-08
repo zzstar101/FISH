@@ -193,7 +193,10 @@ cmd_deploy() {
   trap cleanup_on_failure EXIT
 
   log "1/7 拉取代码并校验 Commit ${short_sha}"
-  sudo -u fish -H git -C "$REPO_DIR" fetch --all --tags --prune
+  if ! sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
+    sudo -u fish -H git -C "$REPO_DIR" fetch --no-tags origin "$sha" \
+      || sudo -u fish -H git -C "$REPO_DIR" fetch --no-tags origin main
+  fi
   if ! sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
     echo "[release-exec] 仓库中找不到目标提交：$sha" >&2
     exit 1
