@@ -2194,3 +2194,117 @@ describe('文本审核 provider 接线（#228）', () => {
     expect(fake.calls).toHaveLength(3)
   })
 })
+
+describe('混合搜索接线与 relevance 游标', () => {
+  test('公开搜索调用 queryEmbedder 并透传 semanticSearch；卖家查自己与纯标点不调上游', async () => {
+    const seenCriteria: FeedCriteria[] = []
+    const embeddedQueries: string[] = []
+    const sampleVector = [0.1, 0.2, 0.3]
+    const service = createListingService({
+      storage: fakeStorage(),
+      queryEmbedder: {
+        model: 'qwen3.7-text-embedding',
+        embedQuery: async (q) => {
+          embeddedQueries.push(q)
+          return sampleVector
+        },
+      },
+      store: fakeStore({
+        listFeed: async (criteria) => {
+          seenCriteria.push(criteria)
+          return []
+        },
+      }),
+    })
+
+    await service.listFeed(null, feedQuery({ q: '自行车', sort: 'relevance' }))
+    await service.listFeed(SELLER_ID, feedQuery({ sellerId: SELLER_ID, q: '自行车' }))
+    await service.listFeed(null, feedQuery({ q: '%' }))
+
+    expect(embeddedQueries).toEqual(['自行车'])
+    expect(seenCriteria[0]?.semanticSearch).toEqual({
+      model: 'qwen3.7-text-embedding',
+      vector: sampleVector,
+      minSimilarity: 0.46,
+    })
+    expect(seenCriteria[1]?.semanticSearch).toBeUndefined()
+    expect(seenCriteria[2]?.semanticSearch).toBeUndefined()
+  })
+
+  test('queryEmbedder 降级返回 null 时仍正常走字面搜索', async () => {
+    const seenCriteria: FeedCriteria[] = []
+    const service = createListingService({
+      storage: fakeStorage(),
+      queryEmbedder: {
+        model: 'qwen3.7-text-embedding',
+        embedQuery: async () => null,
+      },
+      store: fakeStore({
+        listFeed: async (criteria) => {
+          seenCriteria.push(criteria)
+          return [feedEntry(listingRow(), null)]
+        },
+      }),
+    })
+
+    const res = await service.listFeed(null, feedQuery({ q: '键盘', sort: 'relevance' }))
+    expect(res.items).toHaveLength(1)
+    expect(seenCriteria[0]?.semanticSearch).toBeUndefined()
+  })
+
+  test('relevance 排序使用整数 relevanceScore 游标，无 q 时自动退回 newest，非法游标报 422', async () => {
+    const seenCriteria: FeedCriteria[] = []
+    const row1 = listingRow({ id: '01930000-0000-7000-8000-000000000021' })
+    const row2 = listingRow({ id: '01930000-0000-7000-8000-000000000022' })
+    const service = createListingService({
+      storage: fakeStorage(),
+      store: fakeStore({
+        listFeed: async (criteria) => {
+          seenCriteria.push(criteria)
+          return [
+            { ...feedEntry(row1, null), relevanceScore: 514_305 },
+            { ...feedEntry(row2, null), relevanceScore: 505_871 },
+          ]
+        },
+      }),
+    })
+
+    const page1 = await service.listFeed(
+      null,
+      feedQuery({ q: '自行车', sort: 'relevance', limit: 1 }),
+    )
+    expect(page1.nextCursor).not.toBeNull()
+
+    await service.listFeed(
+      null,
+      feedQuery({
+        q: '自行车',
+        sort: 'relevance',
+        limit: 1,
+        cursor: page1.nextCursor ?? undefined,
+      }),
+    )
+    expect(seenCriteria[1]?.cursor).toEqual({
+      kind: 'relevance',
+      relevanceScore: 514_305,
+      id: row1.id,
+    })
+
+    // 无 q 时 relevance 自动退回 newest。
+    await service.listFeed(null, feedQuery({ sort: 'relevance', limit: 1 }))
+    expect(seenCriteria[2]?.sort).toBe('newest')
+
+    // 小数、负数、时间戳游标用于 relevance 搜索时一律 422。
+    for (const badCursor of [
+      encodeCursor({ sortKey: 12.5, id: row1.id }),
+      encodeCursor({ sortKey: -1, id: row1.id }),
+      encodeCursor({ sortKey: CREATED_AT_CURSOR, id: row1.id }),
+    ]) {
+      const error = await expectServiceError(() =>
+        service.listFeed(null, feedQuery({ q: '自行车', sort: 'relevance', cursor: badCursor })),
+      )
+      expect(error.status).toBe(422)
+      expect(error.code).toBe('VALIDATION_FAILED')
+    }
+  })
+})

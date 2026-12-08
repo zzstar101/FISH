@@ -34,6 +34,11 @@ import { isPublicListingKey, type MediaStorage } from '../uploads/storage'
 import type { ListingCardSeller } from './card'
 import { toListingCard } from './card'
 import { decodeCursor, encodeCursor, isCursorTimestamp } from './cursor'
+import {
+  hasSearchableToken,
+  type ListingQueryEmbedder,
+  SEARCH_SEMANTIC_MIN_SIMILARITY,
+} from './search-embedding'
 import type {
   FeedCursorKey,
   FeedEntry,
@@ -191,10 +196,15 @@ export function createListingService(deps: {
    * 缺省用**本地 provider**（复用同一份词表，与旧同步实现行为一致），生产由 env 保证不会落到 local。
    */
   moderationProvider?: ContentModerationProvider
+  /**
+   * 公开文本搜索的查询向量化器。提供且返回向量时启用「字面 + 语义」混合召回；
+   * 缺省或返回 `null`（stub / 上游抖动 / 纯标点）时无缝退回字面 `ILIKE`。
+   */
+  queryEmbedder?: ListingQueryEmbedder
   /** 可注入时钟：去重窗口的边界断言不需要 sleep。 */
   now?: () => Date
 }): ListingService {
-  const { store, storage } = deps
+  const { store, storage, queryEmbedder } = deps
   const mediaObjects = deps.mediaObjects ?? NO_CONFIRMED_IMAGES
   const pendingDeletions = deps.pendingImageDeletions ?? NO_PENDING_DELETIONS
   const legacyMediaDecisions: LegacyMediaAuditLookup =
@@ -525,20 +535,37 @@ export function createListingService(deps: {
         ])
       }
 
-      const cursor = decodeFeedCursor(query.cursor, query.sort)
+      // 无搜索词时 `relevance` 没有相关度可算，统一退到 `newest`（游标口径同步对齐）。
+      const effectiveSort = query.sort === 'relevance' && !query.q ? 'newest' : query.sort
+      const cursor = decodeFeedCursor(query.cursor, effectiveSort)
       // 卖家查自己且未指定 status ⇒ 不按状态过滤（「我发布的」要包含 OFFLINE / RESERVED / SOLD）。
       // 公开 Feed 仍固定 ACTIVE（不传 status 时缺省）——不这样做就不能既满足
       // 「我发布的含 REVIEW」又不把全站 OFFLINE 商品泄露出去。
       const ownSellerQuery = query.sellerId !== undefined && query.sellerId === viewerId
       const status = query.status ?? (ownSellerQuery ? undefined : ACTIVE)
 
+      // 语义召回仅用于公开搜索（卖家查自己走纯字面，避免拉出审核中/下架商品的模糊联想）；
+      // 上游超时或失败由 queryEmbedder 内部 fail-open 返回 null，退回字面搜索。
+      let semanticSearch: { model: string; vector: number[]; minSimilarity: number } | undefined
+      if (!ownSellerQuery && query.q && queryEmbedder && hasSearchableToken(query.q)) {
+        const vector = await queryEmbedder.embedQuery(query.q)
+        if (vector !== null) {
+          semanticSearch = {
+            model: queryEmbedder.model,
+            vector,
+            minSimilarity: SEARCH_SEMANTIC_MIN_SIMILARITY,
+          }
+        }
+      }
+
       const rows = await store.listFeed({
         limit: query.limit,
         cursor,
-        sort: query.sort,
+        sort: effectiveSort,
         // `exactOptionalPropertyTypes`：字段声明为可选，不能显式传 undefined。
         ...(status ? { status } : {}),
         search: query.q,
+        ...(semanticSearch ? { semanticSearch } : {}),
         category: query.category,
         priceMinCents: query.priceMinCents,
         priceMaxCents: query.priceMaxCents,
@@ -585,7 +612,7 @@ export function createListingService(deps: {
       const last = page.at(-1)
       const nextCursor =
         hasMore && last
-          ? encodeCursor({ sortKey: cursorKeyOf(last, query.sort), id: last.listing.id })
+          ? encodeCursor({ sortKey: cursorKeyOf(last, effectiveSort), id: last.listing.id })
           : null
 
       return ListingFeedResponseSchema.parse({ items, nextCursor })
@@ -1120,6 +1147,17 @@ function decodeFeedCursor(
     return { kind: 'newest', createdAt: decoded.sortKey, id: decoded.id }
   }
 
+  if (sort === 'relevance') {
+    if (
+      typeof decoded.sortKey !== 'number' ||
+      !Number.isInteger(decoded.sortKey) ||
+      decoded.sortKey < 0
+    ) {
+      throw invalidCursor()
+    }
+    return { kind: 'relevance', relevanceScore: decoded.sortKey, id: decoded.id }
+  }
+
   if (typeof decoded.sortKey !== 'number') throw invalidCursor()
   return { kind: sort, priceCents: decoded.sortKey, id: decoded.id }
 }
@@ -1131,6 +1169,8 @@ function invalidCursor(): ListingServiceError {
 }
 
 function cursorKeyOf(entry: FeedEntry, sort: ListingFeedQuery['sort']): string | number {
-  // newest 用 store 给的微秒文本；priceAsc/priceDesc 用整数分（本来就无损）。
-  return sort === 'newest' ? entry.createdAtCursor : entry.listing.priceCents
+  if (sort === 'newest') return entry.createdAtCursor
+  if (sort === 'relevance') return entry.relevanceScore ?? 0
+  // priceAsc/priceDesc 用整数分（本来就无损）。
+  return entry.listing.priceCents
 }

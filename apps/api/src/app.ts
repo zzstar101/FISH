@@ -25,9 +25,9 @@ import { isListingImageKeyPendingDeletion } from '@fish/db/listing-image-deletio
 import type {
   AiPolishEnv,
   ContentModerationEnv,
+  EmbeddingEnv,
   MailTransportEnv,
   MeetupTokenEnv,
-  RecommendationEmbeddingModelEnv,
   ServerEnv,
   SubscribeMessageTemplatesEnv,
   VisualEmbeddingEnv,
@@ -88,6 +88,10 @@ import { createGrowthRouter } from './modules/growth/router'
 import { createGrowthService } from './modules/growth/service'
 import { createListingNumberLookup } from './modules/listings/number-lookup'
 import { createListingsRouter } from './modules/listings/router'
+import {
+  createDisabledListingQueryEmbedder,
+  createLiveListingQueryEmbedder,
+} from './modules/listings/search-embedding'
 import { createListingService } from './modules/listings/service'
 import { createSqlListingStore } from './modules/listings/store'
 import { trustedClientIp } from './modules/listings/trusted-ip'
@@ -273,15 +277,18 @@ export function createApp(
     onRecommendationEmbeddingCheck?: (run: () => Promise<unknown>) => void
   } = {},
   /**
-   * 推荐读侧的文本向量模型名（#524）：`index.ts` 用 `loadRecommendationEmbeddingModel()` 校验后
-   * 传入，与 worker 写向量用的 `EMBEDDING_MODEL` 是**同一个变量**。
-   *
-   * 不能从 `visualEmbeddingEnv` 推：那是拍照搜图的图片向量模型（另一张表、另一个维度），v1
-   * 曾把它当成召回模型，结果语义召回 / 会话兴趣 / 长期画像在线上全部落空且无人察觉。
-   * 测试不传 ⇒ 与 worker 的 stub 同名（`STUB_EMBEDDING_MODEL`）。
+   * 文本向量配置（推荐读侧 + 文本搜索查询向量化共用）：`index.ts` 用 `loadEmbeddingEnv()` 校验后
+   * 传入，与 worker 写向量用的 `EMBEDDING_*` 是同一套变量（模型名必须一致，避免召回跨向量空间）。
+   * 测试不传 ⇒ `stub`（推荐用 `STUB_EMBEDDING_MODEL`，搜索不发外部请求并退回纯字面匹配）。
    */
-  recommendationEmbedding: RecommendationEmbeddingModelEnv = { model: STUB_EMBEDDING_MODEL },
+  embeddingEnv: EmbeddingEnv = { transport: 'stub' },
 ) {
+  const textEmbeddingModel =
+    embeddingEnv.transport === 'live' ? embeddingEnv.model : STUB_EMBEDDING_MODEL
+  const listingQueryEmbedder =
+    embeddingEnv.transport === 'live'
+      ? createLiveListingQueryEmbedder(embeddingEnv)
+      : createDisabledListingQueryEmbedder(STUB_EMBEDDING_MODEL)
   const db = createDb(env.DATABASE_URL)
   const app = new Hono()
 
@@ -471,6 +478,7 @@ export function createApp(
     moderationProvider: createContentModerationProvider(moderationEnv, {
       loadImage: () => Promise.reject(new Error('listings 不使用图片审核')),
     }),
+    queryEmbedder: listingQueryEmbedder,
   })
   /**
    * #706：审核 + 图片确认的共享内核。出租发布与出售发布用**同一份**实现 ——
@@ -588,7 +596,7 @@ export function createApp(
     // 多路召回（R3）：六路各自降级、整体不抛，因此 Feed 不需要为它准备 500 分支。
     recall: createRecommendationRecall({
       db,
-      embeddingModel: recommendationEmbedding.model,
+      embeddingModel: textEmbeddingModel,
       latency: latencyRecorder,
     }),
     // 长期画像重算的出队口：行为一落库就投 `REFRESH_USER_INTEREST`，由 worker 全量重算
@@ -1162,7 +1170,7 @@ export function createApp(
   lifecycle.onSubscribeScheduler?.(subscribeScheduler)
   lifecycle.onRecommendationEmbeddingCheck?.(() =>
     checkRecommendationEmbeddingModel({
-      model: recommendationEmbedding.model,
+      model: textEmbeddingModel,
       countListingEmbeddings: (model) => countListingEmbeddingsByModel(db, model),
       onMismatch: () => recommendationProcessMetrics.recordEmbeddingModelMismatch(),
     }),

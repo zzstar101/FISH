@@ -82,3 +82,41 @@ test('点 chip 的导航路径（search 载荷为布尔）同样生效', async (
 
   expect(renderWith(router)).toContain(FREE_ACTIVE_TEXT)
 })
+
+async function inspectSearchQueryFilters(initial: string): Promise<unknown> {
+  const router = makeRouter(initial)
+  await router.load()
+  const queryClient = new QueryClient()
+  queryClient.setQueryData(AUTH_ME_QUERY_KEY, ME)
+  renderToString(
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(RouterProvider, { router }),
+    ),
+  )
+  const searchQuery = queryClient
+    .getQueryCache()
+    .getAll()
+    .find((entry) => entry.queryKey[0] === 'pc' && entry.queryKey[2] === 'search')
+  return searchQuery?.queryKey[3]
+}
+
+test('带关键词搜索默认走 relevance，无关键词默认 newest，显式指定 sort 时按指定值', async () => {
+  expect(await inspectSearchQueryFilters('/pc/search?q=%E8%87%AA%E8%A1%8C%E8%BD%A6')).toMatchObject(
+    {
+      q: '自行车',
+      sort: 'relevance',
+    },
+  )
+  expect(await inspectSearchQueryFilters('/pc/search')).toMatchObject({
+    q: undefined,
+    sort: 'newest',
+  })
+  expect(
+    await inspectSearchQueryFilters('/pc/search?q=%E8%87%AA%E8%A1%8C%E8%BD%A6&sort=newest'),
+  ).toMatchObject({
+    q: '自行车',
+    sort: 'newest',
+  })
+})
