@@ -84,7 +84,12 @@ jobs:
           TARGET_SHA: ${{ steps.resolve.outputs.sha }}
         run: |
           set -euo pipefail
-          git archive --format=tar.gz -o "$RUNNER_TEMP/source.tar.gz" "$TARGET_SHA"
+          git archive "$TARGET_SHA" -- . \
+            ':!apps/miniapp/src' ':!apps/miniapp/tests' ':!apps/miniapp/docs' ':!apps/miniapp/preview' ':!apps/miniapp/tools' ':!apps/miniapp/DESIGN.md' ':!apps/miniapp/待设计页面.md' \
+            ':!apps/web-pc/src' ':!apps/web-pc/public' ':!packages/ui/src' \
+            ':!packages/db/src/migrations/meta/*_snapshot.json' \
+            ':!docs' ':!artifacts' ':!*.test.ts' ':!*.test.tsx' \
+            | gzip -9 > "$RUNNER_TEMP/source.tar.gz"
           bun install --frozen-lockfile
           bun run build:web-pc
           test -f apps/web-pc/dist/index.html

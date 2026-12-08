@@ -436,12 +436,17 @@ cmd_upload_miniapp() {
 
   validate_tarball_paths "$miniapp_tar"
 
-  local tmp_project
-  tmp_project="$(mktemp -d /tmp/fish-miniapp-upload.XXXXXX)"
-  trap 'rm -rf "$tmp_project" "$miniapp_tar"; rmdir "${STAGE_ROOT}/${release_id}" 2>/dev/null || true' EXIT
+  UPLOAD_TMP_PROJECT="$(mktemp -d /tmp/fish-miniapp-upload.XXXXXX)"
+  UPLOAD_MINIAPP_TAR="$miniapp_tar"
+  UPLOAD_STAGE_DIR="${STAGE_ROOT}/${release_id}"
+  cleanup_upload() {
+    rm -rf "${UPLOAD_TMP_PROJECT:-}" "${UPLOAD_MINIAPP_TAR:-}"
+    rmdir "${UPLOAD_STAGE_DIR:-}" 2>/dev/null || true
+  }
+  trap cleanup_upload EXIT
 
-  tar -xzf "$miniapp_tar" -C "$tmp_project"
-  if [ ! -f "${tmp_project}/app.json" ]; then
+  tar -xzf "$miniapp_tar" -C "$UPLOAD_TMP_PROJECT"
+  if [ ! -f "${UPLOAD_TMP_PROJECT}/app.json" ]; then
     echo "[release-exec] 小程序产物缺少 app.json，拒绝上传" >&2
     exit 1
   fi
@@ -451,7 +456,7 @@ cmd_upload_miniapp() {
   log "开始通过 miniprogram-ci 上传小程序（appid=${MINIAPP_APPID}, version=${wx_version}）"
   node "${MINIAPP_CI_DIR}/upload.mjs" \
     --appid "$MINIAPP_APPID" \
-    --project "$tmp_project" \
+    --project "$UPLOAD_TMP_PROJECT" \
     --key "$MINIAPP_KEY" \
     --version "$wx_version" \
     --desc "$desc"
