@@ -60,4 +60,32 @@ describe('cursor', () => {
     expect(decodeCursor(rawCursor(`${PUBLIC_ID}x`))).toBeNull()
     expect(decodeCursor(rawCursor('listing-1'))).toBeNull()
   })
+
+  test('round-trips a relevance cursor with mode and sort, and rejects unknown modes or sorts', () => {
+    const semantic = encodeCursor({
+      sortKey: 514_305,
+      id: ID,
+      mode: 'semantic',
+      sort: 'relevance',
+    })
+    expect(decodeCursor(semantic)).toEqual({
+      sortKey: 514_305,
+      id: ID,
+      mode: 'semantic',
+      sort: 'relevance',
+    })
+
+    const lexical = encodeCursor({ sortKey: 200_000, id: ID, mode: 'lexical' })
+    expect(decodeCursor(lexical)).toEqual({ sortKey: 200_000, id: ID, mode: 'lexical' })
+
+    const badMode = Buffer.from(
+      JSON.stringify({ sortKey: 200_000, id: PUBLIC_ID, mode: 'hybrid' }),
+    ).toString('base64url')
+    expect(decodeCursor(badMode)).toBeNull()
+
+    const badSort = Buffer.from(
+      JSON.stringify({ sortKey: 200_000, id: PUBLIC_ID, sort: 'priceAsc' }),
+    ).toString('base64url')
+    expect(decodeCursor(badSort)).toBeNull()
+  })
 })

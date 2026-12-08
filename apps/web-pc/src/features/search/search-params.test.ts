@@ -40,4 +40,12 @@ describe('parseSearchParams', () => {
     expect(parseSearchParams({ free: '' }).free).toBeUndefined()
     expect(parseSearchParams({ free: 1 }).free).toBeUndefined()
   })
+
+  test('accepts relevance as a valid sort option', () => {
+    expect(parseSearchParams({ q: '自行车', sort: 'relevance' })).toEqual({
+      q: '自行车',
+      category: undefined,
+      sort: 'relevance',
+    })
+  })
 })

@@ -218,9 +218,8 @@ export default function Search() {
   /**
    * 切排序口径。
    *
-   * 相同排序直接短路（#564）：`toListingSort` 眼下把「综合 / 最新 / 成色」都映射成
-   * `newest`（`features/fetchers.ts`），所以连点两下同一个 chip 会发两条请求、走两遍
-   * `loading` —— 列表没变，却要陪着计数行闪一次。重复点当前档本来也没有语义。
+   * 相同排序直接短路（#564）：连点两下同一个 chip 不应重复发请求、闪 `loading` ——
+   * 重复点当前档本来也没有语义。
    */
   const changeSort = (next: SearchFilter) => {
     if (next === sort) return

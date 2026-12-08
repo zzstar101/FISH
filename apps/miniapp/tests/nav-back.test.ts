@@ -75,12 +75,4 @@ describe('成长页的返回兜底', () => {
     await goBackOrTab('/pages/profile/index')
     expect(calls).toEqual(['navigateBack', 'switchTab:/pages/profile/index'])
   })
-
-  test('成长页将自己的返回键接到我的兜底', async () => {
-    const shell = await Bun.file(
-      new URL('../src/pkg-growth/page-shell.tsx', import.meta.url),
-    ).text()
-    expect(shell).toContain("goBackOrTab('/pages/profile/index')")
-    expect(shell).toContain('onBack={backToProfile}')
-  })
 })

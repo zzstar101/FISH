@@ -112,11 +112,17 @@ export { MOCK_FALLBACK_ENABLED }
 /**
  * 设计稿的筛选项 → 契约的排序枚举。两套不是同一组值，必须显式映射。
  *
- * 「综合」与「成色」契约里**没有**对应排序（后端无热度字段、成色不是排序键），
- * 因此退到 `newest`。这是真实能力的边界，不是 bug —— 页面上的这两个筛选
- * 在接真接口后等价于「最新」，由 PR 描述记录，不假装支持。
+ * 分类列表（无关键词）下没有相关度可算，「综合 / 成色」继续退到 `newest`。
+ * 搜索页（带关键词）走 `toSearchSort`：「综合」映射到 `relevance`（字面 + 语义混合相关度）。
  */
 export function toListingSort(label: string): ListingSort {
+  if (label === '价格') return 'priceAsc'
+  return 'newest'
+}
+
+/** 搜索页排序映射：「综合」走服务端相关性排序，「价格」升序，其余走最新。 */
+export function toSearchSort(label: SearchFilter): ListingSort {
+  if (label === '综合') return 'relevance'
   if (label === '价格') return 'priceAsc'
   return 'newest'
 }
@@ -233,7 +239,7 @@ export async function loadSearch(
 ): Promise<LoadedList> {
   try {
     return {
-      items: toMockListings(await searchListings(keyword, toListingSort(sortLabel)), now),
+      items: toMockListings(await searchListings(keyword, toSearchSort(sortLabel)), now),
       fromApi: true,
       failed: false,
     }

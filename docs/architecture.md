@@ -36,7 +36,7 @@ packages/shared     环境变量校验等基础能力
 packages/visual-embedding  视觉向量
 ```
 
-包引用只走 `workspace:*` 和 package `exports` 的 subpath，不使用大型 barrel `index.ts`。跨包 import 的合法性由 `scripts/repo-guards.test.ts` 检查。
+包引用通过 `workspace:*` 和 package `exports` 暴露路径。
 
 ## 运行时拓扑
 

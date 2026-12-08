@@ -12,6 +12,7 @@ import { newListingNo } from '@fish/db/listing-no'
 import { listingViewsCount } from '@fish/db/listing-views'
 import { listingWantsCount } from '@fish/db/listing-wants'
 import { visibleListingConditions } from '@fish/db/recall-store'
+import { embeddings } from '@fish/db/schema/embeddings'
 import { userGrowthProfiles } from '@fish/db/schema/growth'
 import { jobs } from '@fish/db/schema/jobs'
 import { listingNumbers } from '@fish/db/schema/listing-numbers'
@@ -27,6 +28,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
   lt,
   lte,
   ne,
@@ -38,6 +40,7 @@ import { compactPassColumn } from '../growth/public-pass'
 import { isListingReviewMediaKey } from '../uploads/review-media'
 import type { ListingCardSeller } from './card'
 import { recordListingImageReplacement } from './image-cleanup'
+import { SEARCH_SEMANTIC_MIN_SIMILARITY } from './search-embedding'
 
 type ListingDbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0]
 
@@ -62,11 +65,23 @@ export type FeedCursorKey =
   | { kind: 'newest'; createdAt: string; id: string }
   | { kind: 'priceAsc'; priceCents: number; id: string }
   | { kind: 'priceDesc'; priceCents: number; id: string }
+  /** `relevanceScore` 是服务端放大到整数的综合相关分（见 `relevanceScoreSql`），`mode` 锁定语义/字面口径。 */
+  | { kind: 'relevance'; relevanceScore: number; id: string; mode: 'semantic' | 'lexical' }
+
+/**
+ * 文本搜索的语义召回参数：由 service 对 `q` 实时向量化后传入。
+ * 省略时退回纯字面 `ILIKE`（stub、卖家查自己、纯标点、或语义上游失败时）。
+ */
+export type FeedSemanticSearch = {
+  model: string
+  vector: readonly number[]
+  minSimilarity?: number
+}
 
 export type FeedCriteria = {
   limit: number
   cursor: FeedCursorKey | null
-  sort: 'newest' | 'priceAsc' | 'priceDesc'
+  sort: 'newest' | 'priceAsc' | 'priceDesc' | 'relevance'
   /**
    * 缺省 = 不按状态过滤。
    *
@@ -76,6 +91,7 @@ export type FeedCriteria = {
    */
   status?: ListingStatus | undefined
   search?: string | undefined
+  semanticSearch?: FeedSemanticSearch | undefined
   category?: ListingCategory | undefined
   priceMinCents?: number | undefined
   priceMaxCents?: number | undefined
@@ -98,6 +114,8 @@ export type FeedEntry = {
    * 会让同一毫秒内的行在翻页时被跳过。
    */
   createdAtCursor: string
+  /** 仅 `sort === 'relevance'` 且带搜索词时有值，供游标分页精确定位。 */
+  relevanceScore?: number
   coverObjectKey: string | null
   /** 卖家公开投影源列（#191）：inner join users 同页带出，不逐卡补查。 */
   seller: ListingCardSeller
@@ -925,66 +943,118 @@ export function createSqlListingStore(db: Db): ListingStore {
       // `free` 是独立的布尔位，不能用价格区间表达：契约只约束 `free ⟹ priceCents = 0`，
       // 反向不成立（`free = false && priceCents = 0` 是合法状态）。
       if (criteria.free !== undefined) conditions.push(eq(listings.free, criteria.free))
-      if (criteria.search) {
-        // 搜索范围 = title + description（契约 §2.1）；用 ILIKE 而非 FTS 是实现选择，
-        // 契约只声明范围，不承诺匹配算法。
-        //
-        // `q` 里的 `%` / `_` / `\` 必须转义：否则 `?q=%` 会匹配整张表、`?q=a_b` 会把 `_`
-        // 当成单字符通配 —— 契约写的是"匹配范围"，用户期待的是字面子串匹配。
-        //
-        // 不用写 `ESCAPE` 子句：反斜杠本来就是 PostgreSQL 的 LIKE/ILIKE 默认转义符，
-        // 而显式写 `ESCAPE '\'` 反而引入新的依赖 —— 那个字面量只在
-        // `standard_conforming_strings = on` 时合法（PG 默认值），关掉它整条语句就变成语法错误。
-        // 转义后的 pattern 是**参数**，与这个 GUC 无关。
-        const escaped = criteria.search.replace(/[\\%_]/g, '\\$&')
-        const pattern = `%${escaped}%`
-        const searchCondition = or(
-          ilike(listings.title, pattern),
-          ilike(listings.description, pattern),
-        )
-        if (searchCondition) conditions.push(searchCondition)
+      const trimmedSearch = criteria.search?.trim() ?? ''
+      const semanticSearch =
+        trimmedSearch.length > 0 && criteria.semanticSearch ? criteria.semanticSearch : undefined
+      const semanticMinSimilarity = semanticSearch?.minSimilarity ?? SEARCH_SEMANTIC_MIN_SIMILARITY
+      const semanticVectorLiteral = semanticSearch ? JSON.stringify(semanticSearch.vector) : null
+
+      let relevanceScoreExpr: SQL<number> | null = null
+      if (trimmedSearch.length > 0) {
+        // 混合搜索（字面 + 语义）：
+        // 1. 字面路：按空白切分后要求每个词元在 title 或 description 命中，`%` / `_` / `\` 全部转义；
+        //    不用显式 `ESCAPE '\'`（反斜杠本就是 PG 默认转义符，显式写反而依赖 `standard_conforming_strings`）。
+        // 2. 语义路（提供 semanticSearch 时）：左连新鲜向量（`source_updated_at` 毫秒级等于 `updated_at`），
+        //    余弦相似度 `>= minSimilarity` 即进入召回，与字面路取并集。
+        //    沿用本仓精确扫描策略（不建 HNSW 索引；详见 `apps/worker/scripts/ann-probe.ts`：
+        //    5,000 行 exact scan 实测 40.9ms，达 p95 > 50ms 或 ~10 万行再建 ANN 索引）。
+        // 3. 结构过滤（status / category / price / free）都在最外层 AND，始终作为硬约束。
+        const tokens = lexicalTokensOf(trimmedSearch)
+        const lexicalCondition = lexicalMatchSql(tokens)
+        const titleMatchesAll = titleMatchesAllTokensSql(tokens)
+
+        if (semanticVectorLiteral !== null) {
+          const semanticCondition = and(
+            isNotNull(embeddings.id),
+            sql`(1.0 - (${embeddings.embedding} <=> ${semanticVectorLiteral}::vector)) >= ${semanticMinSimilarity}`,
+          )
+          const hybridCondition = or(lexicalCondition, semanticCondition)
+          if (hybridCondition) conditions.push(hybridCondition)
+        } else {
+          conditions.push(lexicalCondition)
+        }
+
+        if (criteria.sort === 'relevance') {
+          relevanceScoreExpr = relevanceScoreSql({
+            search: trimmedSearch,
+            lexicalCondition,
+            titleMatchesAll,
+            semanticVectorLiteral,
+            minSimilarity: semanticMinSimilarity,
+          })
+        }
       }
 
-      const cursorCondition = cursorSql(criteria)
+      const cursorCondition = cursorSql(criteria, relevanceScoreExpr)
       if (cursorCondition) conditions.push(cursorCondition)
+
+      const orderBy = orderBySql(criteria.sort, relevanceScoreExpr)
+      const baseSelect = {
+        listing: listings,
+        createdAtCursor: sql<string>`to_char(${listings.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        // 仅在相关性排序时算出真实分，其余排序给恒定 0（不带回给调用方），避免分支间 select 形状分裂。
+        relevanceScore: relevanceScoreExpr ?? sql<number>`0`,
+        coverObjectKey: listingImages.objectKey,
+        seller: {
+          id: users.id,
+          nickname: users.nickname,
+          avatarUrl: users.avatarUrl,
+          authStatus: users.authStatus,
+          pass: compactPassColumn,
+        },
+        // 想要数（= 该商品已建会话的买家数，口径见契约 `ListingCardSchema.wants`）：
+        // 与卖家 / 封面同一取舍 —— 主查询里一次算完，不给每张卡补一次往返。
+        // 关联子查询走 `conversations_listing_id_buyer_id_uq` 的首列，是索引探测。
+        wants: listingWantsCount(listings.id),
+        // 浏览量（近 30 天去重浏览人数）：与「想要数」同一取舍 —— 主查询里一次算完，
+        // 不给每张卡补一次往返（见 `@fish/db/listing-views`）。
+        views: listingViewsCount(listings.id),
+      }
 
       // 多取一行用于判断"还有没有下一页"，返回前丢掉（契约 §2.1：不另给 hasMore）。
       // innerJoin users（#191）与 leftJoin listingImages(sort_order=0) 均有唯一键（1:1 / 1:0..1），
       // 不放大行数、不影响分页与游标，同时省去每次列表读的第二次封面往返。
-      const rows = await db
-        .select({
-          listing: listings,
-          createdAtCursor: sql<string>`to_char(${listings.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-          coverObjectKey: listingImages.objectKey,
-          seller: {
-            id: users.id,
-            nickname: users.nickname,
-            avatarUrl: users.avatarUrl,
-            authStatus: users.authStatus,
-            pass: compactPassColumn,
-          },
-          // 想要数（= 该商品已建会话的买家数，口径见契约 `ListingCardSchema.wants`）：
-          // 与卖家 / 封面同一取舍 —— 主查询里一次算完，不给每张卡补一次往返。
-          // 关联子查询走 `conversations_listing_id_buyer_id_uq` 的首列，是索引探测。
-          wants: listingWantsCount(listings.id),
-          // 浏览量（近 30 天去重浏览人数）：与「想要数」同一取舍 —— 主查询里一次算完，
-          // 不给每张卡补一次往返（见 `@fish/db/listing-views`）。
-          views: listingViewsCount(listings.id),
-        })
-        .from(listings)
-        .innerJoin(users, eq(users.id, listings.sellerId))
-        .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
-        .leftJoin(
-          listingImages,
-          and(eq(listingImages.listingId, listings.id), eq(listingImages.sortOrder, 0)),
-        )
-        .where(and(...conditions))
-        .orderBy(...orderBySql(criteria.sort))
-        .limit(criteria.limit + 1)
+      //
+      // 仅在启用语义搜索时 LEFT JOIN embeddings：`(listing_id, model)` 唯一索引保证 1:0..1，
+      // 新鲜度谓词放在 ON 子句里，过期的旧向量直接按「无向量」处理，既不参与语义召回也不会把行复制。
+      const rows = semanticSearch
+        ? await db
+            .select(baseSelect)
+            .from(listings)
+            .innerJoin(users, eq(users.id, listings.sellerId))
+            .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
+            .leftJoin(
+              listingImages,
+              and(eq(listingImages.listingId, listings.id), eq(listingImages.sortOrder, 0)),
+            )
+            .leftJoin(
+              embeddings,
+              and(
+                eq(embeddings.listingId, listings.id),
+                eq(embeddings.model, semanticSearch.model),
+                sql`date_trunc('milliseconds', ${embeddings.sourceUpdatedAt}) = date_trunc('milliseconds', ${listings.updatedAt})`,
+              ),
+            )
+            .where(and(...conditions))
+            .orderBy(...orderBy)
+            .limit(criteria.limit + 1)
+        : await db
+            .select(baseSelect)
+            .from(listings)
+            .innerJoin(users, eq(users.id, listings.sellerId))
+            .leftJoin(userGrowthProfiles, eq(userGrowthProfiles.userId, users.id))
+            .leftJoin(
+              listingImages,
+              and(eq(listingImages.listingId, listings.id), eq(listingImages.sortOrder, 0)),
+            )
+            .where(and(...conditions))
+            .orderBy(...orderBy)
+            .limit(criteria.limit + 1)
 
       return rows.map((row) => ({
         listing: row.listing,
         createdAtCursor: row.createdAtCursor,
+        ...(relevanceScoreExpr !== null ? { relevanceScore: Number(row.relevanceScore) } : {}),
         coverObjectKey: row.coverObjectKey ?? null,
         seller: row.seller,
         wants: row.wants,
@@ -1248,12 +1318,87 @@ export function createSqlListingStore(db: Db): ListingStore {
   }
 }
 
-function orderBySql(sort: FeedCriteria['sort']) {
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&')
+}
+
+/** 按空白切分并去重；`ListingFeedQuerySchema.q` 已限制 ≤ 50 字，无需截断词元，保留全部约束。 */
+function lexicalTokensOf(search: string): string[] {
+  return [
+    ...new Set(
+      search
+        .trim()
+        .split(/\s+/)
+        .filter((token) => token.length > 0),
+    ),
+  ]
+}
+
+function lexicalMatchSql(tokens: readonly string[]): SQL {
+  const perToken = tokens.map((token) => {
+    const pattern = `%${escapeLikePattern(token)}%`
+    return or(ilike(listings.title, pattern), ilike(listings.description, pattern)) as SQL
+  })
+  return perToken.length === 1 ? (perToken[0] as SQL) : (and(...perToken) as SQL)
+}
+
+function titleMatchesAllTokensSql(tokens: readonly string[]): SQL {
+  const perToken = tokens.map((token) => ilike(listings.title, `%${escapeLikePattern(token)}%`))
+  return perToken.length === 1 ? (perToken[0] as SQL) : (and(...perToken) as SQL)
+}
+
+/**
+ * 相关性排序的整数分（× 1,000,000 取整，避免 `double precision` 经 JSON 游标往返出现 ULP 漂移）。
+ *
+ * 语义可用时以余弦相似度为基底，再叠加分层词法加权：
+ * - 标题完全相等（+0.18） / 标题以查询词结尾（中文中心语命中，如「17手机壳」vs「手机壳」，+0.10）；
+ * - 标题内包含但非中心语（如「公路自行车弯把缠胶带」/「自行车链条润滑油」里的修饰词）只给按长度占比缩放的
+ *   轻微加权（最多 +0.015），避免配件借字面子串压过语义更高的主商品（如「JAVA 公路车」「美利达勇士500d」）；
+ * - 仅描述命中给 +0.005；尚无新鲜向量的刚发布字面命中商品以 `minSimilarity` 为基底，保证立即可见。
+ *
+ * 语义不可用（stub / 上游降级）时保留纯词法分层分（精确 > 中心语后缀 > 标题包含 > 描述命中）。
+ */
+function relevanceScoreSql(input: {
+  search: string
+  lexicalCondition: SQL
+  titleMatchesAll: SQL
+  semanticVectorLiteral: string | null
+  minSimilarity: number
+}): SQL<number> {
+  const suffixPattern = `%${escapeLikePattern(input.search)}`
+
+  if (input.semanticVectorLiteral !== null) {
+    const semSimExpr = sql`CASE WHEN ${embeddings.id} IS NOT NULL THEN GREATEST(0.0::double precision, 1.0 - (${embeddings.embedding} <=> ${input.semanticVectorLiteral}::vector)) ELSE NULL END`
+    return sql<number>`ROUND((
+      COALESCE(${semSimExpr}, ${input.minSimilarity}::double precision)
+      + CASE
+          WHEN lower(btrim(${listings.title})) = lower(${input.search}) THEN 0.18
+          WHEN ${ilike(listings.title, suffixPattern)} THEN 0.10
+          WHEN ${input.titleMatchesAll} THEN 0.015 * LEAST(1.0, char_length(${input.search})::double precision / GREATEST(1, char_length(${listings.title}))::double precision)
+          WHEN ${input.lexicalCondition} THEN 0.005
+          ELSE 0.0
+        END
+    )::numeric * 1000000)::int`
+  }
+
+  return sql<number>`CASE
+    WHEN lower(btrim(${listings.title})) = lower(${input.search}) THEN 300000
+    WHEN ${ilike(listings.title, suffixPattern)} THEN 200000
+    WHEN ${input.titleMatchesAll} THEN 100000 + ROUND(50000.0 * LEAST(1.0, char_length(${input.search})::double precision / GREATEST(1, char_length(${listings.title}))::double precision))::int
+    ELSE 50000
+  END`
+}
+
+function orderBySql(sort: FeedCriteria['sort'], relevanceScoreExpr: SQL<number> | null) {
   switch (sort) {
     case 'priceAsc':
       return [asc(listings.priceCents), desc(listings.id)]
     case 'priceDesc':
       return [desc(listings.priceCents), desc(listings.id)]
+    case 'relevance':
+      return relevanceScoreExpr !== null
+        ? [desc(relevanceScoreExpr), desc(listings.id)]
+        : [desc(listings.createdAt), desc(listings.id)]
     default:
       return [desc(listings.createdAt), desc(listings.id)]
   }
@@ -1261,9 +1406,12 @@ function orderBySql(sort: FeedCriteria['sort']) {
 
 /**
  * tie-break 全部用 `id DESC`，与 `orderBySql` 一一对应。
- * 少了 id 比较，同毫秒创建 / 同价格的商品会在翻页边界上重复或跳项。
+ * 少了 id 比较，同毫秒创建 / 同价格 / 同相关分的商品会在翻页边界上重复或跳项。
  */
-function cursorSql(criteria: FeedCriteria): SQL | undefined {
+function cursorSql(
+  criteria: FeedCriteria,
+  relevanceScoreExpr: SQL<number> | null,
+): SQL | undefined {
   const cursor = criteria.cursor
   if (!cursor) return undefined
 
@@ -1288,6 +1436,12 @@ function cursorSql(criteria: FeedCriteria): SQL | undefined {
         lt(listings.priceCents, cursor.priceCents),
         and(eq(listings.priceCents, cursor.priceCents), lt(listings.id, cursor.id)),
       )
+    case 'relevance':
+      if (relevanceScoreExpr === null) return undefined
+      return or(
+        sql`${relevanceScoreExpr} < ${cursor.relevanceScore}`,
+        and(sql`${relevanceScoreExpr} = ${cursor.relevanceScore}`, lt(listings.id, cursor.id)),
+      )
   }
 }
 
@@ -1304,7 +1458,7 @@ function cursorSql(criteria: FeedCriteria): SQL | undefined {
  * 时一行都不删，重跑的 `EMBED_LISTING` 会走 `unchanged` 分支，不重复调用 provider。
  */
 async function invalidateStaleEmbeddingWith(
-  executor: Pick<Db, 'select' | 'delete'>,
+  executor: Pick<Db, 'select' | 'delete' | 'execute'>,
   listingId: string,
 ): Promise<void> {
   const rows = await executor
@@ -1320,10 +1474,22 @@ async function invalidateStaleEmbeddingWith(
   const row = rows[0]
   if (!row) return
 
+  const contentHash = contentHashOf(buildListingEmbeddingText(row))
   await pruneStaleEmbeddings(executor, {
     entity: { kind: 'listing', id: listingId },
-    contentHash: contentHashOf(buildListingEmbeddingText(row)),
+    contentHash,
   })
+  // 非文本改动（改价、换图、上下架）推进了 `listings.updated_at`，但 `content_hash` 未变。
+  // 在同一事务里同步推进匹配指纹向量行的 `source_updated_at`，避免商品在 worker 跑到
+  // `EMBED_LISTING` 之前从语义搜索 / 匹配召回中短暂消失。
+  await executor.execute(sql`
+    UPDATE embeddings
+    SET source_updated_at = ${listings.updatedAt}, updated_at = clock_timestamp()
+    FROM listings
+    WHERE embeddings.listing_id = listings.id
+      AND listings.id = ${listingId}
+      AND embeddings.content_hash = ${contentHash}
+  `)
 }
 
 /**

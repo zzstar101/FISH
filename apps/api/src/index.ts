@@ -1,9 +1,9 @@
 import {
   loadAiPolishEnv,
   loadContentModerationEnv,
+  loadEmbeddingEnv,
   loadMailTransportEnv,
   loadMeetupTokenEnv,
-  loadRecommendationEmbeddingModel,
   loadServerEnv,
   loadSubscribeMessageTemplatesEnv,
   loadVisualEmbeddingEnv,
@@ -39,10 +39,9 @@ const visualParseEnv = loadVisualParseEnv()
 // 微信订阅消息模板（#462）：三个都可选，缺项即"该 kind 未开通"。填了但形状不对（手抄模板 ID
 // 最常见的错法）在启动时直接失败，而不是等投递时拿到 47003/40037 才分不清是模板错了还是平台故障。
 const subscribeTemplatesEnv = loadSubscribeMessageTemplatesEnv()
-// 推荐读侧的文本向量模型（#524）：与 worker 写向量共用 `EMBEDDING_TRANSPORT` / `EMBEDDING_MODEL`。
-// live 缺 `EMBEDDING_MODEL` 时启动即失败；生产禁 stub。v1 曾误用拍照搜图的视觉模型名，语义召回
-// 与兴趣画像因此在线上全部静默落空。
-const recommendationEmbedding = loadRecommendationEmbeddingModel()
+// 文本向量配置（推荐读侧 + 文本混合搜索共用）：与 worker 写向量共用 `EMBEDDING_*`。
+// live 缺 BASE_URL / API_KEY / MODEL 时启动即失败；生产禁 stub。
+const embeddingEnv = loadEmbeddingEnv()
 
 // 假数据可见性第三件：stub 时在启动日志里明确警告，避免部署方以为在跑真模型。
 if (aiEnv.transport === 'stub') {
@@ -104,7 +103,7 @@ const app = createApp(
       lifecycle.recommendationEmbeddingCheck = run
     },
   },
-  recommendationEmbedding,
+  embeddingEnv,
   {
     recommendationGlobalCacheTtlMs: 30_000,
     authViewerCacheTtlMs: 3_000,

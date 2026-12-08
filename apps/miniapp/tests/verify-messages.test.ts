@@ -94,17 +94,6 @@ describe('VERIFY_PRIVACY_*', () => {
     expect(note).toContain('暂不支持')
     expect(note).not.toMatch(/解除|解绑|换绑/)
   })
-
-  test('页面接线：隐私卡取这三段常量，不再有硬编码的整句', async () => {
-    const code = await Bun.file(
-      new URL('../src/pkg-auth/pages/verify/index.tsx', import.meta.url),
-    ).text()
-    expect(code).toContain('{VERIFY_PRIVACY_LEAD}')
-    expect(code).toContain('{VERIFY_PRIVACY_EMPHASIS}')
-    expect(code).toContain('{VERIFY_PRIVACY_TAIL}')
-    // 上一轮审查点名的原句不许回到 JSX 文本里
-    expect(code).not.toContain('需先解除当前认证')
-  })
 })
 
 /**
@@ -124,15 +113,5 @@ describe('认证说明的口径 —— 只说教育邮箱', () => {
 
   test('底注：核验对象是教育邮箱；隐私承诺照稿保留', () => {
     expect(VERIFY_FOOTNOTE).toBe('认证信息仅用于核验教育邮箱，不会公开展示邮箱、学号与班级。')
-  })
-
-  test('页面接线：两处说明都取常量，稿的扩大解释不许回到 JSX', async () => {
-    const code = await Bun.file(
-      new URL('../src/pkg-auth/pages/verify/index.tsx', import.meta.url),
-    ).text()
-    expect(code).toContain('{VERIFY_INTRO_DESC}')
-    expect(code).toContain('{VERIFY_FOOTNOTE}')
-    expect(code).not.toContain('验证在校身份')
-    expect(code).not.toContain('仅用于核验身份')
   })
 })

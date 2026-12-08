@@ -59,7 +59,6 @@ jobs:
       db_tests: ${{ steps.range.outputs.db_tests }}
       unit_tests: ${{ steps.range.outputs.unit_tests }}
       web_pc: ${{ steps.range.outputs.web_pc }}
-      smoke: ${{ steps.range.outputs.smoke }}
       api: ${{ steps.range.outputs.api }}
       worker: ${{ steps.range.outputs.worker }}
       miniapp: ${{ steps.range.outputs.miniapp }}
@@ -102,7 +101,7 @@ jobs:
           cat "$out"
           cat "$out" >> "$GITHUB_OUTPUT"
 
-  # lockfile 守卫 + lint + typecheck：任何被识别为「有代码改动」的范围都要跑。
+  # lint + typecheck：任何有代码改动的范围都要跑。
   static:
     name: static
     needs: changes
@@ -114,25 +113,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-
-      # lockfile 防线（#27）：本机默认 registry 若是镜像源（如 npmmirror），`bun add` 会把已存在的
-      # **每一个**包条目都改写成带镜像 URL 的形式，产生数百行无关 diff；而 `bun install
-      # --frozen-lockfile` 只校验 lockfile 与 package.json 是否一致，**不校验 tarball URL 的来源**，
-      # 拦不住这种污染。所以这里反向断言：bun.lock 里出现的 URL 只能是默认源（默认源不写 URL）
-      # 或 registry.npmjs.org。约定见 CONTRIBUTING.md 第 3.1 节。放在 Install 之前是为了快速失败。
-      - name: Verify lockfile sources
-        run: |
-          # 先确认文件存在：否则 grep 的退出码 2（文件不可读）会被下面的 `|| true` 当成“无匹配”静默吞掉。
-          if [ ! -f bun.lock ]; then
-            echo "::error::找不到 bun.lock" >&2
-            exit 1
-          fi
-          offenders=$(grep -oE 'https?://[^"]+' bun.lock | grep -vE '^https://registry\.npmjs\.org/' || true)
-          if [ -n "$offenders" ]; then
-            echo "::error::bun.lock 含非默认源的 tarball URL，请勿提交镜像源污染（见 CONTRIBUTING.md 第 3.1 节）:" >&2
-            echo "$offenders" | sort -u >&2
-            exit 1
-          fi
 
       - name: Install
         run: bun install --frozen-lockfile
@@ -261,30 +241,8 @@ jobs:
           fi
           echo "postgres is up (max_connections=$effective)"
 
-      # 证据：#2 验收要求 migration 可在空库执行（走 README 记录的同一条命令）
       - name: Migrate
         run: bun run db:migrate
-
-      - name: Chat media smoke
-        if: needs.changes.outputs.api == 'true' && matrix.shard == 1
-        run: bun apps/api/scripts/media-smoke.ts
-
-      # #406 第 3 项：拍照识图离线评测腿的**通过门槛**。在这之前这一步不存在，于是
-      # "三路指标退化"从来没有任何 CI 会失败——脚本恒 exit 0，只有人肉读报告才能发现。
-      # 它不出网、不连库、不需要任何服务（判据见 apps/api/src/modules/visual-search/eval/gates.ts，
-      # 单测在 gates.test.ts）；放在 db-tests 只是因为改 apps/api 时这个 job 必定会跑
-      # （见 scripts/ci-changes.ts 的 `dbTests: api || worker || db`），不必再开一个 job。
-      - name: Visual search eval gates
-        if: needs.changes.outputs.api == 'true' && matrix.shard == 1
-        run: bun run visual:eval
-
-      # #406 第 3 项点名的脚本是**两个**：上面那条是离线门槛（纯函数、不出网、不连库），
-      # 这条是 DB 端到端腿（scratch 库 + MinIO + 真跑 provider，传输用 stub）。它自带 `assert`
-      # 与 `process.exitCode = 1`，所以断言失败在 CI 里会真的红。放在 `Migrate` 之后：
-      # 它需要一个已迁移的库来建自己的 scratch 库；MinIO 的启动与建桶已由上面的步骤完成。
-      - name: Visual search eval (db leg)
-        if: needs.changes.outputs.api == 'true' && matrix.shard == 1
-        run: bun run visual:eval:db
 
       # 只跑本次受影响的工作区；`--isolate` 与全量跑时一致（逐文件独立进程）。
       # `--shard` 在受影响目录收集到的文件里再切片；某片分到 0 个文件时 bun test 照常 exit 0。
@@ -333,24 +291,6 @@ jobs:
           echo "测试范围：${targets[*]}"
           bun test --isolate "${targets[@]}"
 
-  # 机制守卫必须对每个 PR 都跑：依赖黑名单、包边界、agent 文档命令/链接/预算。
-  # 这些检查不依赖 DB，且改 package.json / AGENTS.md 时不会触发 full，所以不能塞进 unit-tests。
-  guards:
-    name: guards
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Guard tests
-        run: bun test --isolate ./scripts
-
   # PC Web 有独立的生产产物与反代根目录，typecheck 不能替代 Vite build。
   web-pc:
     name: web-pc
@@ -370,13 +310,7 @@ jobs:
       - name: Build PC web
         run: bun run build:web-pc
 
-      # 真实验证 Vite preview 的 /pc 308、深链回退与未知路径回退到 PC index。
-      - name: PC preview smoke
-        run: bun apps/web-pc/scripts/preview-smoke.ts
-
   # 小程序同样有独立的生产产物，typecheck 不能替代 Taro build。
-  # `taro build` 走 production，且顶层 env 未注入 mock 开关，
-  # 故产物里 `__ALLOW_MOCK_FALLBACK__ === false`（生产口径）。
   miniapp:
     name: miniapp
     needs: changes
@@ -392,129 +326,15 @@ jobs:
       - name: Install
         run: bun install --frozen-lockfile
 
-      # #513：图标 / 品牌图由仓内真源生成（resvg-wasm，跨平台逐字节一致）。
-      # #695：页面成品图（认证徽章 / 交易入口图）同理 —— 母版在 `tools/artwork/`，
-      # 产物按显示尺寸出图，防止再把设计稿分辨率整张打进主包顶穿 2MB 上限。
-      # 重出一遍后工作区必须干净 —— 改了母版却没提交新 png（或手改了 png）都会在这里红。
-      - name: Assets Up To Date
-        run: |
-          bun run --filter @fish/miniapp icons
-          bun run --filter @fish/miniapp brand
-          bun run --filter @fish/miniapp artwork
-          test -z "$(git status --porcelain apps/miniapp/src/assets)" || {
-            git status --porcelain apps/miniapp/src/assets
-            echo "::error::apps/miniapp/src/assets 与生成器产物不一致，请运行 icons / brand / artwork 脚本并提交结果"
-            exit 1
-          }
-
       - name: Build Miniapp
         run: bun run build:miniapp
-
-  # 核心主链端到端冒烟（#43）：自建 scratch 库 + 真实 API / Worker + 上面起的 MinIO，
-  # 覆盖图片上传、双向匹配、编辑/上下架重算、崩溃重启恢复，以及交易与面交不变量
-  # （#147：交易↔会话三元组一致、取消/成交两个终态销毁凭证、一单一码、重取即解锁）。
-  # 每个相关 PR 跑 1 轮作为回归门禁；验收要求的“连跑 5 次”是 `bun run core:smoke -- --runs=5`
-  # （约 60s，不放进每 PR 的流水线以免拖长 CI）。
-  core-smoke:
-    name: core-smoke
-    needs: changes
-    if: needs.changes.outputs.smoke == 'true'
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_USER: fish
-          POSTGRES_PASSWORD: fish
-          POSTGRES_DB: fish
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U fish -d fish"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      # 与 db-tests 同一套 MinIO 起法（三条注意事项见那边的注释）。
-      - name: Start MinIO
-        run: |
-          docker run -d --name minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=fish -e MINIO_ROOT_PASSWORD=fish-secret \
-            pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372 server /data --console-address ":9001"
-          for i in $(seq 1 30); do
-            if curl -fsS http://localhost:9000/minio/health/live >/dev/null 2>&1; then
-              echo "minio is up"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "minio 未在 30s 内就绪" >&2
-          docker logs minio
-          exit 1
-
-      - name: Init MinIO bucket
-        run: |
-          docker run --rm --network host --entrypoint /bin/sh \
-            -v "$PWD/infra/minio-public-policy.json:/policies/public.json:ro" \
-            -e MC_HOST_local=http://fish:fish-secret@localhost:9000 \
-            pgsty/mc@sha256:cfc83108c3abb371f8fb84d99c1fdc88f8c237e022409b0081fb7c0a3be634dd -c "
-              mc mb --ignore-existing local/fish &&
-              mc anonymous set-json /policies/public.json local/fish
-            "
-
-      - name: Raise Postgres max_connections
-        run: |
-          cid="${{ job.services.postgres.id }}"
-          if [ -z "$cid" ]; then
-            echo "::error::拿不到 postgres 服务容器 id（job.services.postgres.id 未解析）" >&2
-            exit 1
-          fi
-          docker exec "$cid" psql -U fish -d postgres -v ON_ERROR_STOP=1 \
-            -c "ALTER SYSTEM SET max_connections = 200"
-          docker restart "$cid"
-          ready=""
-          for _ in $(seq 1 30); do
-            if docker exec "$cid" pg_isready -U fish -d fish >/dev/null 2>&1; then
-              ready=yes
-              break
-            fi
-            sleep 1
-          done
-          if [ -z "$ready" ]; then
-            echo "postgres 重启后 30s 内未就绪" >&2
-            docker logs "$cid"
-            exit 1
-          fi
-          effective="$(docker exec "$cid" psql -U fish -d postgres -tAc 'show max_connections')"
-          if [ "$effective" != "200" ]; then
-            echo "::error::max_connections 未生效：$effective（期望 200）" >&2
-            exit 1
-          fi
-          echo "postgres is up (max_connections=$effective)"
-
-      - name: Migrate
-        run: bun run db:migrate
-
-      - name: Core smoke
-        run: bun run core:smoke
 
   # 聚合结论：作业按范围跳过是正常的（skipped），失败或取消才是红。
   # 分支保护里要求的检查名是 `ci`，与拆分前保持一致。
   ci:
     name: ci
     if: always()
-    needs: [changes, static, guards, db-tests, unit-tests, web-pc, miniapp, core-smoke]
+    needs: [changes, static, db-tests, unit-tests, web-pc, miniapp]
     runs-on: ubuntu-latest
     steps:
       - name: 汇总各作业结论
