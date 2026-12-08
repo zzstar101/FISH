@@ -1,0 +1,166 @@
+name: Promote Release
+
+# 微信小程序审核通过并发布后的「正式转正」工作流：
+#   - 严禁触发生产部署、严禁重启 API/Worker、严禁重新上传小程序！
+#   - 只做 3 件事：锁定过审 rc_tag 的精确 Commit SHA 打正式 Tag vX.Y.Z
+#     → 创建聚合后的正式 GitHub Release（latest）→ 飞书群播报。
+
+on:
+  workflow_dispatch:
+    inputs:
+      rc_tag:
+        description: "已通过微信审核并发布的候选版本 Tag（如 v1.1.2-rc.2）"
+        required: true
+        type: string
+      summary:
+        description: "一句话摘要（用于飞书播报与默认 Release 开头）"
+        required: false
+        default: ""
+        type: string
+      notes:
+        description: "完整正式版中文 Release Notes（留空时自动聚合自上个正式版以来的提交）"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote RC to Formal Release
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Validate RC tag & resolve exact commit
+        id: guard
+        env:
+          INPUT_RC_TAG: ${{ inputs.rc_tag }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin
+          out="$(mktemp)"
+          bun scripts/release-guard.ts check-promote --rc-tag "$INPUT_RC_TAG" --github-output > "$out"
+          cat "$out"
+          cat "$out" >> "$GITHUB_OUTPUT"
+
+      - name: Read-only check of current live production status
+        id: live
+        env:
+          PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+          PROD_SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+          RC_SHA: ${{ steps.guard.outputs.sha }}
+        run: |
+          set -euo pipefail
+          note=""
+          if [ -n "${PROD_SSH_HOST:-}" ] && [ -n "${PROD_SSH_PRIVATE_KEY:-}" ] && [ -n "${PROD_SSH_KNOWN_HOSTS:-}" ]; then
+            umask 077
+            printf '%s\n' "$PROD_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/deploy_key"
+            printf '%s\n' "$PROD_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+            status_json="$(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+              -i "$RUNNER_TEMP/deploy_key" \
+              "fish-deploy@${PROD_SSH_HOST}" "status" 2>/dev/null || true)"
+            rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts"
+            if [ -n "$status_json" ]; then
+              echo "线上只读状态："
+              echo "$status_json"
+              live_commit="$(bun -e '
+                try {
+                  const s = JSON.parse(process.argv[1])
+                  process.stdout.write(s?.meta?.commit ?? "")
+                } catch {}
+              ' "$status_json")"
+              live_ver="$(bun -e '
+                try {
+                  const s = JSON.parse(process.argv[1])
+                  process.stdout.write(s?.meta?.version ?? "")
+                } catch {}
+              ' "$status_json")"
+              if [ -n "$live_commit" ] && [ "$live_commit" != "$RC_SHA" ]; then
+                note="注：线上服务端已于审核窗口期前移至 ${live_ver}（${live_commit:0:8}），本次转正不覆盖线上服务。"
+              fi
+            fi
+          fi
+          echo "live_note=${note}" >> "$GITHUB_OUTPUT"
+
+      - name: Create formal GitHub Release & notify Feishu
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          RC_TAG: ${{ steps.guard.outputs.rc_tag }}
+          FORMAL_TAG: ${{ steps.guard.outputs.formal_tag }}
+          FORMAL_VERSION: ${{ steps.guard.outputs.formal_version }}
+          PREV_STABLE: ${{ steps.guard.outputs.previous_stable_tag }}
+          RC_SHA: ${{ steps.guard.outputs.sha }}
+          SHORT_SHA: ${{ steps.guard.outputs.short_sha }}
+          LIVE_NOTE: ${{ steps.live.outputs.live_note }}
+          INPUT_SUMMARY: ${{ inputs.summary }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          notes_file="$(mktemp)"
+          if [ -n "$INPUT_NOTES" ]; then
+            printf '%s\n' "$INPUT_NOTES" > "$notes_file"
+            if [ -n "$LIVE_NOTE" ]; then
+              printf '\n> %s\n' "$LIVE_NOTE" >> "$notes_file"
+            fi
+          else
+            summary_text="${INPUT_SUMMARY:-鱼小应 ${FORMAL_VERSION} 正式上线（转正自 ${RC_TAG}）。}"
+            if [ -n "$PREV_STABLE" ]; then
+              commits_md="$(git log --pretty=format:'- %s (%h)' "${PREV_STABLE}..${RC_SHA}" | head -n 50)"
+            else
+              commits_md="$(git log --pretty=format:'- %s (%h)' -n 30 "$RC_SHA")"
+            fi
+            {
+              echo "## 一句话摘要"
+              echo "$summary_text"
+              echo
+              echo "## 更新内容"
+              echo "${commits_md:-"- 详见对应 RC 发布记录"}"
+              echo
+              echo "## 发布基线"
+              echo "- 过审 Commit: \`${SHORT_SHA}\`（转正自 \`${RC_TAG}\`）"
+              echo "- 微信小程序正式版：\`${FORMAL_VERSION}\`"
+              if [ -n "$LIVE_NOTE" ]; then
+                echo "- ${LIVE_NOTE}"
+              fi
+            } > "$notes_file"
+          fi
+
+          release_url="$(gh release create "$FORMAL_TAG" \
+            --target "$RC_SHA" \
+            --title "$FORMAL_TAG" \
+            --latest \
+            --notes-file "$notes_file")"
+          echo "正式版 Release 已创建：${release_url}"
+
+          if [ -n "${FEISHU_WEBHOOK_URL:-}" ]; then
+            feishu_cmd=(bun scripts/release-guard.ts format-feishu
+              --event promote
+              --version "$FORMAL_TAG"
+              --sha "$RC_SHA"
+              --miniapp-version "$FORMAL_VERSION"
+              --summary "${INPUT_SUMMARY:-转正自 ${RC_TAG}，小程序与线上版本已对齐}"
+              --url "$release_url")
+            if [ -n "$LIVE_NOTE" ]; then
+              feishu_cmd+=(--extra-note "$LIVE_NOTE")
+            fi
+            payload="$("${feishu_cmd[@]}")"
+            curl -fsS --max-time 10 -X POST "$FEISHU_WEBHOOK_URL" \
+              -H 'Content-Type: application/json' \
+              -d "$payload" >/dev/null || echo "::warning::飞书播报发送失败" >&2
+          fi

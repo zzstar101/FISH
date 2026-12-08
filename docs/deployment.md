@@ -956,7 +956,25 @@ sudo systemctl restart fish-api fish-worker
 **不要在生产跑 `bun run db:seed`。** 它会 `TRUNCATE` 全部业务表，而它的守卫只检查连接串的
 hostname（`packages/db/src/seed.ts:405-411`）——生产库正好是 `127.0.0.1`，守卫会**放行**。
 
-### 7.2 日常发布
+### 7.2 日常发布（推荐：GitHub Actions 自动化原子发版）
+
+生产发版已收编为仓库内脚本与 GitHub Actions 工作流（`.github/workflows/release.yml`、`promote-release.yml`、`rollback.yml`），完整发版规范与 Agent 操作流程见 [.agents/skills/fish-release/SKILL.md](../.agents/skills/fish-release/SKILL.md)。
+
+- **一次性宿主机迁移**（将原地 `/srv/fish` 升级为 `/srv/fish/{.env,repo,releases,current}` 原子布局、配置 `fish-deploy` 受限 SSH 路由与 `/opt/fish-miniprogram-ci`）：
+
+  ```bash
+  sudo DEPLOY_SSH_PUBKEY="ssh-ed25519 AAAA..." bash /srv/fish/scripts/deploy/setup-prod-releases.sh
+  ```
+
+  随后将微信公众平台下载的「小程序代码上传密钥」放到 `/etc/fish/miniapp-upload.key`（`root:root`、`0600`），把生产机公网 IP 加入微信上传 IP 白名单，并在 GitHub `production` Environment（仅放行 `main`）配置 4 个 Secrets：`PROD_SSH_HOST`、`PROD_SSH_PRIVATE_KEY`、`PROD_SSH_KNOWN_HOSTS`、`FEISHU_WEBHOOK_URL`。
+- **发版方式**：
+  - 含小程序变动 → 触发 `release.yml` 发 `vX.Y.Z-rc.N`（CI 预编 `web-pc` + `miniapp` → 生产机停服前全量运行 `scripts/check-prod-env.ts` 与迁移前 `pg_dump` → 秒级切换 `current` 软链并验证 `/api/health` 真实版本号 → 绿灯后经固定 IP 生产机跑 `miniprogram-ci` 上传体验版 `-v X.Y.Z` → 飞书群播报）；
+  - 微信审核通过上线后 → 触发 `promote-release.yml` 将过审 `rc` 转正为正式 `vX.Y.Z`（锁定同一 SHA，**绝不重新部署或重启线上服务**）；
+  - 纯后端 / PC Web 变动 → 非审核窗口期直接用 `release.yml` 发正式 `vX.Y.Z`；审核窗口期发 `vX.Y.Z-rc.(N+1)` 且传 `skip_miniapp=true`。
+- **应急回滚**：直接触发 `.github/workflows/rollback.yml`（或生产机本机应急仍可用下方旧版手工脚本作为参考）。
+
+<details>
+<summary>历史手工脚本（仅作无 GitHub Actions 时的参考；生产机迁移至原子布局后改用 `/usr/local/sbin/fish-release-exec`）</summary>
 
 首次从旧版本升级并启用校园成长记账时，先用本节下方的脚本替换已安装的 `/usr/local/bin/fish-deploy`，再停止 API 和 Worker，等旧事务结束，从数据库读取并保存带时区、保留微秒的切换时间。按下方脚本发布，让成长回填在迁移之后、恢复写入之前执行。见[校园成长回填步骤](campus-pass-backend-spec.md#6-存量回填与一致性运维)。
 
@@ -1116,6 +1134,8 @@ API 的 WebSocket 连接由进程内 hub 维护
 （`apps/api/src/modules/realtime/hub.ts`），重启即断；worker 也只能单实例，做不了滚动发布。
 当前阶段接受这个停机；要做零停机得先改代码，不在部署范畴内。
 
+</details>
+
 ### 7.3 回滚
 
 回滚 = 用同一个发布脚本、把 ref 换成要回退到的 tag 或 sha：
@@ -1228,8 +1248,7 @@ sudo journalctl -u fish-api --since '-5 min' --no-pager | grep '环境变量校�
    仅限内网使用。
 6. **依赖清单不能裁剪**（§4 的 `--frozen-lockfile` + 保留 devDependencies）。
 7. **不要提交 `.env`**；只维护 `.env.example`。生产密钥不进 git、不进备份压缩包的明文目录。
-8. **`GET /health` 的 `version` 恒为 `0.0.0`**（`apps/api/src/version.ts` 硬编码）。别拿它判断
-   线上跑的是哪个版本，要用 `git -C /srv/fish rev-parse HEAD`。
+8. **`GET /health` 的 `version`**：自动化发版会在发布根目录写入 `.release-meta.json`（格式 `<version>+<shortSha>`，见 `apps/api/src/version.ts`），本地开发未注入时默认 `'0.0.0'`。验收时可直接用 `/api/health` 的 `version` 核对线上运行提交（必要时也可在生产机 `cat /srv/fish/current/.release-meta.json`）。
 9. **单机单点**：Postgres、MinIO、API、Worker 都在一台机器上，任何一块坏了整站不可用；§10 的备份
    是唯一的恢复手段。
 10. **HTTPS 是硬需求**：会话 cookie 依赖 Secure（`WEB_ORIGIN` 必须以 `https://` 开头）。同时反代证书续期失败会直接

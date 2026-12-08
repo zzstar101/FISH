@@ -1,0 +1,490 @@
+name: Release
+
+# FISH 生产发版主流水线（仅 workflow_dispatch 触发）：
+#   1. 门禁与构建：CI 全绿校验 + 版本号/单调性/小程序门禁 + 在 CI 编译 web-pc 与（按需）miniapp
+#   2. 服务端部署：受限 SSH 原子发布到生产机（停服前 env 全量预检 + 迁移前快照 + 秒级切换）
+#   3. 上线验收：本机 + 公网 /api/health 版本断言 + /pc/ 静态与缓存校验 + 6 秒防 crash-loop
+#   4. 小程序上传：严格在服务端验收绿灯后，经固定 IP 生产机跑 miniprogram-ci 上传体验版
+#   5. 留痕播报：打 Git Tag、创建 GitHub Release、飞书群播报（强制含「鱼小应」关键词）
+#
+# 微信审核通过后的正式转正请走 promote-release.yml（绝不重跑部署与上传）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "目标版本 Tag（含小程序必须用 vX.Y.Z-rc.N；纯服务端/PC 可用 vX.Y.Z）"
+        required: true
+        type: string
+      ref:
+        description: "要发布的 Git ref 或 Commit SHA（默认 main，必须在 origin/main 历史上）"
+        required: false
+        default: "main"
+        type: string
+      summary:
+        description: "一句话摘要（用于飞书播报与默认 Release Notes 开头）"
+        required: false
+        default: ""
+        type: string
+      notes:
+        description: "完整中文 Release Notes（留空时由工作流自动生成兜底模板）"
+        required: false
+        default: ""
+        type: string
+      skip_miniapp:
+        description: "跳过小程序上传（用于审核窗口期纯后端热修，如 v1.1.2-rc.3）"
+        required: false
+        default: false
+        type: boolean
+      run_thumbnail_backfill:
+        description: "按需执行一次性列表缩略图回填（日常发版保持关闭）"
+        required: false
+        default: false
+        type: boolean
+      growth_cutover:
+        description: "可选：首次校园成长回填切流时间（ISO 8601，日常发版留空）"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+env:
+  MINIAPP_APPID: wx61b67a115826647e
+  MINIAPP_API_BASE: https://yuxiaoyingai.com/api
+  PUBLIC_ORIGIN: https://yuxiaoyingai.com
+
+jobs:
+  prepare-and-build:
+    name: Preflight & Build
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.guard.outputs.tag }}
+      version: ${{ steps.guard.outputs.version }}
+      base_tag: ${{ steps.guard.outputs.base_tag }}
+      base_version: ${{ steps.guard.outputs.base_version }}
+      is_prerelease: ${{ steps.guard.outputs.is_prerelease }}
+      should_upload_miniapp: ${{ steps.guard.outputs.should_upload_miniapp }}
+      miniapp_version: ${{ steps.guard.outputs.miniapp_version }}
+      has_new_migrations: ${{ steps.guard.outputs.has_new_migrations }}
+      affected_areas: ${{ steps.guard.outputs.affected_areas }}
+      sha: ${{ steps.guard.outputs.sha }}
+      short_sha: ${{ steps.guard.outputs.short_sha }}
+      health_version: ${{ steps.guard.outputs.health_version }}
+      release_id: ${{ steps.meta.outputs.release_id }}
+      latest_stable_tag: ${{ steps.guard.outputs.latest_stable_tag }}
+      latest_any_tag: ${{ steps.guard.outputs.latest_any_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Resolve target ref & verify ancestor of origin/main
+        id: ref
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin main
+          sha="$(git rev-parse --verify "${INPUT_REF}^{commit}")"
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::目标提交 ${sha} 不在 origin/main 历史上，禁止发布未合并分支" >&2
+            exit 1
+          fi
+          git checkout --detach "$sha"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "已锁定发布提交：${sha}"
+
+      - name: Verify CI passed on target commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ steps.ref.outputs.sha }}
+        run: |
+          set -euo pipefail
+          checks_json="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?check_name=ci&per_page=20")"
+          bun -e '
+            const data = JSON.parse(process.argv[1])
+            const runs = Array.isArray(data.check_runs) ? data.check_runs : []
+            const passed = runs.some((r) => r.status === "completed" && r.conclusion === "success")
+            if (!passed) {
+              const detail = runs.map((r) => `${r.status}/${r.conclusion ?? "pending"}`).join(", ") || "未找到 ci 检查"
+              console.error(`::error::目标提交尚未通过 CI 门禁（ci: ${detail}），请等待 main CI 全绿后再发版`)
+              process.exit(1)
+            }
+            console.log("CI 门禁校验通过（ci = completed/success）")
+          ' "$checks_json"
+
+      - name: Validate release version & compute scope
+        id: guard
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SKIP_MINIAPP: ${{ inputs.skip_miniapp }}
+          TARGET_SHA: ${{ steps.ref.outputs.sha }}
+        run: |
+          set -euo pipefail
+          args=(check-release --version "$INPUT_VERSION" --head "$TARGET_SHA" --github-output)
+          if [ "$INPUT_SKIP_MINIAPP" = "true" ]; then
+            args+=(--skip-miniapp)
+          fi
+          out="$(mktemp)"
+          bun scripts/release-guard.ts "${args[@]}" > "$out"
+          cat "$out"
+          cat "$out" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release ID
+        id: meta
+        env:
+          SHORT_SHA: ${{ steps.guard.outputs.short_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          echo "release_id=r${RUN_ID}-${RUN_ATTEMPT}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build & package PC Web
+        run: |
+          set -euo pipefail
+          bun run build:web-pc
+          test -f apps/web-pc/dist/index.html
+          tar -czf "$RUNNER_TEMP/web-pc.tar.gz" -C apps/web-pc/dist .
+          ls -lh "$RUNNER_TEMP/web-pc.tar.gz"
+
+      - name: Build & package Miniapp (same SHA)
+        if: steps.guard.outputs.should_upload_miniapp == 'true'
+        env:
+          TARO_APP_VERSION: ${{ steps.guard.outputs.miniapp_version }}
+          TARO_APP_ID: ${{ env.MINIAPP_APPID }}
+          TARO_APP_API_BASE: ${{ env.MINIAPP_API_BASE }}
+        run: |
+          set -euo pipefail
+          bun run build:miniapp
+          test -f apps/miniapp/dist/app.json
+          tar -czf "$RUNNER_TEMP/miniapp.tar.gz" -C apps/miniapp/dist .
+          ls -lh "$RUNNER_TEMP/miniapp.tar.gz"
+
+      - name: Upload web-pc artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-pc-dist
+          path: ${{ runner.temp }}/web-pc.tar.gz
+          retention-days: 3
+
+      - name: Upload miniapp artifact
+        if: steps.guard.outputs.should_upload_miniapp == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: miniapp-dist
+          path: ${{ runner.temp }}/miniapp.tar.gz
+          retention-days: 3
+
+  deploy-server:
+    name: Deploy Server & PC Web
+    needs: prepare-and-build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download web-pc artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: web-pc-dist
+          path: ${{ runner.temp }}
+
+      - name: Setup restricted SSH key
+        env:
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+          PROD_SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROD_SSH_PRIVATE_KEY" ] || [ -z "$PROD_SSH_KNOWN_HOSTS" ]; then
+            echo "::error::缺少 production Environment Secrets（PROD_SSH_PRIVATE_KEY / PROD_SSH_KNOWN_HOSTS）" >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$PROD_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$PROD_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+
+      - name: Stage web-pc & run atomic release on production host
+        env:
+          PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+          TARGET_SHA: ${{ needs.prepare-and-build.outputs.sha }}
+          TAG: ${{ needs.prepare-and-build.outputs.tag }}
+          RELEASE_ID: ${{ needs.prepare-and-build.outputs.release_id }}
+          HAS_NEW_MIGRATIONS: ${{ needs.prepare-and-build.outputs.has_new_migrations }}
+          RUN_THUMBNAIL_BACKFILL: ${{ inputs.run_thumbnail_backfill }}
+          GROWTH_CUTOVER: ${{ inputs.growth_cutover }}
+        run: |
+          set -euo pipefail
+          ssh_opts=(
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"
+            -i "$RUNNER_TEMP/deploy_key"
+          )
+
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
+            "stage-artifact web-pc ${RELEASE_ID}" < "$RUNNER_TEMP/web-pc.tar.gz"
+
+          deploy_cmd="deploy ${TARGET_SHA} ${TAG} ${RELEASE_ID} backup_db=${HAS_NEW_MIGRATIONS} thumbnail_backfill=${RUN_THUMBNAIL_BACKFILL}"
+          if [ -n "$GROWTH_CUTOVER" ]; then
+            deploy_cmd="${deploy_cmd} growth_cutover=${GROWTH_CUTOVER}"
+          fi
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" "$deploy_cmd"
+
+      - name: Public smoke verification
+        env:
+          SHORT_SHA: ${{ needs.prepare-and-build.outputs.short_sha }}
+          PUBLIC_ORIGIN: ${{ env.PUBLIC_ORIGIN }}
+        run: |
+          set -euo pipefail
+          health="$(curl -fsS --max-time 10 "${PUBLIC_ORIGIN}/api/health")"
+          echo "公网 /api/health: ${health}"
+          if ! printf '%s' "$health" | grep -q '"status":"ok"'; then
+            echo "::error::公网 /api/health 未返回 status=ok" >&2
+            exit 1
+          fi
+          if ! printf '%s' "$health" | grep -q "$SHORT_SHA"; then
+            echo "::error::公网 /api/health version 未包含目标 SHA ${SHORT_SHA}" >&2
+            exit 1
+          fi
+
+          root_code="$(curl -sS -o /dev/null -w '%{http_code}' "${PUBLIC_ORIGIN}/")"
+          if [ "$root_code" != "404" ]; then
+            echo "::error::站点根 / 期望 404，实际 ${root_code}" >&2
+            exit 1
+          fi
+
+          pc_redir="$(curl -sS -o /dev/null -w '%{http_code}' "${PUBLIC_ORIGIN}/pc")"
+          if [ "$pc_redir" != "308" ]; then
+            echo "::error::/pc 期望 308，实际 ${pc_redir}" >&2
+            exit 1
+          fi
+
+          pc_html="$(curl -fsS --max-time 10 "${PUBLIC_ORIGIN}/pc/")"
+          if ! printf '%s' "$pc_html" | grep -q '<title>FISH · 校园二手</title>'; then
+            echo "::error::/pc/ 返回页缺少预期标题" >&2
+            exit 1
+          fi
+
+          pc_asset="$(printf '%s' "$pc_html" | grep -o '/pc/assets/[^" ]*\.js' | head -1 || true)"
+          if [ -z "$pc_asset" ]; then
+            echo "::error::/pc/ 首页未找到静态 JS 入口" >&2
+            exit 1
+          fi
+          if ! curl -fsSI --max-time 10 "${PUBLIC_ORIGIN}${pc_asset}" | grep -iq '^cache-control:.*immutable'; then
+            echo "::error::/pc/assets 缓存头缺少 immutable" >&2
+            exit 1
+          fi
+          echo "公网冒烟验收全部通过"
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts"
+
+  upload-miniapp:
+    name: Upload Miniapp via Fixed-IP Host
+    needs: [prepare-and-build, deploy-server]
+    if: needs.prepare-and-build.outputs.should_upload_miniapp == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download miniapp artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: miniapp-dist
+          path: ${{ runner.temp }}
+
+      - name: Setup restricted SSH key
+        env:
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+          PROD_SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$PROD_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$PROD_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+
+      - name: Stage miniapp dist & upload via miniprogram-ci
+        env:
+          PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+          RELEASE_ID: ${{ needs.prepare-and-build.outputs.release_id }}
+          TAG: ${{ needs.prepare-and-build.outputs.tag }}
+          MINIAPP_VERSION: ${{ needs.prepare-and-build.outputs.miniapp_version }}
+          SHORT_SHA: ${{ needs.prepare-and-build.outputs.short_sha }}
+          INPUT_SUMMARY: ${{ inputs.summary }}
+        run: |
+          set -euo pipefail
+          ssh_opts=(
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"
+            -i "$RUNNER_TEMP/deploy_key"
+          )
+
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
+            "stage-artifact miniapp ${RELEASE_ID}" < "$RUNNER_TEMP/miniapp.tar.gz"
+
+          desc_b64="$(node -e '
+            const [tag, sha, summary] = process.argv.slice(1)
+            const clean = summary.replace(/\s+/g, " ").trim()
+            const shortSummary = Array.from(clean).slice(0, 40).join("")
+            const desc = shortSummary ? `${tag} (${sha}) ${shortSummary}` : `${tag} (${sha})`
+            process.stdout.write(Buffer.from(desc, "utf8").toString("base64"))
+          ' "$TAG" "$SHORT_SHA" "$INPUT_SUMMARY")"
+
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
+            "upload-miniapp ${RELEASE_ID} ${MINIAPP_VERSION} ${desc_b64}"
+
+      - name: Cleanup SSH key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts"
+
+  finalize:
+    name: Publish Release & Notify Feishu
+    needs: [prepare-and-build, deploy-server, upload-miniapp]
+    if: always()
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Publish GitHub Release & send Feishu notification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          PREPARE_RESULT: ${{ needs.prepare-and-build.result }}
+          DEPLOY_RESULT: ${{ needs.deploy-server.result }}
+          MINIAPP_RESULT: ${{ needs.upload-miniapp.result }}
+          TAG: ${{ needs.prepare-and-build.outputs.tag }}
+          INPUT_VERSION: ${{ inputs.version }}
+          IS_PRERELEASE: ${{ needs.prepare-and-build.outputs.is_prerelease }}
+          SHOULD_UPLOAD_MINIAPP: ${{ needs.prepare-and-build.outputs.should_upload_miniapp }}
+          MINIAPP_VERSION: ${{ needs.prepare-and-build.outputs.miniapp_version }}
+          AFFECTED_AREAS: ${{ needs.prepare-and-build.outputs.affected_areas }}
+          HAS_NEW_MIGRATIONS: ${{ needs.prepare-and-build.outputs.has_new_migrations }}
+          TARGET_SHA: ${{ needs.prepare-and-build.outputs.sha }}
+          SHORT_SHA: ${{ needs.prepare-and-build.outputs.short_sha }}
+          LATEST_ANY_TAG: ${{ needs.prepare-and-build.outputs.latest_any_tag }}
+          INPUT_SUMMARY: ${{ inputs.summary }}
+          INPUT_NOTES: ${{ inputs.notes }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          send_feishu() {
+            local payload="$1"
+            if [ -z "${FEISHU_WEBHOOK_URL:-}" ]; then
+              echo "未配置 FEISHU_WEBHOOK_URL，跳过飞书播报"
+              return 0
+            fi
+            curl -fsS --max-time 10 -X POST "$FEISHU_WEBHOOK_URL" \
+              -H 'Content-Type: application/json' \
+              -d "$payload" >/dev/null || echo "::warning::飞书播报发送失败，不影响发版结果" >&2
+          }
+
+          all_ok="true"
+          if [ "$PREPARE_RESULT" != "success" ] || [ "$DEPLOY_RESULT" != "success" ]; then
+            all_ok="false"
+          fi
+          if [ "$MINIAPP_RESULT" != "success" ] && [ "$MINIAPP_RESULT" != "skipped" ]; then
+            all_ok="false"
+          fi
+
+          if [ "$all_ok" != "true" ]; then
+            fail_ver="${TAG:-$INPUT_VERSION}"
+            fail_sha="${TARGET_SHA:-unknown}"
+            fail_detail="阶段状态：prepare=${PREPARE_RESULT}, deploy=${DEPLOY_RESULT}, miniapp=${MINIAPP_RESULT}"
+            payload="$(bun scripts/release-guard.ts format-feishu \
+              --event failed \
+              --version "$fail_ver" \
+              --sha "$fail_sha" \
+              --summary "$fail_detail" \
+              --url "$RUN_URL")"
+            send_feishu "$payload"
+            echo "::error::发版流水线失败（${fail_detail}）" >&2
+            exit 1
+          fi
+
+          notes_file="$(mktemp)"
+          if [ -n "$INPUT_NOTES" ]; then
+            printf '%s\n' "$INPUT_NOTES" > "$notes_file"
+          else
+            summary_text="${INPUT_SUMMARY:-自动化发版 ${TAG}（${AFFECTED_AREAS}）}"
+            range_label="${LATEST_ANY_TAG:+${LATEST_ANY_TAG}..}${SHORT_SHA}"
+            if [ -n "$LATEST_ANY_TAG" ]; then
+              commits_md="$(git log --pretty=format:'- %s (%h)' "${LATEST_ANY_TAG}..${TARGET_SHA}" | head -n 30)"
+            else
+              commits_md="$(git log --pretty=format:'- %s (%h)' -n 20 "$TARGET_SHA")"
+            fi
+            {
+              echo "## 本轮摘要"
+              echo "$summary_text"
+              echo
+              echo "## 变更记录（${range_label}）"
+              echo "${commits_md:-"- 无新增提交"}"
+              echo
+              echo "## 发布基线与运维检查"
+              echo "- Commit: \`${SHORT_SHA}\`"
+              echo "- 涉及端：${AFFECTED_AREAS}"
+              if [ "$SHOULD_UPLOAD_MINIAPP" = "true" ]; then
+                echo "- 微信小程序上传版本：\`${MINIAPP_VERSION}\`（体验版/开发版）"
+              else
+                echo "- 微信小程序：本次未上传"
+              fi
+              echo "- 数据库迁移：$( [ "$HAS_NEW_MIGRATIONS" = "true" ] && echo "含新增迁移（已自动备份并执行迁移）" || echo "无" )"
+            } > "$notes_file"
+          fi
+
+          release_args=(release create "$TAG" --target "$TARGET_SHA" --title "$TAG" --notes-file "$notes_file")
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            release_args+=(--prerelease)
+          else
+            release_args+=(--latest)
+          fi
+          release_url="$(gh "${release_args[@]}")"
+          echo "已发布 GitHub Release: ${release_url}"
+
+          feishu_event="release"
+          feishu_extra=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            feishu_event="rc"
+            if [ "$SHOULD_UPLOAD_MINIAPP" = "true" ]; then
+              feishu_extra="体验版已上传，请在微信公众平台设为体验版后自测并提审。"
+            else
+              feishu_extra="本次仅更新服务端（审核窗口期跳过小程序上传）。"
+            fi
+          fi
+
+          feishu_cmd=(bun scripts/release-guard.ts format-feishu
+            --event "$feishu_event"
+            --version "$TAG"
+            --sha "$TARGET_SHA"
+            --summary "${INPUT_SUMMARY:-涉及端：${AFFECTED_AREAS}}"
+            --url "$release_url")
+          if [ "$SHOULD_UPLOAD_MINIAPP" = "true" ]; then
+            feishu_cmd+=(--miniapp-version "$MINIAPP_VERSION")
+          fi
+          if [ -n "$feishu_extra" ]; then
+            feishu_cmd+=(--extra-note "$feishu_extra")
+          fi
+
+          payload="$("${feishu_cmd[@]}")"
+          send_feishu "$payload"

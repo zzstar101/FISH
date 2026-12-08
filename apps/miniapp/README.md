@@ -48,6 +48,8 @@ TARO_APP_ID=wx你的appid bun run build:miniapp
 
 ### 构建并上传体验版
 
+> **推荐（自动化发版）**：生产体验版统一走 `.github/workflows/release.yml`（详见 [.agents/skills/fish-release/SKILL.md](../../.agents/skills/fish-release/SKILL.md)）。工作流会先将同一提交部署到生产 API 并通过公网验收，再在固定 IP 生产机上调用 `miniprogram-ci` 上传体验版（微信 `-v` 自动使用目标正式号 `X.Y.Z`，`desc` 标明 `vX.Y.Z-rc.N (<sha>)`）。下方本地 CLI 命令仅用于应急手工上传。
+
 正式小程序 AppID 为 `wx61b67a115826647e`（与仓库 `project.config.json` 一致；命令里仍显式注入，防止本地
 `.env` 里的 `TARO_APP_ID` 把它覆盖），后端为 `https://yuxiaoyingai.com/api`。在**干净的 `origin/main`
 worktree** 里构建，不要用带未提交改动的工作区：

@@ -1,0 +1,193 @@
+name: Rollback
+
+# 生产服务端 + PC Web 应急回滚工作流（仅 workflow_dispatch 触发）：
+#   - 与 release.yml 共用 production-release 并发锁
+#   - 仅回滚服务端（API/Worker）与 PC Web 静态产物；**不会回滚数据库 Schema**
+#   - 若目标版本到当前 main 之间存在破坏性迁移，请走 git revert 前进发布
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: "要回滚到的历史 Tag 或 Commit SHA（如 v1.1.2-rc.1）"
+        required: true
+        type: string
+      reason:
+        description: "回滚原因（必填，写入日志与飞书播报）"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+env:
+  PUBLIC_ORIGIN: https://yuxiaoyingai.com
+
+jobs:
+  build-rollback:
+    name: Prepare & Build Rollback Target
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      short_sha: ${{ steps.resolve.outputs.short_sha }}
+      version_label: ${{ steps.resolve.outputs.version_label }}
+      release_id: ${{ steps.resolve.outputs.release_id }}
+      migrations_warning: ${{ steps.resolve.outputs.migrations_warning }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Resolve target ref & inspect migration delta
+        id: resolve
+        env:
+          INPUT_TARGET_REF: ${{ inputs.target_ref }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin main
+          sha="$(git rev-parse --verify "${INPUT_TARGET_REF}^{commit}")"
+          short_sha="${sha:0:8}"
+
+          if [[ "$INPUT_TARGET_REF" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]; then
+            version_label="$INPUT_TARGET_REF"
+          else
+            version_label="rollback-${short_sha}"
+          fi
+
+          newer_migrations="$(git diff --name-only "$sha" origin/main -- 'packages/db/src/migrations/*.sql' || true)"
+          warning=""
+          if [ -n "$newer_migrations" ]; then
+            count="$(printf '%s\n' "$newer_migrations" | wc -l | tr -d ' ')"
+            warning="注意：目标版本之后存在 ${count} 个数据库迁移，本次仅回滚代码、不回退数据库 Schema。"
+            echo "::warning::${warning}"
+          fi
+
+          git checkout --detach "$sha"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "version_label=${version_label}" >> "$GITHUB_OUTPUT"
+          echo "release_id=rb${RUN_ID}-${RUN_ATTEMPT}-${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "migrations_warning=${warning}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies & build PC Web
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run build:web-pc
+          test -f apps/web-pc/dist/index.html
+          tar -czf "$RUNNER_TEMP/web-pc.tar.gz" -C apps/web-pc/dist .
+
+      - name: Upload web-pc artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rollback-web-pc-dist
+          path: ${{ runner.temp }}/web-pc.tar.gz
+          retention-days: 3
+
+  deploy-rollback:
+    name: Deploy Rollback & Notify
+    needs: build-rollback
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Download rollback web-pc artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: rollback-web-pc-dist
+          path: ${{ runner.temp }}
+
+      - name: Setup restricted SSH key
+        env:
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+          PROD_SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$PROD_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$PROD_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+
+      - name: Execute rollback on production host
+        env:
+          PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+          TARGET_SHA: ${{ needs.build-rollback.outputs.sha }}
+          VERSION_LABEL: ${{ needs.build-rollback.outputs.version_label }}
+          RELEASE_ID: ${{ needs.build-rollback.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          ssh_opts=(
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"
+            -i "$RUNNER_TEMP/deploy_key"
+          )
+
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
+            "stage-artifact web-pc ${RELEASE_ID}" < "$RUNNER_TEMP/web-pc.tar.gz"
+
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
+            "deploy ${TARGET_SHA} ${VERSION_LABEL} ${RELEASE_ID} backup_db=false thumbnail_backfill=false"
+
+      - name: Public smoke verification
+        env:
+          PUBLIC_ORIGIN: ${{ env.PUBLIC_ORIGIN }}
+        run: |
+          set -euo pipefail
+          health="$(curl -fsS --max-time 10 "${PUBLIC_ORIGIN}/api/health")"
+          echo "回滚后公网 /api/health: ${health}"
+          if ! printf '%s' "$health" | grep -q '"status":"ok"'; then
+            echo "::error::回滚后公网 /api/health 状态异常" >&2
+            exit 1
+          fi
+          curl -fsS --max-time 10 "${PUBLIC_ORIGIN}/pc/" | grep -q '<title>FISH · 校园二手</title>'
+
+      - name: Notify Feishu (success or failure)
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          VERSION_LABEL: ${{ needs.build-rollback.outputs.version_label }}
+          TARGET_SHA: ${{ needs.build-rollback.outputs.sha }}
+          INPUT_REASON: ${{ inputs.reason }}
+          MIGRATIONS_WARNING: ${{ needs.build-rollback.outputs.migrations_warning }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts"
+          if [ -z "${FEISHU_WEBHOOK_URL:-}" ]; then
+            exit 0
+          fi
+          event="rollback"
+          if [ "$JOB_STATUS" != "success" ]; then
+            event="failed"
+          fi
+          cmd=(bun scripts/release-guard.ts format-feishu
+            --event "$event"
+            --version "$VERSION_LABEL"
+            --sha "$TARGET_SHA"
+            --summary "回滚原因：${INPUT_REASON}"
+            --url "$RUN_URL")
+          if [ -n "$MIGRATIONS_WARNING" ]; then
+            cmd+=(--extra-note "$MIGRATIONS_WARNING")
+          fi
+          payload="$("${cmd[@]}")"
+          curl -fsS --max-time 10 -X POST "$FEISHU_WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -d "$payload" >/dev/null || echo "::warning::飞书播报发送失败" >&2
