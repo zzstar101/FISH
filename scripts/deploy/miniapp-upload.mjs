@@ -9,7 +9,15 @@
  * 严禁让微信二次编译改写产物。
  */
 
+import dns from 'node:dns'
+import net from 'node:net'
 import ci from 'miniprogram-ci'
+
+// 强制走 IPv4 出口，避免 Node 22 Happy Eyeballs 优先走 IPv6 导致不命中微信 IPv4 上传白名单。
+dns.setDefaultResultOrder('ipv4first')
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false)
+}
 
 function readArg(argv, name) {
   const index = argv.indexOf(name)
