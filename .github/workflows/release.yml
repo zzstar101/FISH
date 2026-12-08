@@ -154,9 +154,13 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build & package PC Web
+      - name: Build & package PC Web + Source archive
+        env:
+          TARGET_SHA: ${{ steps.guard.outputs.sha }}
         run: |
           set -euo pipefail
+          git archive --format=tar.gz -o "$RUNNER_TEMP/source.tar.gz" "$TARGET_SHA"
+          ls -lh "$RUNNER_TEMP/source.tar.gz"
           bun run build:web-pc
           test -f apps/web-pc/dist/index.html
           tar -czf "$RUNNER_TEMP/web-pc.tar.gz" -C apps/web-pc/dist .
@@ -175,11 +179,13 @@ jobs:
           tar -czf "$RUNNER_TEMP/miniapp.tar.gz" -C apps/miniapp/dist .
           ls -lh "$RUNNER_TEMP/miniapp.tar.gz"
 
-      - name: Upload web-pc artifact
+      - name: Upload server bundle artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: web-pc-dist
-          path: ${{ runner.temp }}/web-pc.tar.gz
+          name: server-bundle
+          path: |
+            ${{ runner.temp }}/source.tar.gz
+            ${{ runner.temp }}/web-pc.tar.gz
           retention-days: 3
 
       - name: Upload miniapp artifact
@@ -196,10 +202,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Download web-pc artifact
+      - name: Download server bundle artifacts
         uses: actions/download-artifact@v4
         with:
-          name: web-pc-dist
+          name: server-bundle
           path: ${{ runner.temp }}
 
       - name: Setup restricted SSH key
@@ -233,6 +239,9 @@ jobs:
             -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"
             -i "$RUNNER_TEMP/deploy_key"
           )
+
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
+            "stage-artifact source ${RELEASE_ID}" < "$RUNNER_TEMP/source.tar.gz"
 
           ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
             "stage-artifact web-pc ${RELEASE_ID}" < "$RUNNER_TEMP/web-pc.tar.gz"
