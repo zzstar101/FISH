@@ -83,8 +83,17 @@ type ListingStatusValue = ListingRow['status']
 
 type ListingFeedCriteria = Omit<ListingFeedQuery, 'sellerId'> & { sellerId?: string }
 
+export type ListFeedContext = {
+  /** 匿名请求的可信客户端 IP，用于对语义搜索上游调用做单调用方限流。 */
+  clientIp?: string | null
+}
+
 export interface ListingService {
-  listFeed(viewerId: string | null, query: ListingFeedCriteria): Promise<ListingFeedResponse>
+  listFeed(
+    viewerId: string | null,
+    query: ListingFeedCriteria,
+    context?: ListFeedContext,
+  ): Promise<ListingFeedResponse>
   /**
    * 按 id 批量取**公开可见**的卡片（#323 R4 推荐 Feed 的读路径）。
    *
@@ -519,7 +528,7 @@ export function createListingService(deps: {
   }
 
   return {
-    async listFeed(viewerId, query) {
+    async listFeed(viewerId, query, context) {
       // `status` 只在同时给 `sellerId` 时被 schema 接受；到这里还要确认查的是**自己**，
       // 否则任何人都能 `?status=SOLD` 拉全站已售商品（契约 §2.1）。
       if (query.sellerId !== undefined && query.sellerId !== viewerId) {
@@ -545,10 +554,23 @@ export function createListingService(deps: {
       const status = query.status ?? (ownSellerQuery ? undefined : ACTIVE)
 
       // 语义召回仅用于公开搜索（卖家查自己走纯字面，避免拉出审核中/下架商品的模糊联想）；
-      // 上游超时或失败由 queryEmbedder 内部 fail-open 返回 null，退回字面搜索。
+      // 若翻页游标已锁定为 `lexical` 模式，后续页继续保持字面口径，避免跨页分值尺度切换导致重项/跳项。
+      const lockedLexicalPage = cursor?.kind === 'relevance' && cursor.mode === 'lexical'
+      const callerKey = viewerId
+        ? `user:${viewerId}`
+        : context?.clientIp
+          ? `ip:${context.clientIp}`
+          : 'ip:unattributed'
+
       let semanticSearch: { model: string; vector: number[]; minSimilarity: number } | undefined
-      if (!ownSellerQuery && query.q && queryEmbedder && hasSearchableToken(query.q)) {
-        const vector = await queryEmbedder.embedQuery(query.q)
+      if (
+        !ownSellerQuery &&
+        !lockedLexicalPage &&
+        query.q &&
+        queryEmbedder &&
+        hasSearchableToken(query.q)
+      ) {
+        const vector = await queryEmbedder.embedQuery(query.q, callerKey)
         if (vector !== null) {
           semanticSearch = {
             model: queryEmbedder.model,
@@ -556,6 +578,12 @@ export function createListingService(deps: {
             minSimilarity: SEARCH_SEMANTIC_MIN_SIMILARITY,
           }
         }
+      }
+
+      // 若上一页游标来自语义相关性排序，而当前页无法获得语义向量，绝不把字面分与语义游标硬比
+      // （两者量纲不同，必然重复/跳项）；显式报游标失效让调用方重新搜索。
+      if (cursor?.kind === 'relevance' && cursor.mode === 'semantic' && !semanticSearch) {
+        throw invalidCursor('搜索分页游标已失效，请重新搜索')
       }
 
       const rows = await store.listFeed({
@@ -612,7 +640,13 @@ export function createListingService(deps: {
       const last = page.at(-1)
       const nextCursor =
         hasMore && last
-          ? encodeCursor({ sortKey: cursorKeyOf(last, effectiveSort), id: last.listing.id })
+          ? encodeCursor({
+              sortKey: cursorKeyOf(last, effectiveSort),
+              id: last.listing.id,
+              ...(effectiveSort === 'relevance'
+                ? { mode: semanticSearch ? ('semantic' as const) : ('lexical' as const) }
+                : {}),
+            })
           : null
 
       return ListingFeedResponseSchema.parse({ items, nextCursor })
@@ -1151,21 +1185,25 @@ function decodeFeedCursor(
     if (
       typeof decoded.sortKey !== 'number' ||
       !Number.isInteger(decoded.sortKey) ||
-      decoded.sortKey < 0
+      decoded.sortKey < 0 ||
+      decoded.mode === undefined
     ) {
       throw invalidCursor()
     }
-    return { kind: 'relevance', relevanceScore: decoded.sortKey, id: decoded.id }
+    return {
+      kind: 'relevance',
+      relevanceScore: decoded.sortKey,
+      id: decoded.id,
+      mode: decoded.mode,
+    }
   }
 
-  if (typeof decoded.sortKey !== 'number') throw invalidCursor()
+  if (typeof decoded.sortKey !== 'number' || decoded.mode !== undefined) throw invalidCursor()
   return { kind: sort, priceCents: decoded.sortKey, id: decoded.id }
 }
 
-function invalidCursor(): ListingServiceError {
-  return new ListingServiceError(422, 'VALIDATION_FAILED', 'cursor 无效', [
-    { field: 'cursor', message: 'cursor 无效' },
-  ])
+function invalidCursor(message = 'cursor 无效'): ListingServiceError {
+  return new ListingServiceError(422, 'VALIDATION_FAILED', message, [{ field: 'cursor', message }])
 }
 
 function cursorKeyOf(entry: FeedEntry, sort: ListingFeedQuery['sort']): string | number {

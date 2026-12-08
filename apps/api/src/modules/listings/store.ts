@@ -65,8 +65,8 @@ export type FeedCursorKey =
   | { kind: 'newest'; createdAt: string; id: string }
   | { kind: 'priceAsc'; priceCents: number; id: string }
   | { kind: 'priceDesc'; priceCents: number; id: string }
-  /** `relevanceScore` 是服务端放大到整数的综合相关分（见 `relevanceScoreSql`），无浮点往返漂移。 */
-  | { kind: 'relevance'; relevanceScore: number; id: string }
+  /** `relevanceScore` 是服务端放大到整数的综合相关分（见 `relevanceScoreSql`），`mode` 锁定语义/字面口径。 */
+  | { kind: 'relevance'; relevanceScore: number; id: string; mode: 'semantic' | 'lexical' }
 
 /**
  * 文本搜索的语义召回参数：由 service 对 `q` 实时向量化后传入。
@@ -956,6 +956,8 @@ export function createSqlListingStore(db: Db): ListingStore {
         //    不用显式 `ESCAPE '\'`（反斜杠本就是 PG 默认转义符，显式写反而依赖 `standard_conforming_strings`）。
         // 2. 语义路（提供 semanticSearch 时）：左连新鲜向量（`source_updated_at` 毫秒级等于 `updated_at`），
         //    余弦相似度 `>= minSimilarity` 即进入召回，与字面路取并集。
+        //    沿用本仓精确扫描策略（不建 HNSW 索引；详见 `apps/worker/scripts/ann-probe.ts`：
+        //    5,000 行 exact scan 实测 40.9ms，达 p95 > 50ms 或 ~10 万行再建 ANN 索引）。
         // 3. 结构过滤（status / category / price / free）都在最外层 AND，始终作为硬约束。
         const tokens = lexicalTokensOf(trimmedSearch)
         const lexicalCondition = lexicalMatchSql(tokens)
@@ -1324,18 +1326,20 @@ export function createSqlListingStore(db: Db): ListingStore {
   }
 }
 
-const MAX_LEXICAL_TOKENS = 8
-
 function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&')
 }
 
+/** 按空白切分并去重；`ListingFeedQuerySchema.q` 已限制 ≤ 50 字，无需截断词元，保留全部约束。 */
 function lexicalTokensOf(search: string): string[] {
-  return search
-    .trim()
-    .split(/\s+/)
-    .filter((token) => token.length > 0)
-    .slice(0, MAX_LEXICAL_TOKENS)
+  return [
+    ...new Set(
+      search
+        .trim()
+        .split(/\s+/)
+        .filter((token) => token.length > 0),
+    ),
+  ]
 }
 
 function lexicalMatchSql(tokens: readonly string[]): SQL {
@@ -1462,7 +1466,7 @@ function cursorSql(
  * 时一行都不删，重跑的 `EMBED_LISTING` 会走 `unchanged` 分支，不重复调用 provider。
  */
 async function invalidateStaleEmbeddingWith(
-  executor: Pick<Db, 'select' | 'delete'>,
+  executor: Pick<Db, 'select' | 'delete' | 'execute'>,
   listingId: string,
 ): Promise<void> {
   const rows = await executor
@@ -1478,10 +1482,22 @@ async function invalidateStaleEmbeddingWith(
   const row = rows[0]
   if (!row) return
 
+  const contentHash = contentHashOf(buildListingEmbeddingText(row))
   await pruneStaleEmbeddings(executor, {
     entity: { kind: 'listing', id: listingId },
-    contentHash: contentHashOf(buildListingEmbeddingText(row)),
+    contentHash,
   })
+  // 非文本改动（改价、换图、上下架）推进了 `listings.updated_at`，但 `content_hash` 未变。
+  // 在同一事务里同步推进匹配指纹向量行的 `source_updated_at`，避免商品在 worker 跑到
+  // `EMBED_LISTING` 之前从语义搜索 / 匹配召回中短暂消失。
+  await executor.execute(sql`
+    UPDATE embeddings
+    SET source_updated_at = ${listings.updatedAt}, updated_at = clock_timestamp()
+    FROM listings
+    WHERE embeddings.listing_id = listings.id
+      AND listings.id = ${listingId}
+      AND embeddings.content_hash = ${contentHash}
+  `)
 }
 
 /**

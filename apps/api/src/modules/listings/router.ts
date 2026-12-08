@@ -97,13 +97,18 @@ export function createListingsRouter(options: ListingsRouterOptions) {
 
     try {
       const viewerId = await options.resolveViewerId(c)
+      const clientIp = viewerId ? null : options.resolveClientIp(c)
       return c.json(
-        await service.listFeed(viewerId, {
-          ...parsed.data,
-          sellerId: parsed.data.sellerId
-            ? decodePublicId(PUBLIC_ID_PREFIX.user, parsed.data.sellerId)
-            : undefined,
-        }),
+        await service.listFeed(
+          viewerId,
+          {
+            ...parsed.data,
+            sellerId: parsed.data.sellerId
+              ? decodePublicId(PUBLIC_ID_PREFIX.user, parsed.data.sellerId)
+              : undefined,
+          },
+          { clientIp },
+        ),
         200,
       )
     } catch (error) {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { EMBEDDING_DIMENSIONS } from '@fish/db/schema/embeddings'
 import {
+  containsSensitiveQueryPattern,
   createDisabledListingQueryEmbedder,
   createLiveListingQueryEmbedder,
   hasSearchableToken,
@@ -174,5 +175,134 @@ describe('createLiveListingQueryEmbedder', () => {
       expect(reason).not.toContain('敏感查询词')
       expect(reason).not.toContain('super-secret-api-key')
     }
+  })
+
+  test('拒绝超出 pgvector float4 范围的数值与全零向量，在入 SQL 前降级回 null', async () => {
+    const reasons: string[] = []
+    let mode: 'overflow' | 'negOverflow' | 'zero' = 'overflow'
+
+    const embedder = createLiveListingQueryEmbedder({
+      baseUrl: 'https://embed.test/v1',
+      apiKey: 'secret-key',
+      model: 'qwen3.7-text-embedding',
+      onFailure: (reason) => reasons.push(reason),
+      fetchFn: async () => {
+        if (mode === 'overflow') {
+          const vec = unitVector(0)
+          vec[1] = 1e40
+          return okEmbeddingResponse(vec)
+        }
+        if (mode === 'negOverflow') {
+          const vec = unitVector(0)
+          vec[2] = -1e308
+          return okEmbeddingResponse(vec)
+        }
+        return okEmbeddingResponse(Array.from({ length: EMBEDDING_DIMENSIONS }, () => 0))
+      },
+    })
+
+    expect(await embedder.embedQuery('自行车')).toBeNull()
+    mode = 'negOverflow'
+    expect(await embedder.embedQuery('公路车')).toBeNull()
+    mode = 'zero'
+    expect(await embedder.embedQuery('山地车')).toBeNull()
+    expect(reasons).toEqual(['invalid_response', 'invalid_response', 'zero_vector'])
+  })
+
+  test('查询词命中手机号、邮箱、微信号、宿舍号或网址等敏感模式时跳过外发', async () => {
+    let calls = 0
+    const embedder = createLiveListingQueryEmbedder({
+      baseUrl: 'https://embed.test/v1',
+      apiKey: 'secret-key',
+      model: 'qwen3.7-text-embedding',
+      fetchFn: async () => {
+        calls += 1
+        return okEmbeddingResponse(unitVector(0))
+      },
+    })
+
+    expect(containsSensitiveQueryPattern('自行车')).toBe(false)
+    expect(containsSensitiveQueryPattern('美利达勇士500d')).toBe(false)
+    expect(containsSensitiveQueryPattern('13812345678')).toBe(true)
+
+    for (const sensitive of [
+      '联系 13812345678',
+      'test@gzasc.edu.cn',
+      'vx: abcd1234',
+      '3栋宿舍出书',
+      'https://example.com/item',
+    ]) {
+      expect(await embedder.embedQuery(sensitive)).toBeNull()
+    }
+    expect(calls).toBe(0)
+  })
+
+  test('未命中缓存的调用受单调用方限流、全局限流与并发上限保护；命中缓存不扣配额', async () => {
+    let calls = 0
+    const reasons: string[] = []
+    const nowMs = 10_000
+
+    const embedder = createLiveListingQueryEmbedder({
+      baseUrl: 'https://embed.test/v1',
+      apiKey: 'secret-key',
+      model: 'qwen3.7-text-embedding',
+      now: () => nowMs,
+      callerRateLimit: { capacity: 2, refillPerSecond: 0.001 },
+      globalRateLimit: { capacity: 3, refillPerSecond: 0.001 },
+      onFailure: (reason) => reasons.push(reason),
+      fetchFn: async () => {
+        calls += 1
+        return okEmbeddingResponse(unitVector(calls))
+      },
+    })
+
+    // 同一调用方连续查 2 个不同词通过，第 3 个被单调用方限流降级为 null。
+    expect(await embedder.embedQuery('词1', 'user:a')).toEqual(unitVector(1))
+    expect(await embedder.embedQuery('词2', 'user:a')).toEqual(unitVector(2))
+    expect(await embedder.embedQuery('词3', 'user:a')).toBeNull()
+    expect(calls).toBe(2)
+
+    // 命中缓存不扣配额：即使用户 a 已被限流，已缓存的词仍能拿到向量。
+    expect(await embedder.embedQuery('词1', 'user:a')).toEqual(unitVector(1))
+    expect(calls).toBe(2)
+
+    // 其他正常用户不受用户 a 刷词影响（直到全局桶耗尽）。
+    expect(await embedder.embedQuery('词4', 'user:b')).toEqual(unitVector(3))
+    expect(await embedder.embedQuery('词5', 'user:c')).toBeNull()
+    expect(reasons).toEqual(['rate_limited', 'rate_limited'])
+  })
+
+  test('不同查询同时在途数达到 maxInFlight 时超出的请求直接 fail-open', async () => {
+    let calls = 0
+    const reasons: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+
+    const embedder = createLiveListingQueryEmbedder({
+      baseUrl: 'https://embed.test/v1',
+      apiKey: 'secret-key',
+      model: 'qwen3.7-text-embedding',
+      maxInFlight: 2,
+      onFailure: (reason) => reasons.push(reason),
+      fetchFn: async () => {
+        calls += 1
+        await gate
+        return okEmbeddingResponse(unitVector(calls))
+      },
+    })
+
+    const p1 = embedder.embedQuery('词A', 'user:1')
+    const p2 = embedder.embedQuery('词B', 'user:2')
+    const overflow = await embedder.embedQuery('词C', 'user:3')
+    expect(overflow).toBeNull()
+    expect(reasons).toEqual(['concurrency_limited'])
+
+    release()
+    const [r1, r2] = await Promise.all([p1, p2])
+    expect(calls).toBe(2)
+    expect(r1).not.toBeNull()
+    expect(r2).not.toBeNull()
   })
 })

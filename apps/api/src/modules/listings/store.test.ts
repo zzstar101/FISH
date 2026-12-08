@@ -2377,6 +2377,7 @@ describe('混合搜索（字面 + 语义向量召回 + 相关性排序）', () =
           kind: 'relevance',
           relevanceScore: boundary.relevanceScore,
           id: boundary.listing.id,
+          mode: 'semantic',
         },
         sort: 'relevance',
         status: 'ACTIVE',
@@ -2513,6 +2514,77 @@ describe('混合搜索（字面 + 语义向量召回 + 相关性排序）', () =
 
       expect(rows.map((entry) => entry.listing.id)).toEqual([matched])
       expect(rows.map((entry) => entry.listing.id)).not.toContain(onlyOneToken)
+    })
+  })
+
+  test('超过 8 个空白分隔词元时不截断末尾词元，全部词元都参与字面约束', async () => {
+    await withSeller(async (sellerId) => {
+      const fullMatch = await seedListingWithEmbedding({
+        sellerId,
+        title: 't1 t2 t3 t4 t5 t6 t7 t8 t9 t10',
+        description: '完整包含全部十个词元',
+        category: 'OTHER',
+        priceCents: 1000,
+        createdAt: new Date('2026-11-22T08:00:00.000Z'),
+      })
+      const prefixOnly = await seedListingWithEmbedding({
+        sellerId,
+        title: 't1 t2 t3 t4 t5 t6 t7 t8',
+        description: '只包含前八个词元',
+        category: 'OTHER',
+        priceCents: 1000,
+        createdAt: new Date('2026-11-22T08:01:00.000Z'),
+      })
+
+      const rows = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: 't1 t2 t3 t4 t5 t6 t7 t8 t9 t10',
+      })
+
+      expect(rows.map((entry) => entry.listing.id)).toEqual([fullMatch])
+      expect(rows.map((entry) => entry.listing.id)).not.toContain(prefixOnly)
+    })
+  })
+
+  test('只改价格等非文本编辑同步推进向量版本号，不等待 worker 也不会从语义搜索中短暂消失', async () => {
+    await withSeller(async (sellerId) => {
+      const bike = await seedListingWithEmbedding({
+        sellerId,
+        title: '美利达勇士500d',
+        description: '9成新，骑行顺畅，适合日常通勤。',
+        category: 'SPORTS',
+        priceCents: 55000,
+        createdAt: new Date('2026-11-21T15:10:00.000Z'),
+        similarity: 0.51,
+      })
+
+      // 仅改价：不触及标题/描述/分类，updated_at 前进到新时间戳。
+      const updated = await store.updateListingAtomic({
+        id: bike,
+        sellerId,
+        apply: () => ({ kind: 'write' as const, fields: { priceCents: 52000 } }),
+      })
+      expect(updated).toEqual({ kind: 'updated' })
+
+      // 未运行 worker，立刻用语义搜「自行车」仍应命中该车。
+      const rows = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: '自行车',
+        semanticSearch: {
+          model: SEARCH_MODEL,
+          vector: queryAxisVector(),
+          minSimilarity: 0.46,
+        },
+      })
+      expect(rows.map((entry) => entry.listing.id)).toEqual([bike])
     })
   })
 })
