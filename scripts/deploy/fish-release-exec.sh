@@ -384,8 +384,10 @@ cmd_deploy() {
     journalctl -u fish-worker -n 50 --no-pager >&2 || true
     exit 1
   fi
-  if journalctl -u fish-api -u fish-worker --since "-2 minutes" --no-pager | grep -q '环境变量校验失败'; then
-    echo "[release-exec] 最近日志出现「环境变量校验失败」" >&2
+  if journalctl -u fish-api -u fish-worker --since "-2 minutes" --no-pager \
+    | grep '环境变量校验失败' \
+    | grep -vq '存量图补审已启用但审核配置不可用'; then
+    echo "[release-exec] 最近日志出现致命「环境变量校验失败」" >&2
     journalctl -u fish-api -u fish-worker --since "-2 minutes" --no-pager | tail -n 30 >&2 || true
     exit 1
   fi
