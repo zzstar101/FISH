@@ -282,6 +282,14 @@ export function createApp(
    * 测试不传 ⇒ `stub`（推荐用 `STUB_EMBEDDING_MODEL`，搜索不发外部请求并退回纯字面匹配）。
    */
   embeddingEnv: EmbeddingEnv = { transport: 'stub' },
+  /**
+   * 进程内性能调优参数：默认全部关闭（0），确保测试可即时观测任何直接写库改动；
+   * 生产进程入口（`apps/api/src/index.ts`）显式开启推荐全站缓存与认证短缓存。
+   */
+  runtimeTuning: {
+    recommendationGlobalCacheTtlMs?: number
+    authViewerCacheTtlMs?: number
+  } = {},
 ) {
   const textEmbeddingModel =
     embeddingEnv.transport === 'live' ? embeddingEnv.model : STUB_EMBEDDING_MODEL
@@ -370,9 +378,37 @@ export function createApp(
     onAuthenticated: (userId) => presence.touch(userId),
     clientIp: (request) =>
       trustedClientIp(request, lookupNetwork.peerIp(request), lookupNetwork.trustedProxyIp),
+    viewerCacheTtlMs: runtimeTuning.authViewerCacheTtlMs,
   })
   app.route('/auth', auth.router)
   app.get('/me', auth.requireAuth, auth.meHandler)
+
+  // 开启认证短缓存时，所有会修改 users / sessions 的非 GET 路径写完后立即失效对应缓存，
+  // 确保改资料、申请/撤回注销、后台治理后立即可见，无陈旧窗口。
+  if ((runtimeTuning.authViewerCacheTtlMs ?? 0) > 0) {
+    const invalidateOnMutation = async (
+      c: Parameters<typeof auth.requireAuth>[0],
+      next: () => Promise<void>,
+    ) => {
+      await next()
+      if (c.req.method === 'GET' || c.req.method === 'HEAD') return
+      if (c.res.status >= 200 && c.res.status < 300) {
+        const userId = c.get('userId') as string | undefined
+        if (userId) auth.invalidateUser(userId)
+        else auth.invalidateAll()
+      }
+    }
+    app.use('/profile', invalidateOnMutation)
+    app.use('/profile/*', invalidateOnMutation)
+    app.use('/me/account-deletion', invalidateOnMutation)
+    app.use('/me/account-deletion/*', invalidateOnMutation)
+    app.use('/admin/*', async (c, next) => {
+      await next()
+      if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.res.status < 400) {
+        auth.invalidateAll()
+      }
+    })
+  }
 
   /*
    * #464 冷静期写拦截的第二个执行点（对抗性审查 B2）。
@@ -598,6 +634,7 @@ export function createApp(
       db,
       embeddingModel: textEmbeddingModel,
       latency: latencyRecorder,
+      globalCacheTtlMs: runtimeTuning.recommendationGlobalCacheTtlMs,
     }),
     // 长期画像重算的出队口：行为一落库就投 `REFRESH_USER_INTEREST`，由 worker 全量重算
     // （画像只给登录用户，匿名行为不投 job）。

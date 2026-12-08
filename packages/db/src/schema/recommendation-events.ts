@@ -118,6 +118,14 @@ export const recommendationEvents = pgTable(
       .where(sql`${table.eventType} = 'PURCHASE'`),
     index('recommendation_events_user_id_occurred_at_idx').on(table.userId, table.occurredAt),
     index('recommendation_events_listing_id_occurred_at_idx').on(table.listingId, table.occurredAt),
+    // 浏览量（listingViewsCount）专用部分覆盖索引：只扫 DETAIL_VIEW，支持 Index-Only Scan。
+    index('recommendation_events_detail_view_listing_occurred_idx')
+      .on(table.listingId, table.occurredAt, table.userId, table.anonymousSessionId)
+      .where(sql`${table.eventType} = 'DETAIL_VIEW'`),
+    // 曝光探索与重复曝光统计专用部分覆盖索引：只扫 IMPRESSION，支持 Index-Only Scan。
+    index('recommendation_events_impression_listing_occurred_idx')
+      .on(table.listingId, table.occurredAt, table.userId, table.anonymousSessionId)
+      .where(sql`${table.eventType} = 'IMPRESSION'`),
     /*
       R3 的 Popular 召回按**时间窗**全局聚合（`occurred_at >= now() - 14 天` 后按 listing 分组），
       而 R1 建的四条索引都以 user/listing/session 开头，带范围条件时不满足最左前缀，只能全表扫。

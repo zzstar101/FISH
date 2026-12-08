@@ -126,9 +126,15 @@ export function createAuthModule(options: {
    * 由 `app.ts` 从 account-deletion 域的 `write-policy` 接线；不传则不拦。
    */
   accountDeletionWriteGuard?: AccountDeletionWriteGuard
+  /** 进程内短 TTL 认证结果缓存时长（毫秒）；默认 0（关闭）。 */
+  viewerCacheTtlMs?: number
 }) {
   const cookie = createSessionCookie(options.secureCookie)
-  const service = createAuthService({ db: options.db, sessions: createSessions(options.db) })
+  const service = createAuthService({
+    db: options.db,
+    sessions: createSessions(options.db),
+    viewerCacheTtlMs: options.viewerCacheTtlMs,
+  })
   const requireAuth = createRequireAuth({
     cookie,
     service,
@@ -401,6 +407,7 @@ export function createAuthModule(options: {
 
     try {
       const status = await verification.verify(c.get('userId'), parsed.data)
+      service.invalidateUser(c.get('userId'))
       return c.json(status)
     } catch (error) {
       return toErrorResponse(c, error)
@@ -455,5 +462,7 @@ export function createAuthModule(options: {
      * 复用同一个 `loadViewer`，所以「谁算已注销」「谁算冷静期」只有一处定义。
      */
     loadViewer: service.loadViewer,
+    invalidateUser: service.invalidateUser,
+    invalidateAll: service.invalidateAll,
   }
 }

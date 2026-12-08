@@ -204,14 +204,38 @@ export function createJobQueue(
 
   async function claimNext(): Promise<ClaimedJob | null> {
     // 领取与置 RUNNING 在同一条语句里完成，语句提交时行已是 RUNNING，因此不需要额外事务。
+    // 单进程多并发槽位下，不同实体完全并行；同一实体的 MATCH_* 若存在就绪/运行中的 EMBED_*
+    // 或已有运行中的同实体 MATCH_* 则让位等待，防止向量尚未刷新时抢跑，以及新旧两轮 MATCH_*
+    // 并发执行导致旧版本晚提交覆盖新匹配结果。
     const rows = toRows(
       await db.execute(sql`
         UPDATE jobs
         SET status = 'RUNNING', locked_at = now(), attempts = attempts + 1
         WHERE id = (
-          SELECT id FROM jobs
-          WHERE status = 'PENDING' AND run_at <= now()
-          ORDER BY run_at, id
+          SELECT j.id FROM jobs AS j
+          WHERE j.status = 'PENDING'
+            AND j.run_at <= now()
+            AND NOT (
+              j.type = 'MATCH_LISTING' AND EXISTS (
+                SELECT 1 FROM jobs AS o
+                WHERE o.payload->>'listingId' = j.payload->>'listingId'
+                  AND (
+                    (o.type IN ('EMBED_LISTING', 'MATCH_LISTING') AND o.status = 'RUNNING')
+                    OR (o.type = 'EMBED_LISTING' AND o.status = 'PENDING' AND o.run_at <= now())
+                  )
+              )
+            )
+            AND NOT (
+              j.type = 'MATCH_WISH' AND EXISTS (
+                SELECT 1 FROM jobs AS o
+                WHERE o.payload->>'wishId' = j.payload->>'wishId'
+                  AND (
+                    (o.type IN ('EMBED_WISH', 'MATCH_WISH') AND o.status = 'RUNNING')
+                    OR (o.type = 'EMBED_WISH' AND o.status = 'PENDING' AND o.run_at <= now())
+                  )
+              )
+            )
+          ORDER BY j.run_at, j.id
           FOR UPDATE SKIP LOCKED
           LIMIT 1
         )

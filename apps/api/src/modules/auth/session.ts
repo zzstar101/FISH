@@ -1,5 +1,6 @@
 import type { Db } from '@fish/db/client'
 import { sessions } from '@fish/db/schema/sessions'
+import { users } from '@fish/db/schema/users'
 import { eq } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -70,6 +71,33 @@ export function createSessions(db: Db) {
         return null
       }
       return { userId: row.userId }
+    },
+
+    /**
+     * 单条 `INNER JOIN` 同时校验令牌与取出用户行：省去每条已认证请求上 `sessions → users`
+     * 的第二次数据库往返。过期行仍按 `resolve` 的口径就地删除。
+     */
+    async resolveWithUser(
+      token: string,
+    ): Promise<{ user: typeof users.$inferSelect; expiresAt: Date } | null> {
+      const rows = await db
+        .select({
+          sessionId: sessions.id,
+          expiresAt: sessions.expiresAt,
+          user: users,
+        })
+        .from(sessions)
+        .innerJoin(users, eq(users.id, sessions.userId))
+        .where(eq(sessions.tokenHash, hashSessionToken(token)))
+        .limit(1)
+
+      const row = rows[0]
+      if (!row) return null
+      if (row.expiresAt.getTime() <= Date.now()) {
+        await db.delete(sessions).where(eq(sessions.id, row.sessionId))
+        return null
+      }
+      return { user: row.user, expiresAt: row.expiresAt }
     },
 
     /** 幂等：令牌不存在时什么也不做。 */

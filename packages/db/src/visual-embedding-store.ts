@@ -153,14 +153,66 @@ export type VisualSimilarQuery = {
  * 三个 join 都是必须的：
  * - `listings`：可见性过滤与"取卡片"的目标行；
  * - `listing_images`（`sort_order = 0`）：封面，同时提供新鲜度判据；
- * - 无 ANN 索引（与 #322 M2 同一判断）：当前数据量下 `ORDER BY embedding <=> $1 LIMIT K`
- *   的 exact scan 足够，上了 ANN 反而要在"过滤后再排序"上做额外取舍。
+ * - `listing_visual_embeddings`：通过 HNSW 索引做两阶段召回，过滤窄/结果不足 `limit` 时回落精确查询。
+ */
+function toVisualExecRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[]
+  if (result && typeof result === 'object' && Array.isArray((result as { rows?: unknown }).rows)) {
+    return (result as { rows: T[] }).rows
+  }
+  return []
+}
+
+type VisualAnnRow = {
+  id: string
+  distance: number | string
+}
+
+/**
+ * 视觉 Top-K 召回（HNSW + iterative_scan 两阶段自适应）：
+ * 1. 先走单表 HNSW 索引（`listing_visual_embeddings_embedding_hnsw_idx`），对过采样候选复核封面新鲜度与结构化过滤；
+ * 2. 若过滤后仍不足 `limit` 条（无论因过滤窄、存量少还是 `iterative_scan` 触达 `hnsw.max_scan_tuples`），
+ *    一律回落精确查询以保证零漏召。
  */
 export async function topKSimilarListingsByVisual(
   db: Db,
   query: VisualSimilarQuery,
 ): Promise<VisualSimilarCandidate[]> {
+  if (query.limit <= 0) return []
   const vector = JSON.stringify(query.vector)
+  const overfetch = Math.max(query.limit * 2, 80)
+  const filterSql = query.filter ? sql`AND (${query.filter})` : sql``
+
+  const annRows = await db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL hnsw.iterative_scan = strict_order`)
+    const result = await tx.execute(sql`
+      WITH ann AS MATERIALIZED (
+        SELECT
+          ${listingVisualEmbeddings.listingId} AS id,
+          ${listingVisualEmbeddings.sourceObjectKey} AS source_object_key,
+          (${listingVisualEmbeddings.embedding} <=> ${vector}::vector) AS distance
+        FROM ${listingVisualEmbeddings}
+        WHERE ${listingVisualEmbeddings.model} = ${query.model}
+        ORDER BY ${listingVisualEmbeddings.embedding} <=> ${vector}::vector
+        FETCH FIRST ${sql.raw(String(overfetch))} ROWS WITH TIES
+      )
+      SELECT ${listings.id} AS id, ann.distance AS distance
+      FROM ann
+      INNER JOIN ${listings} ON ${listings.id} = ann.id
+      INNER JOIN ${listingImages}
+        ON ${listingImages.listingId} = ${listings.id} AND ${listingImages.sortOrder} = 0
+      WHERE ann.source_object_key = ${listingImages.objectKey}
+        ${filterSql}
+      ORDER BY ann.distance ASC, ${listings.id} ASC
+      LIMIT ${query.limit}
+    `)
+    return toVisualExecRows<VisualAnnRow>(result)
+  })
+
+  const matched = annRows.map((row) => ({ id: row.id, distance: Number(row.distance) }))
+  if (matched.length >= query.limit) {
+    return matched
+  }
 
   return db
     .select({
@@ -176,7 +228,7 @@ export async function topKSimilarListingsByVisual(
     .where(
       and(eq(listingVisualEmbeddings.model, query.model), freshVisualEmbedding(), query.filter),
     )
-    .orderBy(sql`${listingVisualEmbeddings.embedding} <=> ${vector}::vector`)
+    .orderBy(sql`${listingVisualEmbeddings.embedding} <=> ${vector}::vector`, asc(listings.id))
     .limit(query.limit)
 }
 

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import {
   check,
+  index,
   integer,
   pgTable,
   text,
@@ -83,6 +84,15 @@ export const embeddings = pgTable(
       .where(sql`${table.listingId} is not null`),
     uniqueIndex('embeddings_wish_id_model_uq')
       .on(table.wishId, table.model)
+      .where(sql`${table.wishId} is not null`),
+    // 商品 / 愿望分离的部分 HNSW 向量索引（vector_cosine_ops），配合 pgvector 0.8 iterative_scan。
+    index('embeddings_listing_embedding_hnsw_idx')
+      .using('hnsw', table.embedding.op('vector_cosine_ops'))
+      .with({ m: 16, ef_construction: 64 })
+      .where(sql`${table.listingId} is not null`),
+    index('embeddings_wish_embedding_hnsw_idx')
+      .using('hnsw', table.embedding.op('vector_cosine_ops'))
+      .with({ m: 16, ef_construction: 64 })
       .where(sql`${table.wishId} is not null`),
   ],
 )

@@ -108,6 +108,20 @@ export const listings = pgTable(
     index('listings_status_created_at_idx').on(table.status, table.createdAt),
     index('listings_category_price_cents_idx').on(table.category, table.priceCents),
     index('listings_seller_id_status_idx').on(table.sellerId, table.status),
+    // 公开出售 Feed / 分类召回部分索引：覆盖最热可见性谓词 + 游标排序键。
+    index('listings_active_sale_created_idx')
+      .on(table.createdAt, table.id)
+      .where(
+        sql`${table.status} = 'ACTIVE' AND ${table.moderationStatus} = 'APPROVED' AND ${table.listingType} = 'SALE'`,
+      ),
+    index('listings_active_sale_category_created_idx')
+      .on(table.category, table.createdAt, table.id)
+      .where(
+        sql`${table.status} = 'ACTIVE' AND ${table.moderationStatus} = 'APPROVED' AND ${table.listingType} = 'SALE'`,
+      ),
+    // 关键词 ILIKE 子串检索（pg_trgm GIN）：避免 title / description 全表扫描。
+    index('listings_title_trgm_gin_idx').using('gin', table.title.op('gin_trgm_ops')),
+    index('listings_description_trgm_gin_idx').using('gin', table.description.op('gin_trgm_ops')),
   ],
 )
 

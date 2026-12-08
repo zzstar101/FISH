@@ -10,6 +10,21 @@ export default defineAppConfig({
     'pages/profile/index',
   ],
   lazyCodeLoading: 'requiredComponents',
+  // 高频入口预下载下一跳分包，消除首次点进详情/搜索/会话/订单页时的分包拉取卡顿。
+  preloadRule: {
+    'pages/home/index': {
+      network: 'all',
+      packages: ['pkg-browse'],
+    },
+    'pages/chat/index': {
+      network: 'all',
+      packages: ['pkg-social'],
+    },
+    'pages/profile/index': {
+      network: 'all',
+      packages: ['pkg-trade', 'pkg-auth'],
+    },
+  },
   subPackages: [
     {
       root: 'pkg-growth',

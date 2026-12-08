@@ -92,6 +92,11 @@ type RequestOptions = {
    * 5s、凭证失效再各一次）。客户端先超时会让用户看到「网络异常」，而号码其实已经落库。
    */
   timeout?: number
+  /**
+   * 同一时刻完全相同的 GET 在途请求默认合并为一次网络往返（响应返回即清理，不做过期缓存）。
+   * 仅当明确需要同时并发发两笔独立 GET 时传 `false`。
+   */
+  dedupe?: boolean
 }
 
 /**
@@ -141,32 +146,39 @@ export function readResponseHeader(
   return undefined
 }
 
-/**
- * 发一次请求并返回**未解析**的响应体与响应头。
- *
- * 之所以不在这里 parse 成具体契约类型：每个域的形状不同（列表 / 详情 / 空 204），
- * 由各自的 `api.ts` 用对应 schema 收口，这里只负责传输、错误信封与登录态。
- */
-export async function apiRequestWithMeta(
-  path: string,
-  options: RequestOptions = {},
+const inflightGetRequests = new Map<string, Promise<ApiResponseMeta>>()
+
+function buildInflightGetKey(
+  epoch: number,
+  url: string,
+  cookie: string | undefined,
+  headers: Record<string, string> | undefined,
+  timeout: number,
+): string {
+  const extra = headers
+    ? Object.keys(headers)
+        .sort()
+        .map((k) => `${k}:${headers[k] ?? ''}`)
+        .join('\n')
+    : ''
+  return `${epoch}\0${url}\0${timeout}\0${cookie ?? ''}\0${extra}`
+}
+
+async function performRequestWithMeta(
+  url: string,
+  method: NonNullable<RequestOptions['method']>,
+  header: Record<string, string>,
+  cookie: string | undefined,
+  epoch: number,
+  options: RequestOptions,
 ): Promise<ApiResponseMeta> {
-  const header: Record<string, string> = {
-    ...options.headers,
-    'content-type': options.bodyContentType ?? 'application/json',
-  }
-  const cookie = sessionCookieHeader()
-  if (cookie) header.Cookie = cookie
-
-  // 记下发请求前的会话代次：回来时若已变化，说明用户在这次请求飞行途中退出了登录
-  const epoch = sessionEpoch()
-
   const response = await Taro.request({
-    url: `${API_BASE}${path}${buildQuery(options.query)}`,
-    method: options.method ?? 'GET',
+    url,
+    method,
     header,
     data: options.body === undefined ? undefined : options.body,
     timeout: options.timeout ?? REQUEST_TIMEOUT_MS,
+    enableHttp2: true,
   })
 
   // 登录成功会下发新的会话 cookie，这里接住并持久化。
@@ -207,6 +219,47 @@ export async function apiRequestWithMeta(
   }
 
   return { data: payload, headers }
+}
+
+/**
+ * 发一次请求并返回**未解析**的响应体与响应头。
+ *
+ * 之所以不在这里 parse 成具体契约类型：每个域的形状不同（列表 / 详情 / 空 204），
+ * 由各自的 `api.ts` 用对应 schema 收口，这里只负责传输、错误信封与登录态。
+ */
+export async function apiRequestWithMeta(
+  path: string,
+  options: RequestOptions = {},
+): Promise<ApiResponseMeta> {
+  const method = options.method ?? 'GET'
+  const url = `${API_BASE}${path}${buildQuery(options.query)}`
+  const header: Record<string, string> = {
+    ...options.headers,
+    'content-type': options.bodyContentType ?? 'application/json',
+  }
+  const cookie = sessionCookieHeader()
+  if (cookie) header.Cookie = cookie
+
+  // 记下发请求前的会话代次：回来时若已变化，说明用户在这次请求飞行途中退出了登录
+  const epoch = sessionEpoch()
+
+  const canDedupe = method === 'GET' && options.body === undefined && options.dedupe !== false
+  if (!canDedupe) {
+    return performRequestWithMeta(url, method, header, cookie, epoch, options)
+  }
+
+  const timeout = options.timeout ?? REQUEST_TIMEOUT_MS
+  const key = buildInflightGetKey(epoch, url, cookie, options.headers, timeout)
+  const existing = inflightGetRequests.get(key)
+  if (existing) return existing
+
+  const promise = performRequestWithMeta(url, method, header, cookie, epoch, options).finally(
+    () => {
+      inflightGetRequests.delete(key)
+    },
+  )
+  inflightGetRequests.set(key, promise)
+  return promise
 }
 
 /** 只关心响应体的调用方走这个；需要响应头的（推荐 Feed）走 `apiRequestWithMeta` */

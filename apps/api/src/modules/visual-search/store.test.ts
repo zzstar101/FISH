@@ -273,6 +273,30 @@ describe('createVisualSearchStore', () => {
     expect(Number(first.distance)).toBeLessThan(Number(second.distance))
   })
 
+  test('recall 在余弦距离完全并列时按 listing_id 升序稳定兜底（含精确回落路径）', async () => {
+    const model = uniqueModel('tie-break')
+    const query = vectorOf([1])
+
+    const a = await createListing()
+    const b = await createListing()
+    const c = await createListing()
+    const sorted = [a, b, c].sort()
+
+    // 故意按 id 倒序插入相同向量，确保结果顺序来自显式 ORDER BY (distance, id) 而非物理扫描序
+    for (const listingId of [...sorted].reverse()) {
+      const cover = await addCover(listingId)
+      await saveEmbedding({ listingId, model, sourceObjectKey: cover, embedding: query })
+    }
+
+    // 命中不足 limit 时走精确回落路径，仍严格按 listing_id 升序返回
+    const fallbackResult = await store.recall({ model, vector: query, limit: 10 })
+    expect(fallbackResult.map((row) => row.listingId)).toEqual(sorted)
+
+    // 命中达到 limit 时走 ANN 路径，边界并列同样按 listing_id 升序稳定截断
+    const annResult = await store.recall({ model, vector: query, limit: 2 })
+    expect(annResult.map((row) => row.listingId)).toEqual(sorted.slice(0, 2))
+  })
+
   test('recall 只召回 source_object_key 等于当前封面的向量行', async () => {
     const model = uniqueModel('freshness')
     const query = vectorOf([1])

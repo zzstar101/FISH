@@ -478,3 +478,137 @@ test('启动回收时同实体已有 PENDING 行：僵死行让位成 FAILED，�
     }
   })
 })
+
+test('并发领取：同实体存在就绪或运行中的 EMBED_LISTING 时 MATCH_LISTING 让位，不同实体照常并行', async () => {
+  const isolated = await scratchDb()
+  const listingA = newId()
+  const listingB = newId()
+  const embedA = newId()
+  const matchA = newId()
+  const matchB = newId()
+
+  await isolated.insert(jobs).values([
+    {
+      id: matchA,
+      type: 'MATCH_LISTING',
+      payload: jsonParam({ listingId: listingA }),
+      // 故意把 MATCH_LISTING 的 runAt 设得更早，验证它仍会等待同实体的就绪 EMBED_LISTING
+      runAt: new Date('2000-01-01T00:00:00Z'),
+    },
+    {
+      id: embedA,
+      type: 'EMBED_LISTING',
+      payload: jsonParam({ listingId: listingA }),
+      runAt: new Date('2000-01-01T00:00:01Z'),
+    },
+    {
+      id: matchB,
+      type: 'MATCH_LISTING',
+      payload: jsonParam({ listingId: listingB }),
+      runAt: new Date('2000-01-01T00:00:02Z'),
+    },
+  ])
+
+  const queue = createJobQueue(isolated, { handlers: {} })
+
+  try {
+    // 第一槽必须先领 EMBED_LISTING(A)
+    const first = await queue.claimNext()
+    expect(first?.id).toBe(embedA)
+
+    // EMBED_LISTING(A) 仍在 RUNNING 时，第二槽跳过 MATCH_LISTING(A)，并发领走不同实体的 MATCH_LISTING(B)
+    const second = await queue.claimNext()
+    expect(second?.id).toBe(matchB)
+
+    // 此时队列中只剩 MATCH_LISTING(A)，因 EMBED_LISTING(A) 仍在 RUNNING，第三槽拿到 null
+    expect(await queue.claimNext()).toBeNull()
+
+    // EMBED_LISTING(A) 完成后，MATCH_LISTING(A) 立刻解除阻塞被领走
+    await isolated
+      .update(jobs)
+      .set({ status: 'DONE', lockedAt: null })
+      .where(sql`${jobs.id} = ${embedA}`)
+    const third = await queue.claimNext()
+    expect(third?.id).toBe(matchA)
+  } finally {
+    await isolated.delete(jobs).where(sql`${jobs.id} IN (${embedA}, ${matchA}, ${matchB})`)
+  }
+})
+
+test('并发领取：同实体已有 RUNNING 的 MATCH_LISTING / MATCH_WISH 时新 PENDING MATCH_* 让位', async () => {
+  const isolated = await scratchDb()
+  const listingA = newId()
+  const listingB = newId()
+  const wishA = newId()
+  const runningMatchA = newId()
+  const pendingMatchA = newId()
+  const pendingMatchB = newId()
+  const runningWishA = newId()
+  const pendingWishA = newId()
+
+  await isolated.insert(jobs).values([
+    {
+      id: runningMatchA,
+      type: 'MATCH_LISTING',
+      status: 'RUNNING',
+      lockedAt: new Date(),
+      payload: jsonParam({ listingId: listingA }),
+      runAt: new Date('2000-01-01T00:00:00Z'),
+    },
+    {
+      id: pendingMatchA,
+      type: 'MATCH_LISTING',
+      status: 'PENDING',
+      payload: jsonParam({ listingId: listingA }),
+      runAt: new Date('2000-01-01T00:00:01Z'),
+    },
+    {
+      id: runningWishA,
+      type: 'MATCH_WISH',
+      status: 'RUNNING',
+      lockedAt: new Date(),
+      payload: jsonParam({ wishId: wishA }),
+      runAt: new Date('2000-01-01T00:00:00Z'),
+    },
+    {
+      id: pendingWishA,
+      type: 'MATCH_WISH',
+      status: 'PENDING',
+      payload: jsonParam({ wishId: wishA }),
+      runAt: new Date('2000-01-01T00:00:01Z'),
+    },
+    {
+      id: pendingMatchB,
+      type: 'MATCH_LISTING',
+      status: 'PENDING',
+      payload: jsonParam({ listingId: listingB }),
+      runAt: new Date('2000-01-01T00:00:02Z'),
+    },
+  ])
+
+  const queue = createJobQueue(isolated, { handlers: {} })
+
+  try {
+    // 跳过已有同实体 RUNNING 的 MATCH_LISTING(A) 与 MATCH_WISH(A)，直接领走不同实体的 MATCH_LISTING(B)
+    const first = await queue.claimNext()
+    expect(first?.id).toBe(pendingMatchB)
+
+    // 两项同实体 RUNNING 未结束前，不能并发领走新的 MATCH_*
+    expect(await queue.claimNext()).toBeNull()
+
+    // 旧 MATCH_* 结束后，新 PENDING MATCH_* 依次恢复可领
+    await isolated
+      .update(jobs)
+      .set({ status: 'DONE', lockedAt: null })
+      .where(sql`${jobs.id} IN (${runningMatchA}, ${runningWishA})`)
+
+    const nextIds = [await queue.claimNext(), await queue.claimNext()].map((j) => j?.id).sort()
+    expect(nextIds).toEqual([pendingMatchA, pendingWishA].sort())
+  } finally {
+    await isolated
+      .delete(jobs)
+      .where(
+        sql`${jobs.id} IN (${runningMatchA}, ${pendingMatchA}, ${pendingMatchB}, ${runningWishA}, ${pendingWishA})`,
+      )
+  }
+})

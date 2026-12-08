@@ -44,10 +44,16 @@ import {
   describeCreateConversationFailure,
 } from '@/features/chat/api'
 import { fetchFavoriteState, setFavorite } from '@/features/favorites/api'
-import { loadListingDetail } from '@/features/fetchers'
+import {
+  type ListingDetailExtras,
+  loadListingDetail,
+  loadListingDetailProgressive,
+  mergeListingDetailExtras,
+} from '@/features/fetchers'
 import { offlineListing } from '@/features/listing/api'
 import { fetchComments, postComment, postReply } from '@/features/listing/comments'
 import { requestSellEdit } from '@/features/listing/edit-target'
+import { listingPreviewCache } from '@/features/listing/preview-cache'
 // #567：买家侧底栏的已售出文案与卡片角标（#566）同一来源，页面不另写字面量
 import { buyerStatusNote } from '@/features/listing/status-mark'
 import { fetchListingMatches } from '@/features/match/api'
@@ -65,6 +71,7 @@ import { categoryLabel, conditionLabel } from '@/lib/listing-labels'
 import { formatAmount } from '@/lib/money'
 import { backButtonGeometry, readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError, isUnauthenticatedError } from '@/lib/request'
+import { sessionEpoch } from '@/lib/session'
 import type { ListingDetailView } from '@/mock/api'
 import type { MockComment, MockListing } from '@/mock/types'
 import {
@@ -370,6 +377,8 @@ export default function ListingDetail() {
 
   const [data, setData] = useState<ListingDetailView | null>(null)
   const [loadState, setLoadState] = useState<LoadState>('loading')
+  /** 已由服务端确证存在的商品 id（预览帧期间保持 null，避免对已删商品误报 DETAIL_VIEW）。 */
+  const [confirmedListingId, setConfirmedListingId] = useState<string | null>(null)
 
   /**
    * 右上角菜单转发：把这件商品分享给同学 / 群，卡片直达本页。冷启动直入时页面栈
@@ -576,7 +585,7 @@ export default function ListingDetail() {
    * 传的是**已经加载出来**的商品 id：商品不存在（`notFound`）或还没加载完时传 `null`，
    * 那时不发事件 —— 发一条指向不存在的商品只会被服务端按 `listing_not_found` 拒收。
    */
-  useListingDetailTracking(data?.listing.id ?? null, attribution)
+  useListingDetailTracking(confirmedListingId, attribution)
 
   const metrics = useMemo(() => readNavMetrics(), [])
   const backGeo = backButtonGeometry(metrics.capsuleHeight)
@@ -694,24 +703,40 @@ export default function ListingDetail() {
       })
   }
 
+  /** 将渐进补齐的卖家公开资料与同类推荐合并到当前详情，只在请求仍为最新世代时落屏。 */
+  const applyDetailExtras = (targetSeq: number, extras: ListingDetailExtras) => {
+    if (!isLatestLoad(targetSeq, loadSeqRef.current)) return
+    setData((prev) => (prev ? mergeListingDetailExtras(prev, extras) : prev))
+  }
+
   const load = () => {
     loadSeqRef.current += 1
     const seq = loadSeqRef.current
-    // 重试先清残留：上一轮的 notFound / failed 终态与旧数据不能带进新一轮加载（#121）
-    setData(null)
-    setLoadState('loading')
+    // 重试先清残留：上一轮的 notFound / failed 终态与旧数据不能带进新一轮加载（#121）。
+    // 若是从列表卡片点进来且有 0ms 瞬时预览，立即上屏封面/标题/价格跳过白屏骨架，
+    // 完整详情、留言与底部同类推荐在后台并发拉取并在落地时无缝替换。
+    const preview = listingPreviewCache.consume(id, String(sessionEpoch()))
+    setData(preview)
+    setConfirmedListingId(null)
+    setLoadState(preview ? 'ok' : 'loading')
+    // 留言与主详情 T=0 并行起飞：不再串行等待详情 + 同类推荐 + 卖家资料全部返回。
+    const commentsTask = loadComments(id, [])
     // 三态分明：`ok` 渲染详情、`notFound` 走空态（商品真不存在）、
     // `failed` 走错误态 —— 生产口径不退回 mock，拿演示商品顶上比空态更误导
-    void loadListingDetail(id).then(async (result) => {
+    void loadListingDetailProgressive(id).then(async (result) => {
       // 迟到的一轮不能盖掉最新一轮（判据 D：重试不接受陈旧响应）
       if (!isLatestLoad(seq, loadSeqRef.current)) return
       const view = result.status === 'ok' ? result.view : null
       setData(view)
+      setConfirmedListingId(view ? view.listing.id : null)
       setLoadState(result.status === 'ok' ? 'ok' : result.status)
-      // 详情一到就收骨架屏：留言是独立端点（#111），不能让它把商品本身的展示拖住。
-      // 留言异步加载（不等详情的终态）：失败不拖垮整页，也不丢掉已拿到的商品信息。
+      if (result.status === 'ok' && result.extrasPromise) {
+        void result.extrasPromise.then((extras) => applyDetailExtras(seq, extras))
+      }
+      // 详情一到就收骨架屏：留言是独立端点（#111），已与详情并行拉取，这里直接消费在途结果。
       if (view) {
-        const loaded = await loadComments(id, view.comments)
+        const loaded =
+          view.comments.length > 0 ? await loadComments(id, view.comments) : await commentsTask
         if (!isLatestLoad(seq, loadSeqRef.current)) return
         // 首次加载 / 重试：留言读失败仍展示兜底列表（既有口径），但分页游标只在**成功**
         // 读取时才收下 —— 失败时那个 `null` 不是「没有下一页」，是「不知道」。
@@ -744,11 +769,13 @@ export default function ListingDetail() {
     const baseIds = new Set(
       commentsRef.current.flatMap((node) => [node.id, ...node.replies.map((reply) => reply.id)]),
     )
+    const commentsTask = loadComments(id, [])
     void loadListingDetail(id).then(async (result) => {
       if (!isLatestLoad(seq, loadSeqRef.current)) return
       if (result.status !== 'ok') {
         if (result.status === 'notFound') {
           setData(null)
+          setConfirmedListingId(null)
           setLoadState('notFound')
           setComments([])
           setCommentsCursor(null)
@@ -759,8 +786,12 @@ export default function ListingDetail() {
         return
       }
       setData(result.view)
+      setConfirmedListingId(result.view.listing.id)
       setLoadState('ok')
-      const loaded = await loadComments(id, result.view.comments)
+      const loaded =
+        result.view.comments.length > 0
+          ? await loadComments(id, result.view.comments)
+          : await commentsTask
       if (!isLatestLoad(seq, loadSeqRef.current)) return
       // 留言读失败时**不落地**（#170 复查 N6）：保留已经显示出来的留言与游标，等下一次
       // 刷新重试。一次网络抖动不该把留言清空 —— 那和「服务端真的没有留言」是两回事。

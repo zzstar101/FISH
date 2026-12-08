@@ -60,6 +60,15 @@ import { findUserInterestProfile } from '@fish/db/user-interest-store'
 import type { LatencyRecorder } from '../../../observability/latency'
 import { type RecommendationIdentityInput, resolveRecommendationIdentity } from '../identity'
 import { readSessionInterest } from '../interest'
+import {
+  createGlobalRecallCache,
+  GLOBAL_EXPLORE_CACHE_CAP,
+  GLOBAL_POPULAR_CACHE_CAP,
+  type GlobalRecallCache,
+  type PopularSnapshot,
+  pickExploreFromSnapshot,
+  pickPopularFromSnapshot,
+} from './global-cache'
 import { mergeRecallCandidates } from './merge'
 import type {
   ChannelCandidate,
@@ -89,6 +98,13 @@ export type RecommendationRecallDeps = {
   clock?: () => Date
   /** 进程内延迟采样（#323 R6）；**可选**，只用于 pgvector 单次查询耗时。 */
   latency?: LatencyRecorder
+  /**
+   * 全站热门 / 探索池的进程内短 TTL 缓存时长（毫秒）；默认 0（关闭，供测试保持即时一致），
+   * 生产由 `apps/api/src/index.ts` 显式开启（如 30_000ms）。
+   */
+  globalCacheTtlMs?: number
+  /** 允许调用方注入共享缓存实例（便于测试单飞与 TTL 失效）。 */
+  globalCache?: GlobalRecallCache
 }
 
 export interface RecommendationRecall {
@@ -137,6 +153,8 @@ export async function enrichCandidateFeatures(
     interestVector: number[] | null
     model: string | null
     wishAvailable: boolean
+    /** 若本轮已拿到全站热门快照，直接 O(K) 查表，避免对候选集再扫一遍热度 SQL。 */
+    popularSnapshot?: PopularSnapshot | null
   },
 ): Promise<void> {
   const ids = input.candidates.map((candidate) => candidate.listingId)
@@ -177,6 +195,33 @@ export async function enrichCandidateFeatures(
 
   const popularity = async (): Promise<void> => {
     try {
+      const snapshot = input.popularSnapshot ?? null
+      if (snapshot !== null) {
+        const missingIds: string[] = []
+        for (const candidate of input.candidates) {
+          const cached = snapshot.byId.get(candidate.listingId)
+          if (cached !== undefined) {
+            candidate.popularity = cached
+          } else if (snapshot.truncated) {
+            missingIds.push(candidate.listingId)
+          } else {
+            candidate.popularity = 0
+          }
+        }
+        if (missingIds.length === 0) return
+        const rows = await findPopularRecallCandidates(deps.db, {
+          ...popularityInput(input.now, input.viewerUserId),
+          limit: missingIds.length,
+          listingIds: missingIds,
+        })
+        const scores = new Map(rows.map((row) => [row.listingId, row.popularity]))
+        for (const candidate of input.candidates) {
+          if (snapshot.byId.has(candidate.listingId)) continue
+          candidate.popularity = scores.get(candidate.listingId) ?? 0
+        }
+        return
+      }
+
       const rows = await findPopularRecallCandidates(deps.db, {
         ...popularityInput(input.now, input.viewerUserId),
         limit: ids.length,
@@ -234,6 +279,15 @@ function rankSessionCategories(weights: readonly SessionCategoryWeight[]): {
 }
 
 export function createRecommendationRecall(deps: RecommendationRecallDeps): RecommendationRecall {
+  const globalCache: GlobalRecallCache | null =
+    deps.globalCache ??
+    (deps.globalCacheTtlMs && deps.globalCacheTtlMs > 0
+      ? createGlobalRecallCache({
+          ttlMs: deps.globalCacheTtlMs,
+          now: () => (deps.clock?.() ?? new Date()).getTime(),
+        })
+      : null)
+
   return {
     async recall(input) {
       const now = deps.clock?.() ?? new Date()
@@ -249,187 +303,218 @@ export function createRecommendationRecall(deps: RecommendationRecallDeps): Reco
 
       let sessionVector: number[] | null = null
       let longTermVector: number[] | null = null
-      let sessionCategoryRows: SessionCategoryWeight[] = []
-      let interestReason: RecallDegradeReason | null =
-        identityReason ?? (model === null ? 'model_unavailable' : null)
-      let categoryReason: RecallDegradeReason | null = identityReason
+      let combined: number[] | null = null
+      let categoryAffinity = new Map<ListingCategory, number>()
+      let popularSnapshot: PopularSnapshot | null = null
 
-      // 会话类目权重是**纯 SQL**（不碰向量），所以只依赖身份、不依赖 embedding 模型：
-      // category 是 semantic 不可用时的兜底通道（Issue M2 的决定 1），把它一起锁在
-      // `model !== null` 后面会让"模型不可用"退化成"个性化全丢"。
-      if (identity !== null) {
-        try {
-          sessionCategoryRows = await findSessionCategoryWeights(deps.db, {
-            identity,
-            since: interestLookbackStart(now),
-            now,
-            limit: INTEREST_SESSION_MAX_ACTIONS,
-            zeroWeightEventTypes: INTEREST_ZERO_WEIGHT_EVENT_TYPES,
-            // **R2 的兴趣权重表**，不是 Popular 的热度表：会话类目兴趣描述的是"这个用户想看什么"
-            // （HIDE/QUICK_SKIP 是负向证据），而 Popular 描述的是"全站最近在火什么"。
-            weights: RecommendationEventTypeSchema.options.map((eventType) => ({
-              eventType,
-              weight: INTEREST_ACTION_WEIGHTS[eventType],
-            })),
-            halfLifeMs: INTEREST_HALF_LIFE_MS.session,
-          })
-        } catch (error) {
-          console.warn('[recommendation] 会话类目权重聚合失败，category 通道将降级：', error)
-          categoryReason = 'provider_error'
-        }
-      }
+      // 六路召回及其前置画像查询全部按依赖图并行起飞（每条支路内部兜住异常，单路失败不影响别路）：
+      // - fresh / popular / wish / explore 不依赖任何画像查询，T=0 立即并发执行；
+      // - category 支路只等会话类目权重；
+      // - semantic 支路并行读 session 向量与长期画像，合成后立即走 HNSW 检索。
+      const freshTask = runChannel('fresh', async () => {
+        const rows = await findFreshRecallCandidates(deps.db, {
+          limit: RECALL_CHANNEL_LIMITS.fresh,
+          viewerUserId,
+        })
+        return rows.map((row) => ({ listingId: row.listingId, score: null }))
+      })
 
-      // session 向量与长期画像都需要模型（前者要与商品向量比相似度，后者是按模型维度物化的缓存），
-      // 因此这两样锁在 `model !== null` 后面；category 通道不受此影响。
-      if (identity !== null && model !== null) {
-        try {
-          const session = await readSessionInterest(deps.db, { identity, model, now })
-          sessionVector = session.vector
-        } catch (error) {
-          console.warn('[recommendation] session 画像聚合失败，semantic 通道将降级：', error)
-          interestReason = 'provider_error'
-        }
-
-        if (identity.kind === 'user') {
-          try {
-            const profile = await findUserInterestProfile(deps.db, {
-              userId: identity.id,
-              model,
-            })
-            // R2 交接：`strategy_version` 只写不读，读取方（本模块）必须校验版本。
-            // 旧版本的行是"上一版权重算出来的方向"，拿它当现行画像会让版本升级静默失效。
-            longTermVector =
-              profile !== null && profile.strategyVersion === INTEREST_STRATEGY_VERSION
-                ? profile.embedding
-                : null
-          } catch (error) {
-            // 读取失败**不是**"这个用户没有画像"：报告原因必须与"真·无画像"区分开，否则
-            // R6 的通道分账会把一次数据库故障统计成冷启动。session 向量若可用，semantic 照常跑，
-            // `interestReason` 只在最终没有合成向量时才被当作降级原因。
-            console.warn('[recommendation] 长期画像读取失败，semantic 通道将只用 session：', error)
-            interestReason = 'provider_error'
+      const popularTask = runChannel('popular', async () => {
+        if (globalCache !== null) {
+          const snapshot = await globalCache.getPopular(() =>
+            findPopularRecallCandidates(deps.db, {
+              ...popularityInput(now, null),
+              limit: GLOBAL_POPULAR_CACHE_CAP,
+            }),
+          )
+          popularSnapshot = snapshot
+          const picked = pickPopularFromSnapshot(
+            snapshot,
+            viewerUserId,
+            RECALL_CHANNEL_LIMITS.popular,
+          )
+          if (picked !== null) {
+            return picked.map((row) => ({ listingId: row.listingId, score: row.popularity }))
           }
         }
-      }
-
-      let combined: number[] | null = null
-      try {
-        combined = combineInterestVectors({ session: sessionVector, longTerm: longTermVector })
-      } catch (error) {
-        console.warn(
-          '[recommendation] 兴趣合成失败（两路维度不一致？），semantic 通道将降级：',
-          error,
-        )
-        interestReason = 'provider_error'
-      }
-
-      const { ranking: categoryRanking, affinity: categoryAffinity } =
-        rankSessionCategories(sessionCategoryRows)
-
-      const channels: ChannelRecall[] = []
-
-      channels.push(
-        await runChannel('fresh', async () => {
-          const rows = await findFreshRecallCandidates(deps.db, {
-            limit: RECALL_CHANNEL_LIMITS.fresh,
-            viewerUserId,
-          })
-          return rows.map((row) => ({ listingId: row.listingId, score: null }))
-        }),
-      )
-
-      channels.push(
-        await runChannel('popular', async () => {
-          const rows = await findPopularRecallCandidates(deps.db, {
-            ...popularityInput(now, viewerUserId),
-            limit: RECALL_CHANNEL_LIMITS.popular,
-          })
-          return rows.map((row) => ({ listingId: row.listingId, score: row.popularity }))
-        }),
-      )
-
-      if (combined === null || model === null) {
-        channels.push({
-          channel: 'semantic',
-          candidates: [],
-          degradedReason: interestReason ?? 'no_profile',
+        const rows = await findPopularRecallCandidates(deps.db, {
+          ...popularityInput(now, viewerUserId),
+          limit: RECALL_CHANNEL_LIMITS.popular,
         })
-      } else {
-        const interestVector = combined
-        channels.push(
-          await runChannel('semantic', async () => {
-            // pgvector 检索的唯一入口（#323 R6）：失败也要采样——通道故障时
-            // 延迟分布里"没有样本"会被误读成"没查询"，而实际是查询超时/报错。
-            const startedAt = performance.now()
-            try {
-              const rows = await findSemanticRecallCandidates(deps.db, {
-                vector: interestVector,
-                model,
-                limit: RECALL_CHANNEL_LIMITS.semantic,
-                viewerUserId,
+        return rows.map((row) => ({ listingId: row.listingId, score: row.popularity }))
+      })
+
+      const wishTask: Promise<ChannelRecall> =
+        viewerUserId === null
+          ? Promise.resolve({ channel: 'wish', candidates: [], degradedReason: 'no_profile' })
+          : runChannel('wish', async () => {
+              const rows = await findWishRecallCandidates(deps.db, {
+                userId: viewerUserId,
+                limit: RECALL_CHANNEL_LIMITS.wish,
               })
-              return rows.map((row) => ({ listingId: row.listingId, score: row.semanticScore }))
-            } finally {
-              deps.latency?.observe('pgvector', performance.now() - startedAt)
-            }
-          }),
-        )
-      }
-
-      if (viewerUserId === null) {
-        // 愿望属于登录用户；匿名会话没有愿望可匹配，这是"该路本身空"，不是故障。
-        channels.push({ channel: 'wish', candidates: [], degradedReason: 'no_profile' })
-      } else {
-        const wishUserId = viewerUserId
-        channels.push(
-          await runChannel('wish', async () => {
-            const rows = await findWishRecallCandidates(deps.db, {
-              userId: wishUserId,
-              limit: RECALL_CHANNEL_LIMITS.wish,
+              return rows.map((row) => ({ listingId: row.listingId, score: row.wishScore }))
             })
-            return rows.map((row) => ({ listingId: row.listingId, score: row.wishScore }))
-          }),
-        )
-      }
 
-      if (categoryRanking.length === 0) {
-        channels.push({
-          channel: 'category',
-          candidates: [],
-          degradedReason: categoryReason ?? 'no_profile',
+      const exploreTask = runChannel('explore', async () => {
+        if (globalCache !== null) {
+          const snapshot = await globalCache.getExplore(() =>
+            findUnderexposedRecallCandidates(deps.db, {
+              limit: GLOBAL_EXPLORE_CACHE_CAP,
+              viewerUserId: null,
+              windowStart: exploreExposureWindowStart(now),
+              maxExposedIdentities: RECALL_EXPLORE_MAX_EXPOSED_IDENTITIES,
+            }),
+          )
+          const picked = pickExploreFromSnapshot(
+            snapshot,
+            viewerUserId,
+            RECALL_CHANNEL_LIMITS.explore,
+          )
+          if (picked !== null) {
+            return picked.map((row) => ({ listingId: row.listingId, score: null }))
+          }
+        }
+        const rows = await findUnderexposedRecallCandidates(deps.db, {
+          limit: RECALL_CHANNEL_LIMITS.explore,
+          viewerUserId,
+          windowStart: exploreExposureWindowStart(now),
+          maxExposedIdentities: RECALL_EXPLORE_MAX_EXPOSED_IDENTITIES,
         })
-      } else {
+        return rows.map((row) => ({ listingId: row.listingId, score: null }))
+      })
+
+      const categoryTask = (async (): Promise<ChannelRecall> => {
+        let sessionCategoryRows: SessionCategoryWeight[] = []
+        let categoryReason: RecallDegradeReason | null = identityReason
+        if (identity !== null) {
+          try {
+            sessionCategoryRows = await findSessionCategoryWeights(deps.db, {
+              identity,
+              since: interestLookbackStart(now),
+              now,
+              limit: INTEREST_SESSION_MAX_ACTIONS,
+              zeroWeightEventTypes: INTEREST_ZERO_WEIGHT_EVENT_TYPES,
+              weights: RecommendationEventTypeSchema.options.map((eventType) => ({
+                eventType,
+                weight: INTEREST_ACTION_WEIGHTS[eventType],
+              })),
+              halfLifeMs: INTEREST_HALF_LIFE_MS.session,
+            })
+          } catch (error) {
+            console.warn('[recommendation] 会话类目权重聚合失败，category 通道将降级：', error)
+            categoryReason = 'provider_error'
+          }
+        }
+
+        const { ranking: categoryRanking, affinity } = rankSessionCategories(sessionCategoryRows)
+        categoryAffinity = affinity
+
+        if (categoryRanking.length === 0) {
+          return {
+            channel: 'category',
+            candidates: [],
+            degradedReason: categoryReason ?? 'no_profile',
+          }
+        }
+
         const perCategoryLimit = Math.max(
           1,
           Math.ceil(RECALL_CHANNEL_LIMITS.category / categoryRanking.length),
         )
-        channels.push(
-          await runChannel('category', async () => {
-            const rows = await findCategoryRecallCandidates(deps.db, {
-              categories: categoryRanking.map((row) => row.category),
-              perCategoryLimit,
+        return runChannel('category', async () => {
+          const rows = await findCategoryRecallCandidates(deps.db, {
+            categories: categoryRanking.map((row) => row.category),
+            perCategoryLimit,
+            viewerUserId,
+          })
+          return rows
+            .slice(0, RECALL_CHANNEL_LIMITS.category)
+            .map((row) => ({ listingId: row.listingId, score: null }))
+        })
+      })()
+
+      const semanticTask = (async (): Promise<ChannelRecall> => {
+        let interestReason: RecallDegradeReason | null =
+          identityReason ?? (model === null ? 'model_unavailable' : null)
+
+        if (identity !== null && model !== null) {
+          const [sessionOutcome, longTermOutcome] = await Promise.all([
+            readSessionInterest(deps.db, { identity, model, now })
+              .then((res) => ({ ok: true as const, vector: res.vector }))
+              .catch((error) => {
+                console.warn('[recommendation] session 画像聚合失败，semantic 通道将降级：', error)
+                return { ok: false as const, vector: null }
+              }),
+            identity.kind === 'user'
+              ? findUserInterestProfile(deps.db, { userId: identity.id, model })
+                  .then((profile) => ({
+                    ok: true as const,
+                    vector:
+                      profile !== null && profile.strategyVersion === INTEREST_STRATEGY_VERSION
+                        ? profile.embedding
+                        : null,
+                  }))
+                  .catch((error) => {
+                    console.warn(
+                      '[recommendation] 长期画像读取失败，semantic 通道将只用 session：',
+                      error,
+                    )
+                    return { ok: false as const, vector: null }
+                  })
+              : Promise.resolve({ ok: true as const, vector: null }),
+          ])
+
+          if (!sessionOutcome.ok || !longTermOutcome.ok) {
+            interestReason = 'provider_error'
+          }
+          sessionVector = sessionOutcome.vector
+          longTermVector = longTermOutcome.vector
+        }
+
+        try {
+          combined = combineInterestVectors({ session: sessionVector, longTerm: longTermVector })
+        } catch (error) {
+          console.warn(
+            '[recommendation] 兴趣合成失败（两路维度不一致？），semantic 通道将降级：',
+            error,
+          )
+          interestReason = 'provider_error'
+        }
+
+        if (combined === null || model === null) {
+          return {
+            channel: 'semantic',
+            candidates: [],
+            degradedReason: interestReason ?? 'no_profile',
+          }
+        }
+
+        const interestVector = combined
+        return runChannel('semantic', async () => {
+          const startedAt = performance.now()
+          try {
+            const rows = await findSemanticRecallCandidates(deps.db, {
+              vector: interestVector,
+              model,
+              limit: RECALL_CHANNEL_LIMITS.semantic,
               viewerUserId,
             })
-            // 每个类目各自 limit，合计可能略超通道配额（`ceil`），在通道边界上截断。
-            return rows
-              .slice(0, RECALL_CHANNEL_LIMITS.category)
-              .map((row) => ({ listingId: row.listingId, score: null }))
-          }),
-        )
-      }
+            return rows.map((row) => ({ listingId: row.listingId, score: row.semanticScore }))
+          } finally {
+            deps.latency?.observe('pgvector', performance.now() - startedAt)
+          }
+        })
+      })()
 
-      // 探索池 = 最近 7 天曝光不足的可见商品（#524）。与身份无关：探索解决的是"商品没被看见"。
-      channels.push(
-        await runChannel('explore', async () => {
-          const rows = await findUnderexposedRecallCandidates(deps.db, {
-            limit: RECALL_CHANNEL_LIMITS.explore,
-            viewerUserId,
-            windowStart: exploreExposureWindowStart(now),
-            maxExposedIdentities: RECALL_EXPLORE_MAX_EXPOSED_IDENTITIES,
-          })
-          return rows.map((row) => ({ listingId: row.listingId, score: null }))
-        }),
-      )
+      const [fresh, popular, semantic, wish, category, explore] = await Promise.all([
+        freshTask,
+        popularTask,
+        semanticTask,
+        wishTask,
+        categoryTask,
+        exploreTask,
+      ])
+      const channels: ChannelRecall[] = [fresh, popular, semantic, wish, category, explore]
 
       const listingIds = [
         ...new Set(channels.flatMap((channel) => channel.candidates.map((row) => row.listingId))),
@@ -438,30 +523,47 @@ export function createRecommendationRecall(deps: RecommendationRecallDeps): Reco
       let mergeDegradedReason: RecallDegradeReason | null = null
       let visibilityFailed = false
       let visible: Awaited<ReturnType<typeof findVisibleListingRefs>> = []
-      if (listingIds.length > 0) {
-        try {
-          visible = await findVisibleListingRefs(deps.db, { listingIds, viewerUserId })
-        } catch (error) {
-          // 复核失败 = 拿不到"此刻可见"的真值。宁可整层返回空候选，也不把未经复核的候选交出去。
-          console.warn('[recommendation] 最终可见性复核失败，本次召回返回空候选：', error)
-          mergeDegradedReason = 'provider_error'
-          visibilityFailed = true
-        }
-      }
-
       // `null` = 未知（查询失败）；空 Map = 问过了确实没有。两者在排序层含义不同，别合并。
       let impressions: Map<string, number> | null = new Map<string, number>()
-      if (identity !== null && listingIds.length > 0 && !visibilityFailed) {
-        try {
-          const rows = await countListingImpressions(deps.db, { listingIds, identity })
-          for (const row of rows) impressions.set(row.listingId, row.count)
-        } catch (error) {
-          // 曝光计数失败 ⇒ 每条候选的 `alreadySeenCount` 都是**未知**（`null`），不是 0：
-          // "查询挂了"和"确实没重复曝光过"在排序层是两件事（R3 待办①）。整份计数置 null，
-          // merge 层据此透传。可见性不受影响，因此不清空候选。
-          console.warn('[recommendation] 曝光次数读取失败，alreadySeenCount 记为未知：', error)
-          impressions = null
+
+      if (listingIds.length > 0) {
+        const [visibleOutcome, impressionsOutcome] = await Promise.all([
+          findVisibleListingRefs(deps.db, { listingIds, viewerUserId })
+            .then((rows) => ({ ok: true as const, rows }))
+            .catch((error) => {
+              console.warn('[recommendation] 最终可见性复核失败，本次召回返回空候选：', error)
+              return {
+                ok: false as const,
+                rows: [] as Awaited<ReturnType<typeof findVisibleListingRefs>>,
+              }
+            }),
+          identity !== null
+            ? countListingImpressions(deps.db, { listingIds, identity })
+                .then((rows) => ({ ok: true as const, rows }))
+                .catch((error) => {
+                  console.warn(
+                    '[recommendation] 曝光次数读取失败，alreadySeenCount 记为未知：',
+                    error,
+                  )
+                  return { ok: false as const, rows: [] as { listingId: string; count: number }[] }
+                })
+            : Promise.resolve({
+                ok: true as const,
+                rows: [] as { listingId: string; count: number }[],
+              }),
+        ])
+
+        if (!visibleOutcome.ok) {
           mergeDegradedReason = 'provider_error'
+          visibilityFailed = true
+        } else {
+          visible = visibleOutcome.rows
+          if (!impressionsOutcome.ok) {
+            impressions = null
+            mergeDegradedReason = 'provider_error'
+          } else {
+            for (const row of impressionsOutcome.rows) impressions.set(row.listingId, row.count)
+          }
         }
       }
 
@@ -492,6 +594,7 @@ export function createRecommendationRecall(deps: RecommendationRecallDeps): Reco
         wishAvailable: channels.some(
           (channel) => channel.channel === 'wish' && channel.candidates.length > 0,
         ),
+        popularSnapshot,
       })
 
       const channelOutcomes: RecallChannelOutcome[] = channels.map((channel) => ({

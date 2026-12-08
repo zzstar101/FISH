@@ -5,16 +5,86 @@ import { users } from '@fish/db/schema/users'
 import { and, eq } from 'drizzle-orm'
 import { AuthError } from './errors'
 import { toMe } from './me'
-import type { Sessions } from './session'
+import { hashSessionToken, type Sessions } from './session'
 import { isUniqueViolation } from './unique'
 
-export function createAuthService(deps: { db: Db; sessions: Sessions }) {
+const VIEWER_CACHE_MAX_ENTRIES = 2048
+
+type CachedViewer = {
+  userId: string
+  viewer: { me: Me; accountStatus: AccountDeletionState }
+  expiresAt: number
+}
+
+export function createAuthService(deps: {
+  db: Db
+  sessions: Sessions
+  /**
+   * 进程内短 TTL 认证结果缓存（毫秒）；默认 0（关闭，保证测试即时一致），
+   * 生产由 `apps/api/src/index.ts` 开启并配合写路径主动失效。
+   */
+  viewerCacheTtlMs?: number
+  now?: () => number
+}) {
   const { db, sessions } = deps
+  const cacheTtlMs = deps.viewerCacheTtlMs ?? 0
+  const now = deps.now ?? (() => Date.now())
+  const viewerCache = new Map<string, CachedViewer>()
+  // 单调递增失效代次：任意 logout / invalidateUser / invalidateAll 都会推进代次，
+  // 正在飞行中的旧 loadViewer 读库返回时若发现代次已前进，绝不把陈旧快照写回缓存。
+  let invalidationGen = 0
+
+  function invalidateTokenHash(tokenHash: string): void {
+    invalidationGen += 1
+    viewerCache.delete(tokenHash)
+  }
+
+  function invalidateUser(userId: string): void {
+    invalidationGen += 1
+    if (viewerCache.size === 0) return
+    for (const [key, entry] of viewerCache) {
+      if (entry.userId === userId) viewerCache.delete(key)
+    }
+  }
+
+  function invalidateAll(): void {
+    invalidationGen += 1
+    viewerCache.clear()
+  }
+
+  function putCache(
+    tokenHash: string,
+    userId: string,
+    viewer: { me: Me; accountStatus: AccountDeletionState },
+    sessionExpiresAt: number,
+    lookupGen: number,
+  ): void {
+    if (cacheTtlMs <= 0 || lookupGen !== invalidationGen) return
+    const expiresAt = Math.min(now() + cacheTtlMs, sessionExpiresAt)
+    if (expiresAt <= now()) return
+    if (viewerCache.size >= VIEWER_CACHE_MAX_ENTRIES && !viewerCache.has(tokenHash)) {
+      const oldestKey = viewerCache.keys().next().value
+      if (oldestKey !== undefined) viewerCache.delete(oldestKey)
+    }
+    viewerCache.set(tokenHash, { userId, viewer, expiresAt })
+  }
 
   return {
     async logout(token: string | undefined): Promise<void> {
-      if (token) await sessions.revoke(token)
+      if (token) {
+        const tokenHash = hashSessionToken(token)
+        invalidateTokenHash(tokenHash)
+        try {
+          await sessions.revoke(token)
+        } finally {
+          // 撤销落库后再清并推进一次代次：堵住在 revoke 提交前起飞的并发 loadViewer 回填已撤销会话。
+          invalidateTokenHash(tokenHash)
+        }
+      }
     },
+
+    invalidateUser,
+    invalidateAll,
 
     /**
      * 认证守卫用：令牌 → 当前用户；无效、过期或**已注销**返回 null。
@@ -62,6 +132,7 @@ export function createAuthService(deps: { db: Db; sessions: Sessions }) {
           .set({ phone })
           .where(and(eq(users.id, userId), eq(users.accountStatus, 'ACTIVE')))
           .returning({ id: users.id })
+        if (updated.length > 0) invalidateUser(userId)
         return updated.length > 0
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -75,13 +146,32 @@ export function createAuthService(deps: { db: Db; sessions: Sessions }) {
   /**
    * 令牌 → 当前用户 + 账号状态（#464 的写拦截需要后者）。
    *
-   * 与 `loadMe` 共用同一次查询：守卫是**每个**已认证请求的必经之路，多查一次库是不可接受的
-   * 代价，而状态本来就在这一行上。`DELETED` 在这里被收窄掉（不可能是「当前登录者」），
-   * 于是两条入口 —— `requireAuth` 与匿名可读的 `resolveViewerId` —— 同时失效。
+   * 通过 `sessions.resolveWithUser` 单条 `INNER JOIN` 合并两次查库为一次；开启短 TTL 缓存时
+   * 命中直接返回内存对象（写操作与退出时同步失效）。`DELETED` 在这里被收窄掉。
    */
   async function loadViewer(
     token: string,
   ): Promise<{ me: Me; accountStatus: AccountDeletionState } | null> {
+    const tokenHash = cacheTtlMs > 0 ? hashSessionToken(token) : ''
+    if (cacheTtlMs > 0) {
+      const hit = viewerCache.get(tokenHash)
+      if (hit !== undefined) {
+        if (now() < hit.expiresAt) return hit.viewer
+        viewerCache.delete(tokenHash)
+      }
+    }
+
+    const lookupGen = invalidationGen
+    if (typeof sessions.resolveWithUser === 'function') {
+      const resolved = await sessions.resolveWithUser(token)
+      if (!resolved) return null
+      const row = resolved.user
+      if (row.accountStatus === 'DELETED') return null
+      const viewer = { me: toMe(row), accountStatus: row.accountStatus }
+      putCache(tokenHash, row.id, viewer, resolved.expiresAt.getTime(), lookupGen)
+      return viewer
+    }
+
     const session = await sessions.resolve(token)
     if (!session) return null
 
@@ -89,7 +179,9 @@ export function createAuthService(deps: { db: Db; sessions: Sessions }) {
     const row = rows[0]
     if (!row) return null
     if (row.accountStatus === 'DELETED') return null
-    return { me: toMe(row), accountStatus: row.accountStatus }
+    const viewer = { me: toMe(row), accountStatus: row.accountStatus }
+    putCache(tokenHash, row.id, viewer, Number.POSITIVE_INFINITY, lookupGen)
+    return viewer
   }
 }
 
