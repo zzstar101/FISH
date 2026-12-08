@@ -153,8 +153,7 @@ export type VisualSimilarQuery = {
  * 三个 join 都是必须的：
  * - `listings`：可见性过滤与"取卡片"的目标行；
  * - `listing_images`（`sort_order = 0`）：封面，同时提供新鲜度判据；
- * - 无 ANN 索引（与 #322 M2 同一判断）：当前数据量下 `ORDER BY embedding <=> $1 LIMIT K`
- *   的 exact scan 足够，上了 ANN 反而要在"过滤后再排序"上做额外取舍。
+ * - `listing_visual_embeddings`：通过 HNSW 索引做两阶段召回，过滤窄/结果不足 `limit` 时回落精确查询。
  */
 function toVisualExecRows<T>(result: unknown): T[] {
   if (Array.isArray(result)) return result as T[]
@@ -229,7 +228,7 @@ export async function topKSimilarListingsByVisual(
     .where(
       and(eq(listingVisualEmbeddings.model, query.model), freshVisualEmbedding(), query.filter),
     )
-    .orderBy(sql`${listingVisualEmbeddings.embedding} <=> ${vector}::vector`)
+    .orderBy(sql`${listingVisualEmbeddings.embedding} <=> ${vector}::vector`, asc(listings.id))
     .limit(query.limit)
 }
 
