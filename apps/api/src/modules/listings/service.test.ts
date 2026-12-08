@@ -2357,11 +2357,12 @@ describe('混合搜索接线与 relevance 游标', () => {
     await service.listFeed(null, feedQuery({ sort: 'relevance', limit: 1 }))
     expect(seenCriteria[2]?.sort).toBe('newest')
 
-    // 小数、负数、时间戳游标、缺少 mode 的价格游标用于 relevance 搜索时一律 422。
+    // 小数、负数、时间戳游标、缺少 mode/sort 的价格游标用于 relevance 搜索时一律 422。
     for (const badCursor of [
-      encodeCursor({ sortKey: 12.5, id: row1.id, mode: 'semantic' }),
-      encodeCursor({ sortKey: -1, id: row1.id, mode: 'semantic' }),
+      encodeCursor({ sortKey: 12.5, id: row1.id, mode: 'semantic', sort: 'relevance' }),
+      encodeCursor({ sortKey: -1, id: row1.id, mode: 'semantic', sort: 'relevance' }),
       encodeCursor({ sortKey: 16_000, id: row1.id }),
+      encodeCursor({ sortKey: 16_000, id: row1.id, mode: 'semantic' }),
       encodeCursor({ sortKey: CREATED_AT_CURSOR, id: row1.id }),
     ]) {
       const error = await expectServiceError(() =>
@@ -2371,7 +2372,7 @@ describe('混合搜索接线与 relevance 游标', () => {
       expect(error.code).toBe('VALIDATION_FAILED')
     }
 
-    // 带 mode 的 relevance 游标用于 priceAsc 同样 422。
+    // 带 sort=relevance 的游标用于 priceAsc 同样 422。
     const wrongSort = await expectServiceError(() =>
       service.listFeed(
         null,
@@ -2384,5 +2385,26 @@ describe('混合搜索接线与 relevance 游标', () => {
     )
     expect(wrongSort.status).toBe(422)
     expect(wrongSort.code).toBe('VALIDATION_FAILED')
+
+    // newest / price 搜索翻页同样锁定语义口径：语义页1后若上游失效，下一页报 422 而不是漏项。
+    const newestPage1 = await service.listFeed(
+      null,
+      feedQuery({ q: '自行车', sort: 'newest', limit: 1 }),
+    )
+    expect(newestPage1.nextCursor).not.toBeNull()
+    embedAvailable = false
+    const newestMismatch = await expectServiceError(() =>
+      service.listFeed(
+        null,
+        feedQuery({
+          q: '自行车',
+          sort: 'newest',
+          limit: 1,
+          cursor: newestPage1.nextCursor ?? undefined,
+        }),
+      ),
+    )
+    expect(newestMismatch.status).toBe(422)
+    expect(newestMismatch.code).toBe('VALIDATION_FAILED')
   })
 })

@@ -545,8 +545,13 @@ export function createListingService(deps: {
       }
 
       // 无搜索词时 `relevance` 没有相关度可算，统一退到 `newest`（游标口径同步对齐）。
-      const effectiveSort = query.sort === 'relevance' && !query.q ? 'newest' : query.sort
-      const cursor = decodeFeedCursor(query.cursor, effectiveSort)
+      const hasSearch = query.q !== undefined && query.q.length > 0
+      const effectiveSort = query.sort === 'relevance' && !hasSearch ? 'newest' : query.sort
+      const { cursor, searchMode: cursorSearchMode } = decodeFeedCursor(
+        query.cursor,
+        effectiveSort,
+        hasSearch,
+      )
       // 卖家查自己且未指定 status ⇒ 不按状态过滤（「我发布的」要包含 OFFLINE / RESERVED / SOLD）。
       // 公开 Feed 仍固定 ACTIVE（不传 status 时缺省）——不这样做就不能既满足
       // 「我发布的含 REVIEW」又不把全站 OFFLINE 商品泄露出去。
@@ -554,8 +559,9 @@ export function createListingService(deps: {
       const status = query.status ?? (ownSellerQuery ? undefined : ACTIVE)
 
       // 语义召回仅用于公开搜索（卖家查自己走纯字面，避免拉出审核中/下架商品的模糊联想）；
-      // 若翻页游标已锁定为 `lexical` 模式，后续页继续保持字面口径，避免跨页分值尺度切换导致重项/跳项。
-      const lockedLexicalPage = cursor?.kind === 'relevance' && cursor.mode === 'lexical'
+      // 若翻页游标已锁定为 `lexical` 模式（无论 relevance / newest / price），后续页继续保持字面口径，
+      // 避免跨页候选集或分值尺度切换导致重项/跳项。
+      const lockedLexicalPage = cursorSearchMode === 'lexical'
       const callerKey = viewerId
         ? `user:${viewerId}`
         : context?.clientIp
@@ -580,9 +586,9 @@ export function createListingService(deps: {
         }
       }
 
-      // 若上一页游标来自语义相关性排序，而当前页无法获得语义向量，绝不把字面分与语义游标硬比
-      // （两者量纲不同，必然重复/跳项）；显式报游标失效让调用方重新搜索。
-      if (cursor?.kind === 'relevance' && cursor.mode === 'semantic' && !semanticSearch) {
+      // 若上一页游标来自语义召回（含 relevance / newest / price），而当前页无法获得语义向量，
+      // 绝不拿切换后的候选集或字面分去比上一页游标；显式报游标失效让调用方重新搜索。
+      if (cursorSearchMode === 'semantic' && !semanticSearch) {
         throw invalidCursor('搜索分页游标已失效，请重新搜索')
       }
 
@@ -643,9 +649,10 @@ export function createListingService(deps: {
           ? encodeCursor({
               sortKey: cursorKeyOf(last, effectiveSort),
               id: last.listing.id,
-              ...(effectiveSort === 'relevance'
+              ...(hasSearch
                 ? { mode: semanticSearch ? ('semantic' as const) : ('lexical' as const) }
                 : {}),
+              ...(effectiveSort === 'relevance' ? { sort: 'relevance' as const } : {}),
             })
           : null
 
@@ -1166,19 +1173,28 @@ async function requireOwnEditable(
 function decodeFeedCursor(
   raw: string | undefined,
   sort: ListingFeedQuery['sort'],
-): FeedCursorKey | null {
-  if (raw === undefined) return null
+  hasSearch: boolean,
+): { cursor: FeedCursorKey | null; searchMode: 'semantic' | 'lexical' | undefined } {
+  if (raw === undefined) return { cursor: null, searchMode: undefined }
 
   const decoded = decodeCursor(raw)
   if (!decoded) throw invalidCursor()
+  if (!hasSearch && decoded.mode !== undefined) throw invalidCursor()
 
   if (sort === 'newest') {
     // 只接受我们自己生成的"微秒精度 UTC ISO"形态，且**值域**必须合法：
     // 否则 `::timestamptz` 转换失败又会变成 500（契约要求 422）。校验通过后原样传给 SQL 以保住微秒。
-    if (typeof decoded.sortKey !== 'string' || !isCursorTimestamp(decoded.sortKey)) {
+    if (
+      typeof decoded.sortKey !== 'string' ||
+      !isCursorTimestamp(decoded.sortKey) ||
+      decoded.sort !== undefined
+    ) {
       throw invalidCursor()
     }
-    return { kind: 'newest', createdAt: decoded.sortKey, id: decoded.id }
+    return {
+      cursor: { kind: 'newest', createdAt: decoded.sortKey, id: decoded.id },
+      searchMode: decoded.mode,
+    }
   }
 
   if (sort === 'relevance') {
@@ -1186,20 +1202,27 @@ function decodeFeedCursor(
       typeof decoded.sortKey !== 'number' ||
       !Number.isInteger(decoded.sortKey) ||
       decoded.sortKey < 0 ||
-      decoded.mode === undefined
+      decoded.mode === undefined ||
+      decoded.sort !== 'relevance'
     ) {
       throw invalidCursor()
     }
     return {
-      kind: 'relevance',
-      relevanceScore: decoded.sortKey,
-      id: decoded.id,
-      mode: decoded.mode,
+      cursor: {
+        kind: 'relevance',
+        relevanceScore: decoded.sortKey,
+        id: decoded.id,
+        mode: decoded.mode,
+      },
+      searchMode: decoded.mode,
     }
   }
 
-  if (typeof decoded.sortKey !== 'number' || decoded.mode !== undefined) throw invalidCursor()
-  return { kind: sort, priceCents: decoded.sortKey, id: decoded.id }
+  if (typeof decoded.sortKey !== 'number' || decoded.sort !== undefined) throw invalidCursor()
+  return {
+    cursor: { kind: sort, priceCents: decoded.sortKey, id: decoded.id },
+    searchMode: decoded.mode,
+  }
 }
 
 function invalidCursor(message = 'cursor 无效'): ListingServiceError {

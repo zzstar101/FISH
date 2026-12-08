@@ -24,8 +24,10 @@ export type RelevanceCursorMode = 'semantic' | 'lexical'
 export type FeedCursor = {
   sortKey: string | number
   id: string
-  /** 仅 `sort=relevance` 携带：锁定翻页期间的打分口径（语义 / 纯字面），防止跨页口径漂移。 */
+  /** 仅搜索翻页携带：锁定翻页期间的召回口径（语义 / 纯字面），防止跨页候选集或分值尺度漂移。 */
   mode?: RelevanceCursorMode
+  /** 仅 `sort=relevance` 携带：与价格游标（同样是数字 sortKey）彻底区分。 */
+  sort?: 'relevance'
 }
 
 /**
@@ -48,6 +50,7 @@ export function encodeCursor(cursor: FeedCursor): string {
     sortKey: cursor.sortKey,
     id: encodePublicId(PUBLIC_ID_PREFIX.listing, cursor.id),
     ...(cursor.mode !== undefined ? { mode: cursor.mode } : {}),
+    ...(cursor.sort !== undefined ? { sort: cursor.sort } : {}),
   }
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
 }
@@ -62,7 +65,7 @@ export function decodeCursor(raw: string): FeedCursor | null {
 
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
 
-  const { sortKey, id, mode } = parsed as Record<string, unknown>
+  const { sortKey, id, mode, sort } = parsed as Record<string, unknown>
   // Public cursor contains only lst_ IDs. Reject bare UUID and wrong prefixes before
   // decoding for the store's UUID column (invalid cursors must return 422, not SQL 500).
   if (!isPublicId(PUBLIC_ID_PREFIX.listing, id)) return null
@@ -73,10 +76,12 @@ export function decodeCursor(raw: string): FeedCursor | null {
   // NaN / Infinity 无法与 SQL 参数比较，必须在入口挡掉
   if (typeof sortKey === 'number' && !Number.isFinite(sortKey)) return null
   if (mode !== undefined && mode !== 'semantic' && mode !== 'lexical') return null
+  if (sort !== undefined && sort !== 'relevance') return null
 
   return {
     sortKey,
     id: decodePublicId(PUBLIC_ID_PREFIX.listing, id),
     ...(mode !== undefined ? { mode } : {}),
+    ...(sort !== undefined ? { sort } : {}),
   }
 }
