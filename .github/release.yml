@@ -1,0 +1,26 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - renovate
+      - dependabot
+  categories:
+    - title: ✨ 新功能
+      labels:
+        - feat
+        - enhancement
+        - feature
+    - title: 🐛 问题修复
+      labels:
+        - fix
+        - bug
+        - bugfix
+    - title: ⚡ 性能与体验优化
+      labels:
+        - perf
+        - ux
+        - polish
+    - title: 工程与维护
+      labels:
+        - "*"
