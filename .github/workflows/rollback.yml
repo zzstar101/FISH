@@ -79,19 +79,24 @@ jobs:
           echo "release_id=rb${RUN_ID}-${RUN_ATTEMPT}-${short_sha}" >> "$GITHUB_OUTPUT"
           echo "migrations_warning=${warning}" >> "$GITHUB_OUTPUT"
 
-      - name: Install dependencies & build PC Web
+      - name: Install dependencies & build PC Web + Source archive
+        env:
+          TARGET_SHA: ${{ steps.resolve.outputs.sha }}
         run: |
           set -euo pipefail
+          git archive --format=tar.gz -o "$RUNNER_TEMP/source.tar.gz" "$TARGET_SHA"
           bun install --frozen-lockfile
           bun run build:web-pc
           test -f apps/web-pc/dist/index.html
           tar -czf "$RUNNER_TEMP/web-pc.tar.gz" -C apps/web-pc/dist .
 
-      - name: Upload web-pc artifact
+      - name: Upload rollback bundle artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rollback-web-pc-dist
-          path: ${{ runner.temp }}/web-pc.tar.gz
+          name: rollback-bundle
+          path: |
+            ${{ runner.temp }}/source.tar.gz
+            ${{ runner.temp }}/web-pc.tar.gz
           retention-days: 3
 
   deploy-rollback:
@@ -108,10 +113,10 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - name: Download rollback web-pc artifact
+      - name: Download rollback bundle artifacts
         uses: actions/download-artifact@v4
         with:
-          name: rollback-web-pc-dist
+          name: rollback-bundle
           path: ${{ runner.temp }}
 
       - name: Setup restricted SSH key
@@ -138,6 +143,9 @@ jobs:
             -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"
             -i "$RUNNER_TEMP/deploy_key"
           )
+
+          ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
+            "stage-artifact source ${RELEASE_ID}" < "$RUNNER_TEMP/source.tar.gz"
 
           ssh "${ssh_opts[@]}" "fish-deploy@${PROD_SSH_HOST}" \
             "stage-artifact web-pc ${RELEASE_ID}" < "$RUNNER_TEMP/web-pc.tar.gz"

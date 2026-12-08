@@ -49,12 +49,12 @@ case "$cmd" in
 
   stage-artifact)
     if [ "${#args[@]}" -ne 3 ]; then
-      echo "[dispatch] 用法：stage-artifact <web-pc|miniapp> <release-id>" >&2
+      echo "[dispatch] 用法：stage-artifact <source|web-pc|miniapp> <release-id>" >&2
       exit 1
     fi
     kind="${args[1]}"
     release_id="${args[2]}"
-    if [[ "$kind" != "web-pc" && "$kind" != "miniapp" ]]; then
+    if [[ "$kind" != "source" && "$kind" != "web-pc" && "$kind" != "miniapp" ]]; then
       echo "[dispatch] 非法产物类型：$kind" >&2
       exit 1
     fi

@@ -168,11 +168,15 @@ cmd_deploy() {
   fi
 
   local web_pc_tar="${STAGE_ROOT}/${release_id}/web-pc.tar.gz"
+  local source_tar="${STAGE_ROOT}/${release_id}/source.tar.gz"
   if [ ! -f "$web_pc_tar" ]; then
     echo "[release-exec] 缺少预构建的 web-pc 产物：$web_pc_tar" >&2
     exit 1
   fi
   validate_tarball_paths "$web_pc_tar"
+  if [ -f "$source_tar" ]; then
+    validate_tarball_paths "$source_tar"
+  fi
 
   local short_sha="${sha:0:8}"
   local ts
@@ -182,35 +186,49 @@ cmd_deploy() {
     new_release="${new_release}-$$"
   fi
 
-  local switched="false"
+  DEPLOY_SWITCHED="false"
+  DEPLOY_NEW_RELEASE="$new_release"
   cleanup_on_failure() {
     local exit_code=$?
-    if [ "$exit_code" -ne 0 ] && [ "$switched" = "false" ] && [ -d "$new_release" ]; then
-      log "部署在切换前失败，清理半成品目录：$new_release（线上老版本未受影响）"
-      rm -rf "$new_release"
+    if [ "$exit_code" -ne 0 ] && [ "${DEPLOY_SWITCHED:-false}" = "false" ] && [ -n "${DEPLOY_NEW_RELEASE:-}" ] && [ -d "$DEPLOY_NEW_RELEASE" ]; then
+      log "部署在切换前失败，清理半成品目录：$DEPLOY_NEW_RELEASE（线上老版本未受影响）"
+      rm -rf "$DEPLOY_NEW_RELEASE"
     fi
   }
   trap cleanup_on_failure EXIT
 
-  log "1/7 拉取代码并校验 Commit ${short_sha}"
-  if ! sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
-    sudo -u fish -H git -C "$REPO_DIR" fetch --no-tags origin "$sha" \
-      || sudo -u fish -H git -C "$REPO_DIR" fetch --no-tags origin main
-  fi
-  if ! sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
-    echo "[release-exec] 仓库中找不到目标提交：$sha" >&2
-    exit 1
-  fi
-
   local prev_sha
   prev_sha="$(read_current_commit)"
+
+  if [ -f "$source_tar" ]; then
+    log "1/7 使用 CI 推送的干净源码包展开 ${short_sha}（生产机零 GitHub 外网依赖）"
+    log "2/7 展开干净发布目录：$new_release"
+    install -d -m 755 -o fish -g fish "$new_release"
+    tar -xzf "$source_tar" -C "$new_release"
+    chown -R fish:fish "$new_release"
+  else
+    log "1/7 拉取代码并校验 Commit ${short_sha}"
+    if ! sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
+      sudo -u fish -H git -C "$REPO_DIR" fetch --no-tags origin "$sha" \
+        || sudo -u fish -H git -C "$REPO_DIR" fetch --no-tags origin main
+    fi
+    if ! sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
+      echo "[release-exec] 仓库中找不到目标提交：$sha" >&2
+      exit 1
+    fi
+
+    log "2/7 展开干净发布目录：$new_release"
+    install -d -m 755 -o fish -g fish "$new_release"
+    sudo -u fish -H bash -o pipefail -c \
+      "git -C '$REPO_DIR' archive '$sha' | tar -xf - -C '$new_release'"
+  fi
 
   # 检查一次性校园成长回填切流约束（与历史部署手册口径一致，放在停服之前拦截）
   local growth_backfill_rel="packages/db/src/backfill-growth.ts"
   local growth_cutoff_file="${GROWTH_STATE}/growth-cutover"
   local growth_done_file="${GROWTH_STATE}/growth-backfilled"
   local growth_cutover=""
-  if sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}:${growth_backfill_rel}" 2>/dev/null; then
+  if [ -f "${new_release}/${growth_backfill_rel}" ]; then
     if [ -f "$growth_done_file" ]; then
       :
     elif [ -f "$growth_cutoff_file" ]; then
@@ -226,16 +244,12 @@ cmd_deploy() {
       tmp_cutoff="$(mktemp "${GROWTH_STATE}/.growth-cutover.XXXXXX")"
       printf '%s\n' "$growth_cutover" > "$tmp_cutoff"
       mv "$tmp_cutoff" "$growth_cutoff_file"
-    elif [ -n "$prev_sha" ] && ! sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${prev_sha}:${growth_backfill_rel}" 2>/dev/null; then
+    elif [ ! -f "${CURRENT_LINK}/${growth_backfill_rel}" ]; then
       echo "[release-exec] 首次启用校园成长记账，请先停写获取数据库时间并传入 growth_cutover" >&2
       exit 1
     fi
   fi
 
-  log "2/7 展开干净发布目录：$new_release"
-  install -d -m 755 -o fish -g fish "$new_release"
-  sudo -u fish -H bash -o pipefail -c \
-    "git -C '$REPO_DIR' archive '$sha' | tar -xf - -C '$new_release'"
   ln -sfn "$SHARED_ENV" "${new_release}/.env"
 
   # 写入运行时版本元信息（供 API GET /health 注入真实 version+sha）
@@ -280,7 +294,9 @@ cmd_deploy() {
 
   # 检测相对线上当前版本是否有新 SQL 迁移，如有则自动做发版前本地备份
   local need_backup="$backup_db"
-  if [ "$need_backup" != "true" ] && [ -n "$prev_sha" ] && [ "$prev_sha" != "$sha" ]; then
+  if [ "$need_backup" != "true" ] && [ -n "$prev_sha" ] && [ "$prev_sha" != "$sha" ] \
+    && sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${prev_sha}^{commit}" 2>/dev/null \
+    && sudo -u fish -H git -C "$REPO_DIR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
     local migration_diff
     migration_diff="$(sudo -u fish -H git -C "$REPO_DIR" diff --name-only "$prev_sha" "$sha" -- 'packages/db/src/migrations/*.sql' || true)"
     if [ -n "$migration_diff" ]; then
@@ -324,7 +340,7 @@ cmd_deploy() {
   fi
 
   ln -sfn "$new_release" "$CURRENT_LINK"
-  switched="true"
+  DEPLOY_SWITCHED="true"
 
   install -d -m 755 "$WEB_PC_ROOT"
   rsync -a --delete "${new_release}/.web-pc-dist/" "${WEB_PC_ROOT}/"
@@ -392,7 +408,7 @@ cmd_deploy() {
     exit 1
   fi
 
-  rm -f "$web_pc_tar"
+  rm -f "$web_pc_tar" "$source_tar"
   rmdir "${STAGE_ROOT}/${release_id}" 2>/dev/null || true
   prune_old_releases
   trap - EXIT
