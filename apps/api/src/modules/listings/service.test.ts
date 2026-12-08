@@ -2194,3 +2194,217 @@ describe('文本审核 provider 接线（#228）', () => {
     expect(fake.calls).toHaveLength(3)
   })
 })
+
+describe('混合搜索接线与 relevance 游标', () => {
+  test('公开搜索调用 queryEmbedder 并透传 callerKey 与 semanticSearch；卖家查自己与纯标点不调上游', async () => {
+    const seenCriteria: FeedCriteria[] = []
+    const embeddedCalls: Array<{ q: string; callerKey: string | undefined }> = []
+    const sampleVector = [0.1, 0.2, 0.3]
+    const service = createListingService({
+      storage: fakeStorage(),
+      queryEmbedder: {
+        model: 'qwen3.7-text-embedding',
+        embedQuery: async (q, callerKey) => {
+          embeddedCalls.push({ q, callerKey })
+          return sampleVector
+        },
+      },
+      store: fakeStore({
+        listFeed: async (criteria) => {
+          seenCriteria.push(criteria)
+          return []
+        },
+      }),
+    })
+
+    await service.listFeed(null, feedQuery({ q: '自行车', sort: 'relevance' }), {
+      clientIp: '203.0.113.8',
+    })
+    await service.listFeed(SELLER_ID, feedQuery({ q: '自行车', sort: 'relevance' }))
+    await service.listFeed(SELLER_ID, feedQuery({ sellerId: SELLER_ID, q: '自行车' }))
+    await service.listFeed(null, feedQuery({ q: '%' }))
+
+    expect(embeddedCalls).toEqual([
+      { q: '自行车', callerKey: 'ip:203.0.113.8' },
+      { q: '自行车', callerKey: `user:${SELLER_ID}` },
+    ])
+    expect(seenCriteria[0]?.semanticSearch).toEqual({
+      model: 'qwen3.7-text-embedding',
+      vector: sampleVector,
+      minSimilarity: 0.46,
+    })
+    expect(seenCriteria[2]?.semanticSearch).toBeUndefined()
+    expect(seenCriteria[3]?.semanticSearch).toBeUndefined()
+  })
+
+  test('queryEmbedder 降级返回 null 时仍正常走字面搜索，且后续翻页锁定 lexical 口径不再切换', async () => {
+    const seenCriteria: FeedCriteria[] = []
+    let embedCalls = 0
+    let returnVector = false
+    const row1 = listingRow({ id: '01930000-0000-7000-8000-000000000031' })
+    const row2 = listingRow({ id: '01930000-0000-7000-8000-000000000032' })
+    const service = createListingService({
+      storage: fakeStorage(),
+      queryEmbedder: {
+        model: 'qwen3.7-text-embedding',
+        embedQuery: async () => {
+          embedCalls += 1
+          return returnVector ? [0.1, 0.2, 0.3] : null
+        },
+      },
+      store: fakeStore({
+        listFeed: async (criteria) => {
+          seenCriteria.push(criteria)
+          return [
+            { ...feedEntry(row1, null), relevanceScore: 200_000 },
+            { ...feedEntry(row2, null), relevanceScore: 100_000 },
+          ]
+        },
+      }),
+    })
+
+    const page1 = await service.listFeed(
+      null,
+      feedQuery({ q: '键盘', sort: 'relevance', limit: 1 }),
+    )
+    expect(page1.items).toHaveLength(1)
+    expect(page1.nextCursor).not.toBeNull()
+    expect(seenCriteria[0]?.semanticSearch).toBeUndefined()
+
+    // 即使上游随后恢复，带 lexical 游标翻页仍保持 lexical 口径，避免与语义分混排。
+    returnVector = true
+    await service.listFeed(
+      null,
+      feedQuery({
+        q: '键盘',
+        sort: 'relevance',
+        limit: 1,
+        cursor: page1.nextCursor ?? undefined,
+      }),
+    )
+    expect(embedCalls).toBe(1)
+    expect(seenCriteria[1]?.semanticSearch).toBeUndefined()
+    expect(seenCriteria[1]?.cursor).toEqual({
+      kind: 'relevance',
+      relevanceScore: 200_000,
+      id: row1.id,
+      mode: 'lexical',
+    })
+  })
+
+  test('relevance 排序使用带 mode 的整数游标；语义游标遇上游降级报 422；无 q 退回 newest；非法游标报 422', async () => {
+    const seenCriteria: FeedCriteria[] = []
+    let embedAvailable = true
+    const row1 = listingRow({ id: '01930000-0000-7000-8000-000000000021' })
+    const row2 = listingRow({ id: '01930000-0000-7000-8000-000000000022' })
+    const service = createListingService({
+      storage: fakeStorage(),
+      queryEmbedder: {
+        model: 'qwen3.7-text-embedding',
+        embedQuery: async () => (embedAvailable ? [0.1, 0.2, 0.3] : null),
+      },
+      store: fakeStore({
+        listFeed: async (criteria) => {
+          seenCriteria.push(criteria)
+          return [
+            { ...feedEntry(row1, null), relevanceScore: 514_305 },
+            { ...feedEntry(row2, null), relevanceScore: 505_871 },
+          ]
+        },
+      }),
+    })
+
+    const page1 = await service.listFeed(
+      null,
+      feedQuery({ q: '自行车', sort: 'relevance', limit: 1 }),
+    )
+    expect(page1.nextCursor).not.toBeNull()
+
+    await service.listFeed(
+      null,
+      feedQuery({
+        q: '自行车',
+        sort: 'relevance',
+        limit: 1,
+        cursor: page1.nextCursor ?? undefined,
+      }),
+    )
+    expect(seenCriteria[1]?.cursor).toEqual({
+      kind: 'relevance',
+      relevanceScore: 514_305,
+      id: row1.id,
+      mode: 'semantic',
+    })
+
+    // 语义游标在下一页遇到向量化不可用时必须报 422，绝不拿字面分与语义游标硬比。
+    embedAvailable = false
+    const modeMismatch = await expectServiceError(() =>
+      service.listFeed(
+        null,
+        feedQuery({
+          q: '自行车',
+          sort: 'relevance',
+          limit: 1,
+          cursor: page1.nextCursor ?? undefined,
+        }),
+      ),
+    )
+    expect(modeMismatch.status).toBe(422)
+    expect(modeMismatch.code).toBe('VALIDATION_FAILED')
+    embedAvailable = true
+
+    // 无 q 时 relevance 自动退回 newest。
+    await service.listFeed(null, feedQuery({ sort: 'relevance', limit: 1 }))
+    expect(seenCriteria[2]?.sort).toBe('newest')
+
+    // 小数、负数、时间戳游标、缺少 mode/sort 的价格游标用于 relevance 搜索时一律 422。
+    for (const badCursor of [
+      encodeCursor({ sortKey: 12.5, id: row1.id, mode: 'semantic', sort: 'relevance' }),
+      encodeCursor({ sortKey: -1, id: row1.id, mode: 'semantic', sort: 'relevance' }),
+      encodeCursor({ sortKey: 16_000, id: row1.id }),
+      encodeCursor({ sortKey: 16_000, id: row1.id, mode: 'semantic' }),
+      encodeCursor({ sortKey: CREATED_AT_CURSOR, id: row1.id }),
+    ]) {
+      const error = await expectServiceError(() =>
+        service.listFeed(null, feedQuery({ q: '自行车', sort: 'relevance', cursor: badCursor })),
+      )
+      expect(error.status).toBe(422)
+      expect(error.code).toBe('VALIDATION_FAILED')
+    }
+
+    // 带 sort=relevance 的游标用于 priceAsc 同样 422。
+    const wrongSort = await expectServiceError(() =>
+      service.listFeed(
+        null,
+        feedQuery({
+          q: '自行车',
+          sort: 'priceAsc',
+          cursor: page1.nextCursor ?? undefined,
+        }),
+      ),
+    )
+    expect(wrongSort.status).toBe(422)
+    expect(wrongSort.code).toBe('VALIDATION_FAILED')
+
+    // newest / price 搜索翻页同样锁定语义口径：语义页1后若上游失效，下一页报 422 而不是漏项。
+    const newestPage1 = await service.listFeed(
+      null,
+      feedQuery({ q: '自行车', sort: 'newest', limit: 1 }),
+    )
+    expect(newestPage1.nextCursor).not.toBeNull()
+    embedAvailable = false
+    const newestMismatch = await expectServiceError(() =>
+      service.listFeed(
+        null,
+        feedQuery({
+          q: '自行车',
+          sort: 'newest',
+          limit: 1,
+          cursor: newestPage1.nextCursor ?? undefined,
+        }),
+      ),
+    )
+    expect(newestMismatch.status).toBe(422)
+    expect(newestMismatch.code).toBe('VALIDATION_FAILED')
+  })
+})

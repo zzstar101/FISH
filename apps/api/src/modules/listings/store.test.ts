@@ -2214,3 +2214,377 @@ describe('浏览量（近 30 天去重浏览人数）', () => {
     })
   })
 })
+
+describe('混合搜索（字面 + 语义向量召回 + 相关性排序）', () => {
+  const SEARCH_MODEL = 'qwen3.7-text-embedding-test'
+
+  /** 查询向量 = e0；构造与 e0 余弦相似度精确等于 `similarity` 的单位向量。 */
+  function queryAxisVector(): number[] {
+    return Array.from({ length: EMBEDDING_DIMENSIONS }, (_, index) => (index === 0 ? 1 : 0))
+  }
+
+  function vectorWithSimilarity(similarity: number): number[] {
+    const orthogonal = Math.sqrt(Math.max(0, 1 - similarity * similarity))
+    return Array.from({ length: EMBEDDING_DIMENSIONS }, (_, index) =>
+      index === 0 ? similarity : index === 1 ? orthogonal : 0,
+    )
+  }
+
+  async function seedListingWithEmbedding(input: {
+    sellerId: string
+    title: string
+    description: string
+    category: ListingCategory
+    priceCents: number
+    createdAt: Date
+    similarity?: number
+    model?: string
+    staleEmbedding?: boolean
+  }): Promise<string> {
+    const id = newId()
+    await db.insert(listings).values({
+      id,
+      listingNo: await reserveTestListingNo(db, id),
+      sellerId: input.sellerId,
+      title: input.title,
+      description: input.description,
+      priceCents: input.priceCents,
+      category: input.category,
+      condition: 'GOOD',
+      status: 'ACTIVE',
+      listingType: 'SALE',
+      createdAt: input.createdAt,
+      updatedAt: input.createdAt,
+    })
+    if (input.similarity !== undefined) {
+      const [row] = await db
+        .select({ updatedAt: listings.updatedAt })
+        .from(listings)
+        .where(eq(listings.id, id))
+      if (!row) throw new Error('测试商品未落库')
+      const sourceUpdatedAt = input.staleEmbedding
+        ? new Date(row.updatedAt.getTime() - 10_000)
+        : row.updatedAt
+      await saveEmbedding(db, {
+        entity: { kind: 'listing', id },
+        model: input.model ?? SEARCH_MODEL,
+        dimensions: EMBEDDING_DIMENSIONS,
+        contentHash: contentHashOf(
+          buildListingEmbeddingText({
+            title: input.title,
+            description: input.description,
+            category: input.category,
+          }),
+        ),
+        embedding: vectorWithSimilarity(input.similarity),
+        sourceUpdatedAt,
+      })
+    }
+    return id
+  }
+
+  test('搜「自行车」同时召回无字面命中的真车，并在 relevance 排序下把真车排在配件前面且翻页不重不漏', async () => {
+    await withSeller(async (sellerId) => {
+      const javaBike = await seedListingWithEmbedding({
+        sellerId,
+        title: 'JAVA佳沃 御夫座AURIGA（莹白款）',
+        description: '入门竞赛级铝合金公路车，碳纤维前叉，油压碟刹。',
+        category: 'TRANSPORT',
+        priceCents: 345600,
+        createdAt: new Date('2026-11-22T08:30:00.000Z'),
+        similarity: 0.52,
+      })
+      const meridaBike = await seedListingWithEmbedding({
+        sellerId,
+        title: '美利达勇士500d',
+        description: '9成新，骑行不受影响，适合日常代步或校内通勤。',
+        category: 'SPORTS',
+        priceCents: 55000,
+        createdAt: new Date('2026-11-21T15:10:00.000Z'),
+        similarity: 0.51,
+      })
+      const barTape = await seedListingWithEmbedding({
+        sellerId,
+        title: '公路自行车弯把缠胶带',
+        description: '只有一边 全新',
+        category: 'TRANSPORT',
+        priceCents: 200,
+        createdAt: new Date('2026-11-21T14:10:00.000Z'),
+        similarity: 0.49,
+      })
+      const chainOil = await seedListingWithEmbedding({
+        sellerId,
+        title: '微分子设备润滑油60ml 自行车链条门锁机械保养油',
+        description: '适合自行车链条、门锁、齿轮保养。',
+        category: 'SPORTS',
+        priceCents: 1200,
+        createdAt: new Date('2026-11-21T02:23:00.000Z'),
+        similarity: 0.45,
+      })
+      const umbrella = await seedListingWithEmbedding({
+        sellerId,
+        title: '雨伞',
+        description: '三折自动伞，防雨防晒。',
+        category: 'OTHER',
+        priceCents: 2000,
+        createdAt: new Date('2026-11-22T09:00:00.000Z'),
+        similarity: 0.36,
+      })
+
+      const semanticSearch = {
+        model: SEARCH_MODEL,
+        vector: queryAxisVector(),
+        minSimilarity: 0.46,
+      }
+
+      // 相关性排序：两辆真车高于配件，无关雨伞不召回。
+      const byRelevance = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: '自行车',
+        semanticSearch,
+      })
+      expect(byRelevance.map((entry) => entry.listing.id)).toEqual([
+        javaBike,
+        meridaBike,
+        barTape,
+        chainOil,
+      ])
+      expect(byRelevance.map((entry) => entry.listing.id)).not.toContain(umbrella)
+      expect(byRelevance.every((entry) => typeof entry.relevanceScore === 'number')).toBe(true)
+
+      // relevance 游标翻页（limit=2）：两页合并与全量完全一致，不重不漏。
+      const page1 = await store.listFeed({
+        limit: 2,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: '自行车',
+        semanticSearch,
+      })
+      expect(page1).toHaveLength(3)
+      const boundary = page1[1]
+      if (!boundary || boundary.relevanceScore === undefined) {
+        throw new Error('page1 缺少边界行或 relevanceScore')
+      }
+      const page2 = await store.listFeed({
+        limit: 2,
+        cursor: {
+          kind: 'relevance',
+          relevanceScore: boundary.relevanceScore,
+          id: boundary.listing.id,
+          mode: 'semantic',
+        },
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: '自行车',
+        semanticSearch,
+      })
+      expect([...page1.slice(0, 2), ...page2].map((entry) => entry.listing.id)).toEqual([
+        javaBike,
+        meridaBike,
+        barTape,
+        chainOil,
+      ])
+
+      // newest 排序同样走混合召回（兼容已上线小程序发 sort=newest）。
+      const byNewest = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'newest',
+        status: 'ACTIVE',
+        sellerId,
+        search: '自行车',
+        semanticSearch,
+      })
+      expect(byNewest.map((entry) => entry.listing.id)).toEqual([
+        javaBike,
+        meridaBike,
+        barTape,
+        chainOil,
+      ])
+
+      // 结构化筛选（category）仍是硬约束，不因语义召回被穿透。
+      const transportOnly = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        category: 'TRANSPORT',
+        search: '自行车',
+        semanticSearch,
+      })
+      expect(transportOnly.map((entry) => entry.listing.id)).toEqual([javaBike, barTape])
+    })
+  })
+
+  test('过期向量与异模型向量不参与语义召回；刚发布未算向量的字面中心语命中排在最前', async () => {
+    await withSeller(async (sellerId) => {
+      const freshMatch = await seedListingWithEmbedding({
+        sellerId,
+        title: 'JAVA佳沃公路车',
+        description: '碳纤维前叉',
+        category: 'TRANSPORT',
+        priceCents: 300000,
+        createdAt: new Date('2026-11-22T08:00:00.000Z'),
+        similarity: 0.52,
+      })
+      const staleEmbedding = await seedListingWithEmbedding({
+        sellerId,
+        title: '旧向量已编辑成桌游',
+        description: '内容已变更但向量未刷新',
+        category: 'OTHER',
+        priceCents: 5000,
+        createdAt: new Date('2026-11-22T07:00:00.000Z'),
+        similarity: 0.95,
+        staleEmbedding: true,
+      })
+      const otherModel = await seedListingWithEmbedding({
+        sellerId,
+        title: '异模型商品',
+        description: '属于旧向量空间',
+        category: 'OTHER',
+        priceCents: 5000,
+        createdAt: new Date('2026-11-22T06:00:00.000Z'),
+        similarity: 0.99,
+        model: 'old-embedding-model-v0',
+      })
+      const brandNewHeadNoun = await seedListingWithEmbedding({
+        sellerId,
+        title: '二手捷安特自行车',
+        description: '刚发布，worker 还没算完向量',
+        category: 'TRANSPORT',
+        priceCents: 80000,
+        createdAt: new Date('2026-11-22T09:00:00.000Z'),
+      })
+
+      const rows = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: '自行车',
+        semanticSearch: {
+          model: SEARCH_MODEL,
+          vector: queryAxisVector(),
+          minSimilarity: 0.46,
+        },
+      })
+
+      expect(rows.map((entry) => entry.listing.id)).toEqual([brandNewHeadNoun, freshMatch])
+      expect(rows.map((entry) => entry.listing.id)).not.toContain(staleEmbedding)
+      expect(rows.map((entry) => entry.listing.id)).not.toContain(otherModel)
+    })
+  })
+
+  test('空格分隔多词元在纯字面降级路径下要求全部词元命中 title 或 description', async () => {
+    await withSeller(async (sellerId) => {
+      const matched = await seedListingWithEmbedding({
+        sellerId,
+        title: '罗技 K380 蓝牙键盘',
+        description: '宿舍闲置出',
+        category: 'DIGITAL',
+        priceCents: 12000,
+        createdAt: new Date('2026-11-22T08:00:00.000Z'),
+      })
+      const onlyOneToken = await seedListingWithEmbedding({
+        sellerId,
+        title: '罗技无线鼠标',
+        description: '无线光学鼠标，成色很好',
+        category: 'DIGITAL',
+        priceCents: 9000,
+        createdAt: new Date('2026-11-22T08:01:00.000Z'),
+      })
+
+      const rows = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: '罗技 键盘',
+      })
+
+      expect(rows.map((entry) => entry.listing.id)).toEqual([matched])
+      expect(rows.map((entry) => entry.listing.id)).not.toContain(onlyOneToken)
+    })
+  })
+
+  test('超过 8 个空白分隔词元时不截断末尾词元，全部词元都参与字面约束', async () => {
+    await withSeller(async (sellerId) => {
+      const fullMatch = await seedListingWithEmbedding({
+        sellerId,
+        title: 't1 t2 t3 t4 t5 t6 t7 t8 t9 t10',
+        description: '完整包含全部十个词元',
+        category: 'OTHER',
+        priceCents: 1000,
+        createdAt: new Date('2026-11-22T08:00:00.000Z'),
+      })
+      const prefixOnly = await seedListingWithEmbedding({
+        sellerId,
+        title: 't1 t2 t3 t4 t5 t6 t7 t8',
+        description: '只包含前八个词元',
+        category: 'OTHER',
+        priceCents: 1000,
+        createdAt: new Date('2026-11-22T08:01:00.000Z'),
+      })
+
+      const rows = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: 't1 t2 t3 t4 t5 t6 t7 t8 t9 t10',
+      })
+
+      expect(rows.map((entry) => entry.listing.id)).toEqual([fullMatch])
+      expect(rows.map((entry) => entry.listing.id)).not.toContain(prefixOnly)
+    })
+  })
+
+  test('只改价格等非文本编辑同步推进向量版本号，不等待 worker 也不会从语义搜索中短暂消失', async () => {
+    await withSeller(async (sellerId) => {
+      const bike = await seedListingWithEmbedding({
+        sellerId,
+        title: '美利达勇士500d',
+        description: '9成新，骑行顺畅，适合日常通勤。',
+        category: 'SPORTS',
+        priceCents: 55000,
+        createdAt: new Date('2026-11-21T15:10:00.000Z'),
+        similarity: 0.51,
+      })
+
+      // 仅改价：不触及标题/描述/分类，updated_at 前进到新时间戳。
+      const updated = await store.updateListingAtomic({
+        id: bike,
+        sellerId,
+        apply: () => ({ kind: 'write' as const, fields: { priceCents: 52000 } }),
+      })
+      expect(updated).toEqual({ kind: 'updated' })
+
+      // 未运行 worker，立刻用语义搜「自行车」仍应命中该车。
+      const rows = await store.listFeed({
+        limit: 10,
+        cursor: null,
+        sort: 'relevance',
+        status: 'ACTIVE',
+        sellerId,
+        search: '自行车',
+        semanticSearch: {
+          model: SEARCH_MODEL,
+          vector: queryAxisVector(),
+          minSimilarity: 0.46,
+        },
+      })
+      expect(rows.map((entry) => entry.listing.id)).toEqual([bike])
+    })
+  })
+})

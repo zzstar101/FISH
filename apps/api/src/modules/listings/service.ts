@@ -34,6 +34,11 @@ import { isPublicListingKey, type MediaStorage } from '../uploads/storage'
 import type { ListingCardSeller } from './card'
 import { toListingCard } from './card'
 import { decodeCursor, encodeCursor, isCursorTimestamp } from './cursor'
+import {
+  hasSearchableToken,
+  type ListingQueryEmbedder,
+  SEARCH_SEMANTIC_MIN_SIMILARITY,
+} from './search-embedding'
 import type {
   FeedCursorKey,
   FeedEntry,
@@ -78,8 +83,17 @@ type ListingStatusValue = ListingRow['status']
 
 type ListingFeedCriteria = Omit<ListingFeedQuery, 'sellerId'> & { sellerId?: string }
 
+export type ListFeedContext = {
+  /** 匿名请求的可信客户端 IP，用于对语义搜索上游调用做单调用方限流。 */
+  clientIp?: string | null
+}
+
 export interface ListingService {
-  listFeed(viewerId: string | null, query: ListingFeedCriteria): Promise<ListingFeedResponse>
+  listFeed(
+    viewerId: string | null,
+    query: ListingFeedCriteria,
+    context?: ListFeedContext,
+  ): Promise<ListingFeedResponse>
   /**
    * 按 id 批量取**公开可见**的卡片（#323 R4 推荐 Feed 的读路径）。
    *
@@ -191,10 +205,15 @@ export function createListingService(deps: {
    * 缺省用**本地 provider**（复用同一份词表，与旧同步实现行为一致），生产由 env 保证不会落到 local。
    */
   moderationProvider?: ContentModerationProvider
+  /**
+   * 公开文本搜索的查询向量化器。提供且返回向量时启用「字面 + 语义」混合召回；
+   * 缺省或返回 `null`（stub / 上游抖动 / 纯标点）时无缝退回字面 `ILIKE`。
+   */
+  queryEmbedder?: ListingQueryEmbedder
   /** 可注入时钟：去重窗口的边界断言不需要 sleep。 */
   now?: () => Date
 }): ListingService {
-  const { store, storage } = deps
+  const { store, storage, queryEmbedder } = deps
   const mediaObjects = deps.mediaObjects ?? NO_CONFIRMED_IMAGES
   const pendingDeletions = deps.pendingImageDeletions ?? NO_PENDING_DELETIONS
   const legacyMediaDecisions: LegacyMediaAuditLookup =
@@ -509,7 +528,7 @@ export function createListingService(deps: {
   }
 
   return {
-    async listFeed(viewerId, query) {
+    async listFeed(viewerId, query, context) {
       // `status` 只在同时给 `sellerId` 时被 schema 接受；到这里还要确认查的是**自己**，
       // 否则任何人都能 `?status=SOLD` 拉全站已售商品（契约 §2.1）。
       if (query.sellerId !== undefined && query.sellerId !== viewerId) {
@@ -525,20 +544,62 @@ export function createListingService(deps: {
         ])
       }
 
-      const cursor = decodeFeedCursor(query.cursor, query.sort)
+      // 无搜索词时 `relevance` 没有相关度可算，统一退到 `newest`（游标口径同步对齐）。
+      const hasSearch = query.q !== undefined && query.q.length > 0
+      const effectiveSort = query.sort === 'relevance' && !hasSearch ? 'newest' : query.sort
+      const { cursor, searchMode: cursorSearchMode } = decodeFeedCursor(
+        query.cursor,
+        effectiveSort,
+        hasSearch,
+      )
       // 卖家查自己且未指定 status ⇒ 不按状态过滤（「我发布的」要包含 OFFLINE / RESERVED / SOLD）。
       // 公开 Feed 仍固定 ACTIVE（不传 status 时缺省）——不这样做就不能既满足
       // 「我发布的含 REVIEW」又不把全站 OFFLINE 商品泄露出去。
       const ownSellerQuery = query.sellerId !== undefined && query.sellerId === viewerId
       const status = query.status ?? (ownSellerQuery ? undefined : ACTIVE)
 
+      // 语义召回仅用于公开搜索（卖家查自己走纯字面，避免拉出审核中/下架商品的模糊联想）；
+      // 若翻页游标已锁定为 `lexical` 模式（无论 relevance / newest / price），后续页继续保持字面口径，
+      // 避免跨页候选集或分值尺度切换导致重项/跳项。
+      const lockedLexicalPage = cursorSearchMode === 'lexical'
+      const callerKey = viewerId
+        ? `user:${viewerId}`
+        : context?.clientIp
+          ? `ip:${context.clientIp}`
+          : 'ip:unattributed'
+
+      let semanticSearch: { model: string; vector: number[]; minSimilarity: number } | undefined
+      if (
+        !ownSellerQuery &&
+        !lockedLexicalPage &&
+        query.q &&
+        queryEmbedder &&
+        hasSearchableToken(query.q)
+      ) {
+        const vector = await queryEmbedder.embedQuery(query.q, callerKey)
+        if (vector !== null) {
+          semanticSearch = {
+            model: queryEmbedder.model,
+            vector,
+            minSimilarity: SEARCH_SEMANTIC_MIN_SIMILARITY,
+          }
+        }
+      }
+
+      // 若上一页游标来自语义召回（含 relevance / newest / price），而当前页无法获得语义向量，
+      // 绝不拿切换后的候选集或字面分去比上一页游标；显式报游标失效让调用方重新搜索。
+      if (cursorSearchMode === 'semantic' && !semanticSearch) {
+        throw invalidCursor('搜索分页游标已失效，请重新搜索')
+      }
+
       const rows = await store.listFeed({
         limit: query.limit,
         cursor,
-        sort: query.sort,
+        sort: effectiveSort,
         // `exactOptionalPropertyTypes`：字段声明为可选，不能显式传 undefined。
         ...(status ? { status } : {}),
         search: query.q,
+        ...(semanticSearch ? { semanticSearch } : {}),
         category: query.category,
         priceMinCents: query.priceMinCents,
         priceMaxCents: query.priceMaxCents,
@@ -585,7 +646,14 @@ export function createListingService(deps: {
       const last = page.at(-1)
       const nextCursor =
         hasMore && last
-          ? encodeCursor({ sortKey: cursorKeyOf(last, query.sort), id: last.listing.id })
+          ? encodeCursor({
+              sortKey: cursorKeyOf(last, effectiveSort),
+              id: last.listing.id,
+              ...(hasSearch
+                ? { mode: semanticSearch ? ('semantic' as const) : ('lexical' as const) }
+                : {}),
+              ...(effectiveSort === 'relevance' ? { sort: 'relevance' as const } : {}),
+            })
           : null
 
       return ListingFeedResponseSchema.parse({ items, nextCursor })
@@ -1105,32 +1173,65 @@ async function requireOwnEditable(
 function decodeFeedCursor(
   raw: string | undefined,
   sort: ListingFeedQuery['sort'],
-): FeedCursorKey | null {
-  if (raw === undefined) return null
+  hasSearch: boolean,
+): { cursor: FeedCursorKey | null; searchMode: 'semantic' | 'lexical' | undefined } {
+  if (raw === undefined) return { cursor: null, searchMode: undefined }
 
   const decoded = decodeCursor(raw)
   if (!decoded) throw invalidCursor()
+  if (!hasSearch && decoded.mode !== undefined) throw invalidCursor()
 
   if (sort === 'newest') {
     // 只接受我们自己生成的"微秒精度 UTC ISO"形态，且**值域**必须合法：
     // 否则 `::timestamptz` 转换失败又会变成 500（契约要求 422）。校验通过后原样传给 SQL 以保住微秒。
-    if (typeof decoded.sortKey !== 'string' || !isCursorTimestamp(decoded.sortKey)) {
+    if (
+      typeof decoded.sortKey !== 'string' ||
+      !isCursorTimestamp(decoded.sortKey) ||
+      decoded.sort !== undefined
+    ) {
       throw invalidCursor()
     }
-    return { kind: 'newest', createdAt: decoded.sortKey, id: decoded.id }
+    return {
+      cursor: { kind: 'newest', createdAt: decoded.sortKey, id: decoded.id },
+      searchMode: decoded.mode,
+    }
   }
 
-  if (typeof decoded.sortKey !== 'number') throw invalidCursor()
-  return { kind: sort, priceCents: decoded.sortKey, id: decoded.id }
+  if (sort === 'relevance') {
+    if (
+      typeof decoded.sortKey !== 'number' ||
+      !Number.isInteger(decoded.sortKey) ||
+      decoded.sortKey < 0 ||
+      decoded.mode === undefined ||
+      decoded.sort !== 'relevance'
+    ) {
+      throw invalidCursor()
+    }
+    return {
+      cursor: {
+        kind: 'relevance',
+        relevanceScore: decoded.sortKey,
+        id: decoded.id,
+        mode: decoded.mode,
+      },
+      searchMode: decoded.mode,
+    }
+  }
+
+  if (typeof decoded.sortKey !== 'number' || decoded.sort !== undefined) throw invalidCursor()
+  return {
+    cursor: { kind: sort, priceCents: decoded.sortKey, id: decoded.id },
+    searchMode: decoded.mode,
+  }
 }
 
-function invalidCursor(): ListingServiceError {
-  return new ListingServiceError(422, 'VALIDATION_FAILED', 'cursor 无效', [
-    { field: 'cursor', message: 'cursor 无效' },
-  ])
+function invalidCursor(message = 'cursor 无效'): ListingServiceError {
+  return new ListingServiceError(422, 'VALIDATION_FAILED', message, [{ field: 'cursor', message }])
 }
 
 function cursorKeyOf(entry: FeedEntry, sort: ListingFeedQuery['sort']): string | number {
-  // newest 用 store 给的微秒文本；priceAsc/priceDesc 用整数分（本来就无损）。
-  return sort === 'newest' ? entry.createdAtCursor : entry.listing.priceCents
+  if (sort === 'newest') return entry.createdAtCursor
+  if (sort === 'relevance') return entry.relevanceScore ?? 0
+  // priceAsc/priceDesc 用整数分（本来就无损）。
+  return entry.listing.priceCents
 }

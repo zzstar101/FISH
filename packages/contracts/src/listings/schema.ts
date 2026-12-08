@@ -458,13 +458,16 @@ export type ListingUpdateInput = z.infer<typeof ListingUpdateInputSchema>
 // 查询
 // ---------------------------------------------------------------------------
 
-export const ListingSortSchema = z.enum(['newest', 'priceAsc', 'priceDesc'])
+export const ListingSortSchema = z.enum(['newest', 'priceAsc', 'priceDesc', 'relevance'])
 
 export type ListingSort = z.infer<typeof ListingSortSchema>
 
 export const ListingFeedQuerySchema = z
   .strictObject({
-    /** 匹配范围 = `title` + `description`；用 ILIKE 还是 FTS 是实现细节，契约不约定。 */
+    /**
+     * 搜索关键词。公开列表下采用「字面匹配（title / description）+ 语义向量召回」混合检索；
+     * 语义上游不可用时自动降级回字面匹配。
+     */
     q: z.string().trim().min(1).max(50).optional(),
     category: ListingCategorySchema.optional(),
     priceMinCents: z.coerce.number().int().min(0).optional(),

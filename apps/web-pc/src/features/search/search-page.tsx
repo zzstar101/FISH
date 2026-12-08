@@ -25,10 +25,15 @@ import {
 import { NumberLookupPanel, NumberQueryHint } from './number-lookup-panel'
 import type { PcSearchParams } from './search-params'
 
-const SORT_OPTIONS: ReadonlyArray<{ value: ListingSort; label: string }> = [
+const BASE_SORT_OPTIONS: ReadonlyArray<{ value: ListingSort; label: string }> = [
   { value: 'newest', label: '最新发布' },
   { value: 'priceAsc', label: '价格从低到高' },
   { value: 'priceDesc', label: '价格从高到低' },
+]
+
+const SEARCH_SORT_OPTIONS: ReadonlyArray<{ value: ListingSort; label: string }> = [
+  { value: 'relevance', label: '综合相关' },
+  ...BASE_SORT_OPTIONS,
 ]
 
 const CATEGORY_OPTIONS = ListingCategorySchema.options.map((value) => ({
@@ -44,19 +49,27 @@ type SearchPatch = {
   free?: boolean | null
 }
 
-export function SearchPage({ q, category, free, sort = 'newest' }: PcSearchParams) {
+export function SearchPage({ q, category, free, sort }: PcSearchParams) {
   const navigate = useNavigate()
   const [draft, setDraft] = useState(q ?? '')
   // 输入分类三档（#382）：合法 12 位编号 → byNumber 精确查询（不发关键词请求）；
   // 像编号但不合法 → 关键词搜索 + 行内提示；其余 → 关键词搜索。
   const trimmedQ = q?.trim()
-  const isNumberQuery = trimmedQ !== undefined && trimmedQ !== '' && isListingNumberQuery(trimmedQ)
+  const hasKeyword = trimmedQ !== undefined && trimmedQ !== ''
+  const isNumberQuery = hasKeyword && isListingNumberQuery(trimmedQ)
+  // 带关键词时默认走综合相关（字面 + 语义混合排序）；无关键词浏览全部时走最新发布。
+  const effectiveSort: ListingSort = hasKeyword
+    ? (sort ?? 'relevance')
+    : sort === undefined || sort === 'relevance'
+      ? 'newest'
+      : sort
+  const sortOptions = hasKeyword ? SEARCH_SORT_OPTIONS : BASE_SORT_OPTIONS
   const numberHint = q === undefined ? null : numberQueryHint(q)
   const [numberLookup, setNumberLookup] = useState<NumberLookupPhase>({ kind: 'idle' })
   const [lookupNonce, setLookupNonce] = useState(0)
   // 编号查询期间把 q 从 filters 里拿掉：编号不进任何缓存 key（验收原文），关键词请求也已关停。
   const results = useListingSearch(
-    { q: isNumberQuery ? undefined : q, category, free, sort },
+    { q: isNumberQuery ? undefined : q, category, free, sort: effectiveSort },
     { enabled: !isNumberQuery },
   )
   const items = results.data?.pages.flatMap((page) => page.items) ?? []
@@ -110,7 +123,8 @@ export function SearchPage({ q, category, free, sort = 'newest' }: PcSearchParam
     const nextQ = next.q === undefined ? q : next.q.trim() || undefined
     const nextCategory = next.category === undefined ? category : (next.category ?? undefined)
     const nextFree = next.free === undefined ? free : (next.free ?? undefined)
-    const nextSort = next.sort ?? sort
+    const rawSort = next.sort === undefined ? sort : next.sort
+    const nextSort = nextQ === undefined && rawSort === 'relevance' ? undefined : rawSort
 
     void navigate({
       to: '/search',
@@ -214,7 +228,7 @@ export function SearchPage({ q, category, free, sort = 'newest' }: PcSearchParam
 
           <Select
             onValueChange={(value) => update({ sort: ListingSortSchema.parse(value) })}
-            value={sort}
+            value={effectiveSort}
           >
             <SelectTrigger
               aria-label="排序方式"
@@ -223,7 +237,7 @@ export function SearchPage({ q, category, free, sort = 'newest' }: PcSearchParam
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
-              {SORT_OPTIONS.map((option) => (
+              {sortOptions.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}
                 </SelectItem>
