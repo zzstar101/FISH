@@ -12,6 +12,10 @@ import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
 import NavBar from '@/components/nav-bar'
 import UserAvatar from '@/components/user-avatar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuth } from '@/features/auth/store'
 import { fetchBlockState, setBlock } from '@/features/blocks/api'
 import {
@@ -627,6 +631,7 @@ export default function UserHome() {
     if (followBusy || follow === null || !canFollow) return
     const key = followKey
     const next = !follow.following
+    if (next && !guardCampusVerified(authedUser, '关注用户')) return
     setFollowBusy(true)
     const run = cancellable(
       () => setFollow(userId, next),
@@ -640,6 +645,7 @@ export default function UserHome() {
       })
       .catch((error: unknown) => {
         if (followKeyRef.current !== key) return
+        if (handleCampusVerificationError(error, '关注用户')) return
         void Taro.showToast({
           title: isUnauthenticatedError(error) ? '登录已失效，请重新登录' : '操作失败，请重试',
           icon: 'none',

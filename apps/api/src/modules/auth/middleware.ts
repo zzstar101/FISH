@@ -6,6 +6,7 @@ import type { MiddlewareHandler } from 'hono'
 // 文案属于 account-deletion 域（那里也是判据的所在地）。两个执行点
 // （这里与 `account-deletion/optional-identity-guard.ts`）必须逐字一致，所以只留一份。
 import { ACCOUNT_DELETION_PENDING_MESSAGE } from '../account-deletion/write-policy'
+import { CAMPUS_VERIFICATION_REQUIRED_MESSAGE } from './campus-verification-policy'
 import type { AuthService } from './service'
 import type { SessionCookie } from './session'
 
@@ -29,6 +30,11 @@ export type AccountDeletionWriteGuard = (input: {
   path: string
   accountStatus: AccountDeletionState
 }) => boolean
+
+/**
+ * 未完成校园认证用户的写拦截判据（#797）：给「方法 + 路径」，回答「是否拒绝」。
+ */
+export type CampusVerificationWriteGuard = (input: { method: string; path: string }) => boolean
 
 /**
  * 认证守卫。按 CONTRIBUTING §2（Coast-87 段：「根路由由 zzstar101 统一接线」），
@@ -58,6 +64,11 @@ export function createRequireAuth(deps: {
    * 这是本单最容易犯、也最容易被「只测了注销态」的用例漏掉的错误。
    */
   accountDeletionWriteGuard?: AccountDeletionWriteGuard
+  /**
+   * #797：未完成校园认证（`authStatus === 'UNVERIFIED'`）的写拦截判据。
+   * 仅对已认证会话中的未认证用户生效，放在注销守卫之后执行。
+   */
+  campusVerificationWriteGuard?: CampusVerificationWriteGuard
 }): MiddlewareHandler<{ Variables: AuthVariables }> {
   return async (c, next) => {
     const token = deps.cookie.read(c)
@@ -84,6 +95,19 @@ export function createRequireAuth(deps: {
       // （`account-deletion/write-policy.ts` 的 `ACCOUNT_DELETION_PENDING_MESSAGE`），
       // 同一个状态在两条路径上不会给出两种说法。
       return c.json(errorBody('ACCOUNT_DELETION_PENDING', ACCOUNT_DELETION_PENDING_MESSAGE), 403)
+    }
+
+    if (
+      viewer.me.authStatus !== 'VERIFIED' &&
+      deps.campusVerificationWriteGuard?.({
+        method: c.req.method,
+        path: c.req.path,
+      })
+    ) {
+      return c.json(
+        errorBody('CAMPUS_VERIFICATION_REQUIRED', CAMPUS_VERIFICATION_REQUIRED_MESSAGE),
+        403,
+      )
     }
 
     await next()

@@ -37,8 +37,8 @@ export async function createTestUser(
     .values({
       nickname,
       role: options.role ?? 'USER',
-      authStatus: options.authStatus ?? 'UNVERIFIED',
-      ...(options.authStatus === 'VERIFIED' ? { verifiedAt: new Date() } : {}),
+      authStatus: options.authStatus ?? 'VERIFIED',
+      ...((options.authStatus ?? 'VERIFIED') === 'VERIFIED' ? { verifiedAt: new Date() } : {}),
       ...(options.accountStatus === undefined ? {} : { accountStatus: options.accountStatus }),
     })
     .returning({ id: users.id, uid: users.uid, nickname: users.nickname })

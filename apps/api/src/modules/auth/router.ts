@@ -26,7 +26,12 @@ import type { RestrictionGuard } from '../governance/guard'
 import { createWechatAccessTokenService, WechatPlatformError } from '../wechat/access-token'
 import { AuthError } from './errors'
 import { maskPhone } from './me'
-import { type AccountDeletionWriteGuard, type AuthVariables, createRequireAuth } from './middleware'
+import {
+  type AccountDeletionWriteGuard,
+  type AuthVariables,
+  type CampusVerificationWriteGuard,
+  createRequireAuth,
+} from './middleware'
 import { createScanTicketRateLimiter } from './scan-rate-limit'
 import { createScanTicketService } from './scan-service'
 import { createAuthService } from './service'
@@ -126,6 +131,10 @@ export function createAuthModule(options: {
    * 由 `app.ts` 从 account-deletion 域的 `write-policy` 接线；不传则不拦。
    */
   accountDeletionWriteGuard?: AccountDeletionWriteGuard
+  /**
+   * #797：未完成校园认证的写拦截判据，原样转交给 `requireAuth`。
+   */
+  campusVerificationWriteGuard?: CampusVerificationWriteGuard
   /** 进程内短 TTL 认证结果缓存时长（毫秒）；默认 0（关闭）。 */
   viewerCacheTtlMs?: number
 }) {
@@ -140,6 +149,7 @@ export function createAuthModule(options: {
     service,
     onAuthenticated: options.onAuthenticated,
     accountDeletionWriteGuard: options.accountDeletionWriteGuard,
+    campusVerificationWriteGuard: options.campusVerificationWriteGuard,
   })
   const wechatSessions = createSessions(options.db)
   // provider 只在 stub / live 下构造；off 下保持 null，两个入口在 handler 顶部显式 503。

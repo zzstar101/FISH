@@ -6,6 +6,10 @@ import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
 import NavBar from '@/components/nav-bar'
 import PhoneBindSheet from '@/components/phone-bind-sheet'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { isPhoneRequiredError, needsPhoneBeforePublish } from '@/features/auth/phone'
 import { useAuth } from '@/features/auth/store'
@@ -121,6 +125,7 @@ export default function WishPublish() {
 
     setErrors(next)
     if (next.keyword || next.budget) return
+    if (!guardCampusVerified(user, '发布许愿')) return
     // #514：没绑手机号就先弹绑定 sheet，不发 POST /wishes（许愿只有新建，没有编辑态）
     if (needsPhoneBeforePublish({ phoneBound: user?.phoneBound, editing: false })) {
       setPhoneSheetOpen(true)
@@ -150,6 +155,7 @@ export default function WishPublish() {
       markWishesDirty(created.id)
       back()
     } catch (error) {
+      if (handleCampusVerificationError(error, '发布许愿')) return
       // 端上 `phoneBound` 可能过期：以服务端 403 PHONE_REQUIRED 为准，弹绑定 sheet 而不是 toast
       if (isPhoneRequiredError(error)) {
         setPhoneSheetOpen(true)

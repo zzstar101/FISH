@@ -102,10 +102,23 @@ export async function seed(tx: SeedTx): Promise<void> {
   const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
 
   // #703：演示账号不再写学号/密码（列已删除）；uid 由数据库默认值生成，这里不传。
+  // #797：阿岚与小北默认已通过校园认证（用于本地联调发布/聊天/交易），橙子保留未认证（用于验证拦截引导）。
   await tx.insert(users).values([
-    { id: ids.sellerA, nickname: '阿岚', createdAt: lastWeek },
-    { id: ids.buyerB, nickname: '小北', createdAt: lastWeek },
-    { id: ids.buyerC, nickname: '橙子', createdAt: lastWeek },
+    {
+      id: ids.sellerA,
+      nickname: '阿岚',
+      authStatus: 'VERIFIED',
+      verifiedAt: lastWeek,
+      createdAt: lastWeek,
+    },
+    {
+      id: ids.buyerB,
+      nickname: '小北',
+      authStatus: 'VERIFIED',
+      verifiedAt: lastWeek,
+      createdAt: lastWeek,
+    },
+    { id: ids.buyerC, nickname: '橙子', authStatus: 'UNVERIFIED', createdAt: lastWeek },
   ])
 
   // #703：绑上固定 openid，本地 stub 登录才能用固定 code 登进演示账号。

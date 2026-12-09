@@ -13,6 +13,10 @@ import LoadError from '@/components/load-error'
 import PhoneBindSheet from '@/components/phone-bind-sheet'
 import TopBar from '@/components/top-bar'
 import { fetchListingDraft, fetchPolishCandidates } from '@/features/ai/api'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { isPhoneRequiredError, needsPhoneBeforePublish } from '@/features/auth/phone'
 import { useAuth } from '@/features/auth/store'
@@ -627,6 +631,7 @@ export default function Sell() {
 
   /** 服务端拒绝 → 字段级错误落位；认不出的字段不猜，退到整块提示条 */
   const handleSubmitError = (error: unknown) => {
+    if (handleCampusVerificationError(error, editing ? '修改商品' : '发布闲置')) return
     // 端上 `phoneBound` 可能过期（别的设备上解绑 / 会话里的 me 是旧的）：以服务端 403 为准
     if (isPhoneRequiredError(error)) {
       setPhoneSheetOpen(true)
@@ -680,6 +685,7 @@ export default function Sell() {
     }
     // 类型收窄：validateSellForm 已经挡下这两个分支
     if (priceCents === null || category === null) return
+    if (!guardCampusVerified(user, editing ? '修改商品' : '发布闲置')) return
     // #514：新建前没绑手机号就先弹绑定 sheet，不发 create（编辑已有商品服务端不挡，这里也不挡）
     if (needsPhoneBeforePublish({ phoneBound: user?.phoneBound, editing })) {
       setPhoneSheetOpen(true)
