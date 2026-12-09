@@ -81,7 +81,7 @@ beforeAll(async () => {
   owner = await createTestUser(db, { authStatus: 'VERIFIED' })
   renter = await createTestUser(db, { authStatus: 'VERIFIED' })
   otherRenter = await createTestUser(db, { authStatus: 'VERIFIED' })
-  stranger = await createTestUser(db)
+  stranger = await createTestUser(db, { authStatus: 'UNVERIFIED' })
 })
 
 afterAll(async () => {
@@ -383,7 +383,7 @@ test('申请幂等，服务端按日计费，严格限制输入和访问权限',
   const endpoint = routes.request(listing.publicId)
   const payload = application(2, 5)
   await expectError(await post(endpoint, undefined, payload), 401, 'UNAUTHENTICATED')
-  await expectError(await post(endpoint, stranger, payload), 403, 'RENTAL_NOT_ELIGIBLE')
+  await expectError(await post(endpoint, stranger, payload), 403, 'CAMPUS_VERIFICATION_REQUIRED')
   await expectError(await post(endpoint, owner, payload), 403, 'RENTAL_SELF_REQUEST')
   await expectError(
     await post(endpoint, renter, { ...payload, rentCents: 1 }),

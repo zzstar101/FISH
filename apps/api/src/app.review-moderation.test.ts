@@ -57,8 +57,8 @@ beforeAll(async () => {
   await db.execute(sql`
     INSERT INTO users (id, nickname, role, auth_status, verified_at)
     VALUES (${ADMIN_ID}, '评价图片审核员', 'ADMIN', 'VERIFIED', now()),
-           (${BUYER_ID}, '评价作者', 'USER', 'UNVERIFIED', NULL),
-           (${SELLER_ID}, '评价对象卖家', 'USER', 'UNVERIFIED', NULL)
+           (${BUYER_ID}, '评价作者', 'USER', 'VERIFIED', now()),
+           (${SELLER_ID}, '评价对象卖家', 'USER', 'VERIFIED', now())
   `)
 })
 

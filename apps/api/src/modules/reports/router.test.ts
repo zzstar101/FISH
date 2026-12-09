@@ -82,18 +82,21 @@ beforeAll(async () => {
     {
       id: REPORTER_ID,
       nickname: '举报人乙',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-09-02T00:00:00Z'),
       role: 'USER',
     },
     {
       id: SECOND_REPORTER_ID,
       nickname: '举报人丙',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-09-02T00:00:00Z'),
       role: 'USER',
     },
     {
       id: TARGET_USER_ID,
       nickname: '被举报用户丁',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-09-02T00:00:00Z'),
       role: 'USER',
     },

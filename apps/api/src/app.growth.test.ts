@@ -125,7 +125,7 @@ async function complete(id: string, buyerId: string, sellerId: string) {
 test('本人接口、并发签到和第 7 天奖励；账本按用户隔离并稳定翻页', async () => {
   expect((await request(GROWTH_ROUTES.overview)).status).toBe(401)
   expect((await request(GROWTH_ROUTES.ledger)).status).toBe(401)
-  const user = await createTestUser(db)
+  const user = await createTestUser(db, { authStatus: 'VERIFIED' })
   const other = await createTestUser(db, { authStatus: 'VERIFIED' })
   expect((await request(GROWTH_ROUTES.checkin, user, { userId: other.userId })).status).toBe(422)
   expect((await request(`${GROWTH_ROUTES.ledger}?cursor=invalid`, user)).status).toBe(422)
@@ -154,13 +154,13 @@ test('本人接口、并发签到和第 7 天奖励；账本按用户隔离并�
     streakBonusExp: 15,
     totalExp: 20,
     streakDays: 7,
-    tier: 1,
+    tier: 2,
   })
   const overview = GrowthOverviewSchema.parse(
     await (await request(GROWTH_ROUTES.overview, user)).json(),
   )
   expect(overview.checkin).toEqual({ checkedInToday: true, streakDays: 7, todayRewardExp: 20 })
-  expect(overview.lockedByVerification).toBe(true)
+  expect(overview.lockedByVerification).toBe(false)
   expect(overview.credit.fulfillmentRate).toBeNull()
   const profileDto = profileResponseSchema.parse(await (await request('/profile', user)).json())
   expect(profileDto.growth).toEqual(overview)
@@ -191,7 +191,7 @@ test('本人接口、并发签到和第 7 天奖励；账本按用户隔离并�
 })
 
 test('认证释放认证前累计 EXP，并在同一事务写入一次升阶通知', async () => {
-  const user = await createTestUser(db)
+  const user = await createTestUser(db, { authStatus: 'UNVERIFIED' })
   await db.transaction(async (tx) => {
     await applyExp(tx, await lockGrowthProfile(tx, user.userId), {
       sourceType: 'ADMIN_ADJUST',
@@ -294,8 +294,8 @@ test('同对手并发完成三笔只有两笔发 EXP，重复确认和取消不�
 })
 
 test('月限在上海月初重置，边界两侧的发奖时间保留微秒', async () => {
-  const buyer = await createTestUser(db)
-  const seller = await createTestUser(db)
+  const buyer = await createTestUser(db, { authStatus: 'UNVERIFIED' })
+  const seller = await createTestUser(db, { authStatus: 'UNVERIFIED' })
   await db.transaction(async (tx) => {
     const profile = await lockGrowthProfile(tx, buyer.userId)
     const before = await readGrowthClock(tx, '2026-08-31T15:59:59.999999Z')
@@ -387,8 +387,8 @@ test('历史回填保住一期等级，跳过上线后的成交，重跑与单�
 })
 
 test('旧评价图片的盘点、补审放行和人工屏蔽同步刷新好评样本', async () => {
-  const buyer = await createTestUser(db)
-  const seller = await createTestUser(db)
+  const buyer = await createTestUser(db, { authStatus: 'UNVERIFIED' })
+  const seller = await createTestUser(db, { authStatus: 'UNVERIFIED' })
   const moderator = await createTestUser(db, { role: 'ADMIN' })
   const objectKey = `reviews/${encodePublicId(PUBLIC_ID_PREFIX.user, buyer.userId)}/${encodePublicId(PUBLIC_ID_PREFIX.media, newId())}.png`
   for (const [rating, imageKeys] of [

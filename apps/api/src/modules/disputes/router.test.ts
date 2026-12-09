@@ -128,18 +128,21 @@ beforeAll(async () => {
     {
       id: BUYER_ID,
       nickname: '买家乙',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-09-02T00:00:00Z'),
       role: 'USER',
     },
     {
       id: SELLER_ID,
       nickname: '卖家丙',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-09-02T00:00:00Z'),
       role: 'USER',
     },
     {
       id: STRANGER_ID,
       nickname: '路人丁',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-09-02T00:00:00Z'),
       role: 'USER',
     },

@@ -109,6 +109,7 @@ beforeAll(async () => {
     {
       id: SELLER,
       nickname: '卖家',
+      authStatus: 'VERIFIED',
       // 已绑手机号：#514 的手机号门禁挂在治理守卫之前，未绑定会先回 403 PHONE_REQUIRED，
       // 下面「重新上架被挡 409」「受限后建商品 403 USER_RESTRICTED」就测不到治理本身了
       phone: '19900009903',
@@ -118,30 +119,35 @@ beforeAll(async () => {
     {
       id: OTHER,
       nickname: '另一位用户',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-10-01T00:00:00Z'),
       role: 'USER',
     },
     {
       id: ROLLBACK,
       nickname: '回滚用例用户',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-10-01T00:00:00Z'),
       role: 'USER',
     },
     {
       id: RESTRICTED,
       nickname: '媒体入口用例用户',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-10-01T00:00:00Z'),
       role: 'USER',
     },
     {
       id: EXPIRY,
       nickname: '到期用例用户',
+      authStatus: 'VERIFIED',
       createdAt: new Date('2026-10-01T00:00:00Z'),
       role: 'USER',
     },
     ...[LOCK_BAN, LOCK_LIFT, RACE_USER].map((id) => ({
       id,
       nickname: '跨锁到期用例用户',
+      authStatus: 'VERIFIED' as const,
       createdAt: new Date('2026-10-01T00:00:00Z'),
       role: 'USER' as const,
     })),
