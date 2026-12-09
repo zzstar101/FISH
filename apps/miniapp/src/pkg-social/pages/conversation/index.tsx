@@ -16,6 +16,7 @@ import LoadError from '@/components/load-error'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
 import UserAvatar from '@/components/user-avatar'
 import { CAMPUS_VERIFY_PAGE, needsCampusVerify } from '@/features/auth/campus-verify'
+import { guardCampusVerified } from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import {
@@ -4203,8 +4204,14 @@ export default function Conversation() {
   ) => {
     event.stopPropagation()
     if (action.kind === 'listing') return openListing()
-    if (action.kind === 'confirm') return confirmProposal(action.amountCents)
-    if (action.kind === 'reject') return declineProposal()
+    if (action.kind === 'confirm') {
+      if (!guardCampusVerified(me, '确认交易')) return
+      return confirmProposal(action.amountCents)
+    }
+    if (action.kind === 'reject') {
+      if (!guardCampusVerified(me, '拒绝交易提案')) return
+      return declineProposal()
+    }
     if (action.kind === 'code') return openMeetup(action.transactionId)
     if (action.kind === 'review') return openMeetup(action.transactionId)
     if (action.kind === 'reviews') return openMyReviews()

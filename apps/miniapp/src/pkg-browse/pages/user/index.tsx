@@ -729,6 +729,7 @@ export default function UserHome() {
       })
       .catch((error: unknown) => {
         if (blockKeyRef.current !== key) return
+        if (nextBlocked && handleCampusVerificationError(error, '拉黑用户')) return
         void Taro.showToast({
           title: isUnauthenticatedError(error)
             ? '登录已失效，请重新登录'
@@ -750,6 +751,7 @@ export default function UserHome() {
       runBlockWrite(key, false)
       return
     }
+    if (!guardCampusVerified(authedUser, '拉黑用户')) return
     void Taro.showModal({
       ...blockConfirmModal(profile?.nickname ?? '该用户'),
       cancelText: '取消',

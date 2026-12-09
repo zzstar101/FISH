@@ -329,6 +329,10 @@ export function CommentsSection({ listingId }: { listingId: string }) {
       void navigate({ to: '/login', search: { redirect: currentHref() } })
       return
     }
+    if (needsCampusVerify(me)) {
+      void navigate({ to: '/verify' })
+      return
+    }
     setReplyTo(commentId)
     setReplyDraft('')
     setReplyError(null)
@@ -442,7 +446,7 @@ export function CommentsSection({ listingId }: { listingId: string }) {
         <div className="mt-5 divide-y divide-line">
           {items.map((comment) => (
             <CommentRow
-              canReply={me !== null && !isInitializing && !hasAuthError}
+              canReply={me !== null && !needsCampusVerify(me) && !isInitializing && !hasAuthError}
               comment={comment}
               key={comment.id}
               onBeginReply={() => beginReply(comment.id)}
