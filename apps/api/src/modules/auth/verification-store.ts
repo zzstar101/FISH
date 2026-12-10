@@ -3,6 +3,7 @@ import { users } from '@fish/db/schema/users'
 import { campusEmailVerifications } from '@fish/db/schema/verifications'
 import { and, count, desc, eq, gte, isNull, ne } from 'drizzle-orm'
 import { recordCampusVerification } from '../growth/store'
+import { qualifyInvitationOnCampusVerified } from '../invitations/store'
 import type { VerificationCodeCodec } from './verification-provider'
 
 /**
@@ -327,6 +328,7 @@ export function createVerificationStore(db: Db): VerificationStore {
         .returning({ id: users.id })
       if (bound.length === 0) return 'ALREADY_VERIFIED'
       await recordCampusVerification(executor, userId)
+      await qualifyInvitationOnCampusVerified(executor, userId)
       return 'BOUND'
     },
 

@@ -38,6 +38,7 @@ export const ReviewModerationRecordIdSchema = publicIdSchema(
 export const LegacyMediaAuditItemIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.legacyMediaAuditItem)
 export const NativeAdSlotIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.nativeAdSlot)
 export const ExpLedgerIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.expLedger)
+export const InvitationIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.invitation)
 export const AuditLogIdSchema = publicIdSchema(PUBLIC_ID_PREFIX.auditLog)
 
 export type UserId = z.infer<typeof UserIdSchema>
@@ -63,4 +64,5 @@ export type WishModerationRecordId = z.infer<typeof WishModerationRecordIdSchema
 export type ProfileModerationRecordId = z.infer<typeof ProfileModerationRecordIdSchema>
 export type ReviewModerationRecordId = z.infer<typeof ReviewModerationRecordIdSchema>
 export type LegacyMediaAuditItemId = z.infer<typeof LegacyMediaAuditItemIdSchema>
+export type InvitationId = z.infer<typeof InvitationIdSchema>
 export type AuditLogId = z.infer<typeof AuditLogIdSchema>
