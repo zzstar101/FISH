@@ -581,6 +581,7 @@ export default function Sell() {
   }
 
   const pickImage = () => {
+    if (!guardCampusVerified(user, '上传商品图片')) return
     const remaining = MAX_LISTING_IMAGES - photos.length
     if (remaining <= 0) {
       toast(`最多上传 ${MAX_LISTING_IMAGES} 张图片`)
@@ -619,6 +620,7 @@ export default function Sell() {
   }
 
   const retryUpload = (photo: SelectedPhoto) => {
+    if (!guardCampusVerified(user, '上传商品图片')) return
     const ownerId = ownerRef.current
     if (!ownerId) return
     clearImagesError()
@@ -657,6 +659,7 @@ export default function Sell() {
 
   const submit = () => {
     if (submitting) return
+    if (!guardCampusVerified(user, editing ? '修改商品' : '发布闲置')) return
     // 选中即上传：还有没传完 / 传失败的图就先别提交，否则 create / 编辑都会缺图
     if (photos.some((photo) => photo.status === 'failed')) {
       toast('有图片上传失败，点缩略图上的「重传」')
@@ -685,7 +688,6 @@ export default function Sell() {
     }
     // 类型收窄：validateSellForm 已经挡下这两个分支
     if (priceCents === null || category === null) return
-    if (!guardCampusVerified(user, editing ? '修改商品' : '发布闲置')) return
     // #514：新建前没绑手机号就先弹绑定 sheet，不发 create（编辑已有商品服务端不挡，这里也不挡）
     if (needsPhoneBeforePublish({ phoneBound: user?.phoneBound, editing })) {
       setPhoneSheetOpen(true)
@@ -779,6 +781,10 @@ export default function Sell() {
    * 429 额外把入口按钮置灰倒计时 —— 不置灰的话用户会一直点，每次都吃一次拒绝。
    */
   const handlePolishFailure = (error: unknown) => {
+    if (handleCampusVerificationError(error, '使用 AI 润色')) {
+      setPolish({ phase: 'idle' })
+      return
+    }
     if (!isApiError(error)) {
       // 传输层失败 / 契约漂移。演示构建的传输层失败已在 `features/ai/api.ts` 换成 mock 响应，
       // 所以走到这里的都是「真失败」，必须显式报错。
@@ -814,6 +820,7 @@ export default function Sell() {
    * **失败不清空任何已填内容** —— 识别没有成功，就等于什么都没发生。
    */
   const handleDraftFailure = (error: unknown) => {
+    if (handleCampusVerificationError(error, '自动识别商品图片')) return
     if (!isApiError(error)) {
       toast('识别失败，请稍后再试')
       return
@@ -840,6 +847,7 @@ export default function Sell() {
    * 编辑态与新建态同一套取键顺序：原有图在前、本次新上传的在后，跳过没有键的图。
    */
   const openDraft = () => {
+    if (!guardCampusVerified(user, '自动识别商品图片')) return
     if (
       draft.phase === 'loading' ||
       cooldown !== null ||
@@ -922,6 +930,7 @@ export default function Sell() {
 
   /** 真正发请求。前置校验与守卫在 `openPolish`，失败态的「重试」直接进这里。 */
   const requestPolish = (selectedCategory: ListingCategory) => {
+    if (!guardCampusVerified(user, '使用 AI 润色')) return
     dropPolishRequest()
     const ownerId = ownerRef.current
     if (!ownerId) return
@@ -974,6 +983,7 @@ export default function Sell() {
    * 注定 422 的请求）。冷却中同样不可点。
    */
   const openPolish = () => {
+    if (!guardCampusVerified(user, '使用 AI 润色')) return
     if (polish.phase !== 'idle' || cooldown !== null) return
     const localError = polishPreconditionError({ title, description, category })
     if (localError) {

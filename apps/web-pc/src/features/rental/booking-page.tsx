@@ -6,6 +6,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { formatPrice } from '../../lib/format'
+import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { fetchRentalAvailability, requestRentalOrder } from './api'
 import { RENTAL_ENTRY_ENABLED } from './flag'
 import { useRentalDetail } from './queries'
@@ -76,6 +79,9 @@ export function RentalBookingPage({ listingId }: { listingId: string }) {
 
 function BookingForm({ listingId }: { listingId: string }) {
   const navigate = useNavigate()
+  const { me } = useAuth()
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<typeof me>(null)
+  const needsVerification = needsCampusVerify(me) || (me !== null && campusVerifyRequiredFor === me)
   const today = shanghaiRentalDate()
   const [startDate, setStartDate] = useState(today)
   const [endDateExclusive, setEndDateExclusive] = useState(addRentalDays(today, 1))
@@ -111,7 +117,8 @@ function BookingForm({ listingId }: { listingId: string }) {
     ) ?? []
 
   async function submit() {
-    if (submitting || !durationValid || conflictDates.length > 0 || !terms) return
+    if (needsVerification || submitting || !durationValid || conflictDates.length > 0 || !terms)
+      return
     setSubmitting(true)
     setError(null)
     try {
@@ -130,6 +137,11 @@ function BookingForm({ listingId }: { listingId: string }) {
         search: { role: 'renter' },
       })
     } catch (caught) {
+      if (isCampusVerificationRequiredError(caught)) {
+        setCampusVerifyRequiredFor(me)
+        setSubmitting(false)
+        return
+      }
       const code = (caught as { code?: unknown } | null)?.code
       setError(rentalErrorCopy(caught))
       setSubmitting(false)
@@ -206,18 +218,22 @@ function BookingForm({ listingId }: { listingId: string }) {
 
         <p className="text-ink-3 text-xs leading-relaxed">{RENTAL_DEPOSIT_NOTICE.full}</p>
         {error ? <p className="text-danger text-sm">{error}</p> : null}
-        <Button
-          disabled={
-            submitting ||
-            !durationValid ||
-            conflictDates.length > 0 ||
-            availability.isPending ||
-            availability.isError
-          }
-          onClick={() => void submit()}
-        >
-          {submitting ? '提交中…' : '提交预约申请'}
-        </Button>
+        {needsVerification ? (
+          <CampusVerifyNotice actionLabel="预约租赁" />
+        ) : (
+          <Button
+            disabled={
+              submitting ||
+              !durationValid ||
+              conflictDates.length > 0 ||
+              availability.isPending ||
+              availability.isError
+            }
+            onClick={() => void submit()}
+          >
+            {submitting ? '提交中…' : '提交预约申请'}
+          </Button>
+        )}
       </div>
     </div>
   )

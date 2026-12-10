@@ -1,5 +1,6 @@
 import type { Me } from '@fish/contracts/auth/user'
 
+export const CAMPUS_VERIFY_ACTION = '去进行学生认证'
 export const CAMPUS_VERIFY_PAGE = '/pkg-auth/pages/verify/index'
 
 /**
@@ -27,8 +28,8 @@ export function campusVerifyPromptContent(actionLabel: string): {
   cancelText: string
 } {
   return {
-    title: '需要校园认证',
-    content: `完成广应科校园邮箱认证后即可${actionLabel}，目前可继续浏览校内商品。`,
+    title: CAMPUS_VERIFY_ACTION,
+    content: `完成广应科校园邮箱认证后即可${actionLabel}。`,
     confirmText: '去认证',
     cancelText: '再逛逛',
   }

@@ -15,7 +15,11 @@ import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
 import UserAvatar from '@/components/user-avatar'
-import { CAMPUS_VERIFY_PAGE, needsCampusVerify } from '@/features/auth/campus-verify'
+import {
+  CAMPUS_VERIFY_ACTION,
+  CAMPUS_VERIFY_PAGE,
+  needsCampusVerify,
+} from '@/features/auth/campus-verify'
 import { guardCampusVerified } from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
@@ -4706,14 +4710,13 @@ export default function Conversation() {
       */}
       <View className="conv__bottom" style={bottomReserve.bottom}>
         {needsCampusVerify(me) ? (
-          <View
-            className="conv__bar"
-            style={{ justifyContent: 'center', alignItems: 'center', padding: '12px 16px' }}
-            onClick={() => void Taro.navigateTo({ url: CAMPUS_VERIFY_PAGE })}
-          >
-            <Text style={{ fontSize: '14px', color: '#2563EB', fontWeight: 500 }}>
-              完成校园认证后即可发送消息或发起交易 → 去认证
-            </Text>
+          <View className="conv__bar">
+            <Button
+              className="conv__verification-link"
+              onClick={() => void Taro.navigateTo({ url: CAMPUS_VERIFY_PAGE })}
+            >
+              {CAMPUS_VERIFY_ACTION}
+            </Button>
           </View>
         ) : (
           <View className="conv__bar" style={bottomReserve.bar}>

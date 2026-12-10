@@ -19,9 +19,9 @@ export function CampusVerifyNotice({
       <ShieldCheck />
       <AlertTitle>需要完成校园认证</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-        <span>完成广应科校园邮箱认证后即可{actionLabel}，目前可继续浏览校内商品。</span>
+        <span>完成广应科校园邮箱认证后即可{actionLabel}。</span>
         <Button asChild size="sm" variant="outline">
-          <Link to="/verify">去校园认证</Link>
+          <Link to="/verify">去进行学生认证</Link>
         </Button>
       </AlertDescription>
     </Alert>

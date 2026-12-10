@@ -29,7 +29,7 @@ describe('campus-verify helper (#797)', () => {
 
   test('campusVerifyPromptContent 包含操作名称', () => {
     const prompt = campusVerifyPromptContent('与卖家聊一聊')
-    assert.equal(prompt.title, '需要校园认证')
+    assert.equal(prompt.title, '去进行学生认证')
     assert.ok(prompt.content.includes('与卖家聊一聊'))
     assert.equal(prompt.confirmText, '去认证')
   })

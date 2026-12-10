@@ -10,6 +10,11 @@ import Taro, { useUnload } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import LoadError from '@/components/load-error'
 import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
+import { useAuth } from '@/features/auth/store'
+import {
   actOnRentalHandover,
   downloadRentalEvidence,
   fetchRentalHandover,
@@ -58,6 +63,7 @@ export default function RentalHandoverPanel({
   onChange: (handover: RentalHandover) => void
   onBusyChange: (busy: boolean) => void
 }) {
+  const { user } = useAuth()
   const [view, setView] = useState<RentalHandover | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -118,6 +124,7 @@ export default function RentalHandoverPanel({
       await action(isActive)
     } catch (failure) {
       if (!isActive()) return
+      if (handleCampusVerificationError(failure, '操作租赁交接')) return
       setError(
         failure instanceof Error || isApiError(failure) ? failure.message : '操作失败，请稍后重试',
       )
@@ -132,6 +139,7 @@ export default function RentalHandoverPanel({
   }
 
   function act(action: RentalHandoverAction) {
+    if (action === 'pickup' && !guardCampusVerified(user, labels.pickup.title)) return
     return run(action, async (isActive) => {
       const { title, confirmation } = labels[action]
       const result = await Taro.showModal({ title, content: confirmation })
@@ -144,6 +152,7 @@ export default function RentalHandoverPanel({
   }
 
   function upload(phase: RentalHandoverPhase) {
+    if (phase === 'PICKUP' && !guardCampusVerified(user, '上传取物凭证')) return
     return run('upload', async (isActive) => {
       if (!(await ensurePrivacyAuthorized()) || !isActive()) return
       const picked = await pickPhotos(1)

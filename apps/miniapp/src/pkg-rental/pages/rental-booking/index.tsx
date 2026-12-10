@@ -14,6 +14,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthRequired from '@/components/auth-required'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { LOGIN_PAGE, useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import { fetchRentalDetail } from '@/features/rental/api'
@@ -43,6 +47,7 @@ function BookingForm({
   userId: string
   initialDates?: RentalAvailabilityQuery
 }) {
+  const { user } = useAuth()
   const [pending, setPending] = useState(() => loadPendingRentalRequests(userId, listingId))
   const [startDate, setStartDate] = useState(() => initialDates?.startDate ?? shanghaiRentalDate())
   const [endDateExclusive, setEndDate] = useState(initialDates?.endDateExclusive ?? '')
@@ -158,10 +163,14 @@ function BookingForm({
   }
 
   async function send(request: PendingRentalRequest) {
-    if (submitted || busy.current) return
+    if (submitted || busy.current || user?.id !== userId) return
+    if (!guardCampusVerified(user, '预约租赁')) return
     busy.current = true
     setSubmitting(true)
     setMessage('')
+    const wasPending = pending.some(
+      ({ input }) => input.clientRequestId === request.input.clientRequestId,
+    )
     record(request, false)
     try {
       const order = await requestRentalOrder(listingId, request.input)
@@ -169,6 +178,11 @@ function BookingForm({
       setSubmitted(order.id)
       if (visible.current) await openOrder(order.id)
     } catch (error) {
+      if (isApiError(error) && error.code === 'CAMPUS_VERIFICATION_REQUIRED') {
+        if (!wasPending) record(request, true)
+        if (visible.current) handleCampusVerificationError(error, '预约租赁')
+        return
+      }
       setMessage(
         isApiError(error) && error.code === 'RENTAL_DATES_OCCUPIED'
           ? ''

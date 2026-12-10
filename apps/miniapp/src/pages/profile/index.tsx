@@ -7,6 +7,10 @@ import { PROFILE_PAGE_ICONS } from '@/assets/page-illustrations/profile'
 import CampusPassCard from '@/components/campus-pass-card'
 import PublishSheet from '@/components/publish-sheet'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { applyProfile, useAuth } from '@/features/auth/store'
 import { loadProfile, type ProfileView } from '@/features/fetchers'
 import { GROWTH_PAGES } from '@/features/growth/routes'
@@ -313,7 +317,7 @@ export default function Profile() {
    * 不应用结果、不弹成功 —— 旧账号的写入任务就此作废。
    */
   const editSignature = () => {
-    if (!userId) return
+    if (!userId || !guardCampusVerified(authUser, '编辑个性签名')) return
     const ownerId = userId
     void (async () => {
       let res: EditableModalResult
@@ -351,6 +355,7 @@ export default function Profile() {
         toast('已保存')
       } catch (error) {
         if (userIdRef.current !== ownerId) return
+        if (handleCampusVerificationError(error, '编辑个性签名')) return
         // 服务端错误信封的 message 可读（如「请求参数不合法」），但未必定位到字段；
         // 其余（网络等）按通用失败提示 —— 都可重试
         toast(isApiError(error) ? error.message : '保存失败，请重试')

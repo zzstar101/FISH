@@ -28,6 +28,9 @@ import { type ChangeEvent, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api-client'
 import { CATEGORY_LABEL, CONDITION_LABEL } from '../../lib/labels'
 import { currentSessionGeneration } from '../../lib/session-cache'
+import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { useListingDetail } from '../listing-detail/queries'
 import {
   imagePreparationMessage,
@@ -85,6 +88,9 @@ export function EditListingDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { me } = useAuth()
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<typeof me>(null)
+  const needsVerification = needsCampusVerify(me) || (me !== null && campusVerifyRequiredFor === me)
   const detail = useListingDetail(listing.id, ownerId, { enabled: open })
   const updateListing = useUpdateListing(ownerId)
   const imageInputId = useId()
@@ -206,6 +212,10 @@ export function EditListingDialog({
         }))
       } catch (error) {
         if (isPublishTaskCancelled(error)) continue
+        if (isCampusVerificationRequiredError(error)) {
+          setCampusVerifyRequiredFor(me)
+          return
+        }
         setImages((current) => ({
           ...current,
           added: current.added.map((image) =>
@@ -236,7 +246,7 @@ export function EditListingDialog({
   }))
 
   async function submit() {
-    if (form === null || updateListing.isPending) return
+    if (needsVerification || form === null || updateListing.isPending) return
     const errors = validate(form)
     setFormError(null)
 
@@ -276,6 +286,10 @@ export function EditListingDialog({
       await updateListing.mutateAsync({ id: listing.id, input })
       onOpenChange(false)
     } catch (error) {
+      if (isCampusVerificationRequiredError(error)) {
+        setCampusVerifyRequiredFor(me)
+        return
+      }
       setFormError(error instanceof ApiError ? error.message : '保存失败，请稍后重试')
     }
   }
@@ -296,7 +310,9 @@ export function EditListingDialog({
         ) : null}
         {detail.data === null ? <ErrorState message="商品不存在或不可编辑" /> : null}
 
-        {form !== null ? (
+        {needsVerification ? <CampusVerifyNotice actionLabel="编辑商品" /> : null}
+
+        {form !== null && !needsVerification ? (
           <form
             className="space-y-5"
             onSubmit={(event) => {

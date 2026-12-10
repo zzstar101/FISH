@@ -12,7 +12,13 @@ import Taro from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import TopBar from '@/components/top-bar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+  promptCampusVerify,
+} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
+import { useAuth } from '@/features/auth/store'
 import { createRental, RENTAL_LISTING_STATUS_CHANGED } from '@/features/rental/api'
 import { type PickResult, pickPhotos, uploadListingImage } from '@/features/upload/api'
 import {
@@ -47,11 +53,11 @@ import './index.scss'
  *
  * ## 资格门
  *
- * 未通过教育邮箱认证的用户点发布 → 403 `RENTAL_NOT_ELIGIBLE`。这里**不预先查一次**资格：
- * 多一次请求换一个可能过期的结论，不如让服务端在提交时给权威答案；失败后引导去认证页。
+ * 优先用已加载的身份状态在选图和提交前引导认证，服务端拒绝时沿用同一个认证入口。
  */
 export default function RentalPublishPage() {
   const guard = useAuthGuard()
+  const { user } = useAuth()
   const [title, setTitle] = useState<string>(RENTAL_FORM_DEFAULTS.title)
   const [description, setDescription] = useState<string>(RENTAL_FORM_DEFAULTS.description)
   const [dailyPrice, setDailyPrice] = useState<string>(RENTAL_FORM_DEFAULTS.dailyPrice)
@@ -93,6 +99,7 @@ export default function RentalPublishPage() {
   const objectKeys = images.map((item) => item.objectKey)
 
   const pickAndUpload = useCallback(async () => {
+    if (!guardCampusVerified(user, '上传出租图片')) return
     const remaining = 9 - objectKeys.length - uploading
     if (remaining <= 0) {
       await Taro.showToast({ title: '最多 9 张图片', icon: 'none' })
@@ -126,15 +133,16 @@ export default function RentalPublishPage() {
             ? current
             : [...current, { objectKey, preview: photo.path }],
         )
-      } catch {
+      } catch (error) {
         // 页面已卸载（返回 / 换号跳转）：不要在他刚到的那个页面上弹「上传失败」。
         if (!aliveRef.current) return
+        if (handleCampusVerificationError(error, '上传出租图片')) return
         await Taro.showToast({ title: '图片上传失败，请重试', icon: 'none' })
       } finally {
         setUploading((count) => Math.max(0, count - 1))
       }
     }
-  }, [objectKeys.length, uploading])
+  }, [objectKeys.length, uploading, user])
 
   const removeImage = useCallback((objectKey: string) => {
     setImages((current) => current.filter((item) => item.objectKey !== objectKey))
@@ -142,6 +150,7 @@ export default function RentalPublishPage() {
 
   const submit = useCallback(async () => {
     if (submitting || uploading > 0) return
+    if (!guardCampusVerified(user, '发布出租')) return
 
     const dailyPriceCents = parseMoneyToCents(dailyPrice)
     const depositCents = parseMoneyToCents(deposit)
@@ -205,15 +214,10 @@ export default function RentalPublishPage() {
         await Taro.navigateBack({ delta: 1 }).catch(() => undefined)
       }
     } catch (error) {
+      if (!aliveRef.current) return
+      if (handleCampusVerificationError(error, '发布出租')) return
       if (isRentalEligibilityError(error)) {
-        // 资格门：引导去认证页，而不是让用户对着一个改不动的表单反复提交。
-        const { confirm } = await Taro.showModal({
-          title: '需要校园认证',
-          content: '发布出租需先完成教育邮箱认证，现在去认证？',
-          confirmText: '去认证',
-          cancelText: '稍后',
-        })
-        if (confirm) await Taro.navigateTo({ url: '/pkg-auth/pages/verify/index' })
+        await promptCampusVerify('发布出租')
         return
       }
       const details = (error as { details?: { field?: string; message: string }[] }).details
@@ -234,6 +238,7 @@ export default function RentalPublishPage() {
     rules,
     condition,
     objectKeys,
+    user,
   ])
 
   // 登录态未知时先不渲染（guard 会在 anonymous 时跳登录页）；

@@ -55,6 +55,16 @@ test('the redeemer gets an input and a redeem action instead of the code', () =>
   expect(html).not.toContain('出示交易码')
 })
 
+test('waiting for campus verification preserves the credential status and hides write actions', () => {
+  const html = view({ role: 'buyer', status: 'ISSUED', verificationRequired: true })
+  expect(html).toContain('凭证状态：已出示')
+  expect(html).not.toContain('aria-label="交易码"')
+  expect(html).not.toContain('>核销交易码<')
+  const seller = view({ token: TOKEN, status: 'ISSUED', verificationRequired: true })
+  expect(seller).not.toContain('123456')
+  expect(seller).not.toContain('>出示交易码<')
+})
+
 test('an empty draft cannot be redeemed', () => {
   expect(view({ role: 'buyer', draft: '  ' })).toContain('disabled=""')
   expect(view({ role: 'buyer', draft: '123456' })).not.toContain('disabled=""')

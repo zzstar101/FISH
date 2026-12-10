@@ -1,6 +1,9 @@
 import type { RentalOrder } from '@fish/contracts/rentals/orders'
 import { Button } from '@fish/ui/button'
 import { Card } from '@fish/ui/card'
+import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { useRentalHandover, useRentalHandoverAction } from './queries'
 import { rentalErrorCopy } from './view'
 
@@ -26,9 +29,12 @@ import { rentalErrorCopy } from './view'
  * 空面板。证据上传（需要二进制 PUT）仍归小程序 —— PC 这一版只做双确认，足够闭环验收要求的流程。
  */
 export function RentalHandoverPanel({ order }: { order: RentalOrder }) {
+  const { me } = useAuth()
   const inHandoverPhase = ['ACCEPTED', 'IN_USE'].includes(order.status)
   const handover = useRentalHandover(order.id, inHandoverPhase)
   const action = useRentalHandoverAction(order.id)
+  const pickupRequiresVerification =
+    needsCampusVerify(me) || isCampusVerificationRequiredError(action.error)
 
   if (!inHandoverPhase) return null
 
@@ -78,12 +84,14 @@ export function RentalHandoverPanel({ order }: { order: RentalOrder }) {
         {state.returnedOn ? <p>已于 {state.returnedOn} 完成归还</p> : null}
       </div>
 
-      {action.isError ? (
+      {action.isError && !isCampusVerificationRequiredError(action.error) ? (
         <p className="text-danger text-sm">{rentalErrorCopy(action.error)}</p>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        {state.canConfirmPickup ? (
+        {state.canConfirmPickup && pickupRequiresVerification ? (
+          <CampusVerifyNotice actionLabel="确认取物" />
+        ) : state.canConfirmPickup ? (
           <Button disabled={action.isPending} onClick={() => action.mutate('pickup')}>
             {pickupMine ? '已确认取物' : '确认已取物'}
           </Button>

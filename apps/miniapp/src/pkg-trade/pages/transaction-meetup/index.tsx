@@ -12,6 +12,16 @@ import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
 import NavBar from '@/components/nav-bar'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
+import {
+  CAMPUS_VERIFY_ACTION,
+  CAMPUS_VERIFY_PAGE,
+  isCampusVerificationRequiredError,
+  needsCampusVerify,
+} from '@/features/auth/campus-verify'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import { findDisputeForTransaction } from '@/features/disputes/load'
@@ -132,6 +142,7 @@ const FX_PARTICLES = Array.from({ length: 26 }, (_, index) => `meetup-fx-p-${ind
 
 /** 卖家视角下凭证的渲染态（NONE/CONSUMED 不落在本页：进页即取码） */
 type TokenView =
+  | { state: 'ready-to-issue' }
   | { state: 'issuing' }
   | { state: 'ready'; token: MeetupTokenResponse }
   /** 取码失败（网络 / 5xx / 非 404 的 4xx）：必须留下重试入口。旧接线把它落回 `null`，
@@ -166,6 +177,9 @@ export default function TransactionMeetup() {
    */
   const [disputeEntry, setDisputeEntry] = useState<DisputeEntry | null>(null)
   const [token, setToken] = useState<TokenView | null>(null)
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<typeof user>(null)
+  const needsVerification =
+    needsCampusVerify(user) || (user !== null && campusVerifyRequiredFor === user)
   const [scannedInvalid, setScannedInvalid] = useState(false)
   /** 手动输入：6 位数字的字符数组，索引即格子位置 */
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', ''])
@@ -395,6 +409,10 @@ export default function TransactionMeetup() {
     // 重复取码不换码、不改 issuedAt，只清零失败计数与锁定（卖家专属解锁路径）。
     // `notify`：由用户手动点「重新取码」时置 true —— 码不会变，必须给一句回执，
     // 否则卖家点了以后看不出发生过什么（进页那次自动取码不提示，避免噪音）。
+    if (needsVerification) {
+      setToken({ state: 'ready-to-issue' })
+      return
+    }
     setToken({ state: 'issuing' })
     setInputError('')
     try {
@@ -404,6 +422,11 @@ export default function TransactionMeetup() {
       if (notify) void Taro.showToast({ title: '已重新取码；交易码不变', icon: 'none' })
     } catch (error) {
       if (isStale(epoch)) return
+      if (isCampusVerificationRequiredError(error)) {
+        setToken({ state: 'ready-to-issue' })
+        setCampusVerifyRequiredFor(user)
+        return
+      }
       // 取码失败要有落点：落到 failed 而不是 null，页面才渲染得出「重新取码」入口
       // （终态那条分支下面会把 tx 刷成终态卡，token 取什么值都已不参与渲染）。
       setToken({ state: 'failed' })
@@ -454,6 +477,7 @@ export default function TransactionMeetup() {
     // 同步取锁（#147 P2）：同一个 tick 的第二次点击在这里当场被挡下 ——
     // 此刻 `submitting` 那一帧还没刷过来。
     if (!canAcquire(submitLock.current, epoch)) return
+    if (!guardCampusVerified(user, '确认交易')) return
     submitLock.current = epoch
     writeSeq.current += 1
     // #462：确认交易（核销后自动 confirm）时请求 TX 订阅授权；不 await，失败不影响确认。
@@ -511,11 +535,13 @@ export default function TransactionMeetup() {
         await settle()
         if (isStale(epoch)) return
         setConfirmPending(nextConfirmPending({ kind: 'error', failure }))
+        handleCampusVerificationError(error, '确认交易')
       }
     } catch (error) {
       if (isStale(epoch)) return
       await settle()
       if (isStale(epoch)) return
+      if (handleCampusVerificationError(error, '确认交易')) return
       // 错误码 → 落点与文案统一走 `features/transaction/meetup-code`：
       // 相机页的交易码浮层核销的是同一枚码，两处不再各写一份字面量（#674）。
       const failure = meetupRedeemFailure(isApiError(error) ? error.code : null)
@@ -555,6 +581,7 @@ export default function TransactionMeetup() {
   const retryConfirm = async (epoch: number) => {
     // 与 `verify` 共用同一把锁：两个入口的按钮在同一 tick 里都可能被连点
     if (!tx || !canAcquire(submitLock.current, epoch)) return
+    if (!guardCampusVerified(user, '确认交易')) return
     submitLock.current = epoch
     writeSeq.current += 1
     // #462：重试确认同样是「确认交易」这个动作，也要一个 TX 授权（不 await）。
@@ -568,6 +595,7 @@ export default function TransactionMeetup() {
       if (playsCompletionFx(dto.status)) setFxPhase('on')
     } catch (error) {
       if (isStale(epoch)) return
+      if (handleCampusVerificationError(error, '确认交易')) return
       const failure = classifyConfirmFailure(isApiError(error) ? error.code : null)
       if (failure === 'terminal') {
         // 等待期间交易被取消/完成：落到对应状态卡，确认入口随之消失
@@ -1141,14 +1169,32 @@ export default function TransactionMeetup() {
 
       {/* ---------- 待面交：卖家出示 / 买家核销 ---------- */}
       {tx && !done && !cancelled && !showVerify ? (
-        isSeller ? (
+        needsVerification ? (
+          <View className="meetup__bar">
+            <View
+              className="meetup__bar-btn meetup__btn--main"
+              onClick={() => void Taro.navigateTo({ url: CAMPUS_VERIFY_PAGE })}
+            >
+              <Text>{CAMPUS_VERIFY_ACTION}</Text>
+            </View>
+          </View>
+        ) : isSeller ? (
           <>
             <View className="meetup__sec">
               <Text className="meetup__sec-title">我的交易码</Text>
               <Text className="meetup__sec-note num">6 位数字</Text>
             </View>
 
-            {unavailable ? (
+            {token?.state === 'ready-to-issue' ? (
+              <View className="meetup__bar">
+                <View
+                  className="meetup__bar-btn meetup__btn--main"
+                  onClick={() => void ensureToken(tx.id, bootEpoch.current)}
+                >
+                  <Text>出示交易码</Text>
+                </View>
+              </View>
+            ) : unavailable ? (
               <View className="meetup__varcard">
                 <View className="meetup__vdisc meetup__vdisc--warn">
                   <Image className="meetup__vdisc-ic" src={ICONS.warnDanger} mode="aspectFit" />

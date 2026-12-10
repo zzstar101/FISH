@@ -19,6 +19,10 @@ import Taro from '@tarojs/taro'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import UserAvatar from '@/components/user-avatar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { applyProfile, useAuth } from '@/features/auth/store'
 import { updateProfile } from '@/features/profile/api'
@@ -155,6 +159,7 @@ export default function ProfileEdit() {
 
   const save = async () => {
     if (busy || owner === null) return
+    if (!guardCampusVerified(owner, '编辑个人资料')) return
 
     // 开任务：把**这一刻**的会话钉进凭据，之后每次发鉴权请求前都会再校验一次
     const ticket: SaveTicket = { ...sessionRef.current, id: ++ticketSeqRef.current }
@@ -194,6 +199,9 @@ export default function ProfileEdit() {
       void Taro.showToast({ title: '没有需要保存的修改', icon: 'none' })
     } else if (result.kind === 'nickname-invalid') {
       setNickErr(result.message)
+    } else if (handleCampusVerificationError(result.error, '编辑个人资料')) {
+      if (isTicketCurrent(ticket, sessionRef.current)) setPhase('idle')
+      return
     } else if (isApiError(result.error)) {
       // 服务端文案已经可读（图片不属于当前用户 / 图片尚未上传完成 / 昵称不合法…）
       const field = result.error.details?.find((detail) => detail.field === 'nickname')
