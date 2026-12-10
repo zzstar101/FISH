@@ -15,10 +15,88 @@ import Taro from '@tarojs/taro'
 /** 一次隐私查询的结果：授权、明确拒绝、或状态未知（失败/超时/API 缺失）。 */
 export type PrivacyAuthorizationState = 'authorized' | 'denied' | 'unknown'
 
+/** 默认隐私指引名称：`getPrivacySetting` 不可用或未返回名称时的兜底文案。 */
+export const DEFAULT_PRIVACY_CONTRACT_NAME = '《用户隐私保护指引》'
+
+/** `getPrivacySetting` 只读快照（不触发 `requirePrivacyAuthorize` 弹窗）。 */
+export type PrivacySettingSnapshot = {
+  needAuthorization: boolean
+  privacyContractName: string
+}
+
 /** 查 `getPrivacySetting` 的兜底：桥接不回调时不能把语音按钮永久卡住。 */
 const PRIVACY_QUERY_TIMEOUT_MS = 5_000
 /** 官方授权弹窗由用户操作，给更长的兜底时间。 */
 const PRIVACY_AUTHORIZE_TIMEOUT_MS = 30_000
+
+/**
+ * 只读查询一次微信隐私设置（是否需要授权 + 官方隐私指引名称），**不**主动拉起官方弹窗。
+ *
+ * 用于手机号绑定等需要自绘合规同意弹层的入口：提前获知 `needAuthorization` 与官方
+ * `privacyContractName`，同时避免页面刚显示就弹出突兀弹窗或撞上微信 10 秒冷却。
+ */
+export function readPrivacySetting(): Promise<PrivacySettingSnapshot | null> {
+  if (typeof Taro.getPrivacySetting !== 'function') return Promise.resolve(null)
+  return new Promise((resolve) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      console.warn('[privacy] readPrivacySetting 超时')
+      resolve(null)
+    }, PRIVACY_QUERY_TIMEOUT_MS)
+    const settle = (snapshot: PrivacySettingSnapshot | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(snapshot)
+    }
+    try {
+      Taro.getPrivacySetting({
+        success: (setting) => {
+          const name =
+            typeof setting.privacyContractName === 'string' &&
+            setting.privacyContractName.trim().length > 0
+              ? setting.privacyContractName.trim()
+              : DEFAULT_PRIVACY_CONTRACT_NAME
+          settle({
+            needAuthorization: Boolean(setting.needAuthorization),
+            privacyContractName: name,
+          })
+        },
+        fail: (error) => {
+          console.warn('[privacy] readPrivacySetting 失败', error)
+          settle(null)
+        },
+      })
+    } catch (error) {
+      console.warn('[privacy] readPrivacySetting 异常', error)
+      settle(null)
+    }
+  })
+}
+
+/**
+ * 打开微信官方《用户隐私保护指引》详情页；基础库不支持或调用失败时走兜底回调
+ * （例如跳应用内 `/pkg-legal/pages/privacy/index`），避免链接点了没反应。
+ */
+export function openPrivacyContract(fallback?: () => void): void {
+  if (typeof Taro.openPrivacyContract !== 'function') {
+    fallback?.()
+    return
+  }
+  try {
+    Taro.openPrivacyContract({
+      fail: (error) => {
+        console.warn('[privacy] openPrivacyContract 失败', error)
+        fallback?.()
+      },
+    })
+  } catch (error) {
+    console.warn('[privacy] openPrivacyContract 异常', error)
+    fallback?.()
+  }
+}
 
 /**
  * 查询一次隐私授权状态。

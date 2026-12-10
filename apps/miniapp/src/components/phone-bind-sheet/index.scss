@@ -30,6 +30,11 @@
   color: var(--muted-2);
 }
 
+.pbs__link {
+  color: var(--brand);
+  font-weight: 500;
+}
+
 .pbs__acts {
   display: flex;
   gap: 20px;

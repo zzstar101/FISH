@@ -14,6 +14,8 @@
 export type PhoneAuthDetail = {
   /** 回调状态：成功形如 `getPhoneNumber:ok`，拒绝形如 `getPhoneNumber:fail user deny` */
   errMsg?: string
+  /** 微信平台错误码（如 104 = 未同意隐私指引，112 = MP 后台未声明手机号采集项） */
+  errno?: number
   /** 一次性动态令牌（成功才有） */
   code?: string
 }
@@ -21,15 +23,19 @@ export type PhoneAuthDetail = {
 /**
  * 一次授权的归类结果。
  *
- * `denied` / `privacy-denied` / `incomplete` 三种都**不是**错误：用户没给或没走完授权，
- * 轻提示一句即可（后端一次都没被调用，谈不上「绑定失败」）。
+ * `denied` / `privacy-denied` / `privacy-undeclared` / `incomplete` 都不会调用后端：
+ * - `privacy-denied`（104）：用户未同意微信《用户隐私保护指引》，应拉起显式隐私同意弹层；
+ * - `privacy-undeclared`（112 / api banned）：MP 后台未声明手机号采集项或平台禁用，弹同意框
+ *   也无法放行，必须与 104 区分开，避免把用户困在「同意→再点→又拦」死循环里。
  */
 export type PhoneAuthResult =
   | { kind: 'code'; code: string }
   /** 用户在弹窗里点了拒绝 / 取消 */
   | { kind: 'denied' }
-  /** 用户没同意《用户隐私保护指引》，微信在隐私接口处直接拦下 */
+  /** 用户没同意《用户隐私保护指引》，微信在隐私接口处直接拦下（errno 104） */
   | { kind: 'privacy-denied' }
+  /** 小程序后台《用户隐私保护指引》未声明手机号采集项或隐私接口被平台禁用（errno 112） */
+  | { kind: 'privacy-undeclared' }
   /** 没有 code 也不像拒绝（低版本基础库、开发者工具未登录等） */
   | { kind: 'incomplete' }
 
@@ -42,17 +48,21 @@ export type PhoneAuthResult =
 export function readPhoneAuthResult(detail: PhoneAuthDetail | null | undefined): PhoneAuthResult {
   const code = typeof detail?.code === 'string' ? detail.code.trim() : ''
   if (code.length > 0) return { kind: 'code', code }
-  // 拒绝 / 隐私未授权都只看 `errMsg`：微信没有给结构化原因码，文案是唯一信号
   const errMsg = (detail?.errMsg ?? '').toLowerCase()
-  if (errMsg.includes('privacy')) return { kind: 'privacy-denied' }
+  const errno = detail?.errno
+  if (errno === 112 || errMsg.includes('not declared') || errMsg.includes('privacy api banned')) {
+    return { kind: 'privacy-undeclared' }
+  }
+  if (errno === 104 || errMsg.includes('privacy')) return { kind: 'privacy-denied' }
   if (errMsg.includes('deny') || errMsg.includes('cancel')) return { kind: 'denied' }
   return { kind: 'incomplete' }
 }
 
-/** 没拿到 code 时的轻提示（`readPhoneAuthResult` 的三种非 code 分支）。 */
+/** 没拿到 code 时的轻提示（`readPhoneAuthResult` 的非 code 分支）。 */
 export function phoneAuthHint(result: Exclude<PhoneAuthResult, { kind: 'code' }>): string {
   if (result.kind === 'denied') return '已取消手机号授权'
   if (result.kind === 'privacy-denied') return '需同意隐私保护指引后才能绑定手机号'
+  if (result.kind === 'privacy-undeclared') return '手机号隐私配置异常，请稍后再试或联系客服'
   return '手机号授权未完成，请重试'
 }
 
@@ -63,7 +73,7 @@ export function phonePrivacyRetryHint(): string {
 
 /**
  * 没能拉到 / 没通过官方隐私授权时的可执行提示（用户拒绝、基础库无 API、超时都走这条出口）。
- * 真正可行的是**再点一次绑定按钮重新触发官方弹窗** —— 不要把用户往「微信 ···→设置」指：
+ * 真正可行的是**再点一次绑定按钮重新触发隐私同意** —— 不要把用户往「微信 ···→设置」指：
  * 那个菜单是关闭授权用的（见 `features/legal/privacy.ts`），不是重新同意隐私指引。
  */
 export function phonePrivacyManualHint(): string {
@@ -79,14 +89,74 @@ export function privacyAuthorizeHint(authorized: boolean): string {
 }
 
 /**
- * 隐私未授权（`privacy-denied`）需要主动拉起微信官方隐私授权弹窗，而不是只 toast 一句。
- *
- * `open-type="getPhoneNumber"` 是原生按钮，授权 code 只能由用户点它产生、代码无法程序化触发，
- * 所以只能在被微信拦下后「拉起官方隐私弹窗（内含《用户隐私保护指引》链接）→ 用户同意 →
- * 让用户再点一次」。抽成纯函数是为了让「隐私未授权必须走授权、其余分支不误触发」有回归测试。
+ * 隐私未授权（`privacy-denied`）需要主动引导用户同意微信《用户隐私保护指引》，
+ * 而不是只 toast 一句。`privacy-undeclared`（112）属于后台配置问题，不走用户同意弹层。
  */
 export function shouldRequestPrivacyAuthorize(result: PhoneAuthResult): boolean {
   return result.kind === 'privacy-denied'
+}
+
+/**
+ * 手机号绑定隐私同意弹层的状态机（纯数据，便于单测锁住全部跃迁）。
+ *
+ * - `closed`：隐私弹层未展开；
+ * - `consent`：展示《用户隐私保护指引》链接 + `<Button openType="agreePrivacyAuthorization">`；
+ * - `ready-to-bind`：设置页场景在同意后停留在同一弹层里直接提供 `<Button openType="getPhoneNumber">`，
+ *   用户拇指无需离开主按钮即可继续完成绑定；`PhoneBindSheet` 自身就是绑定弹层，因此同意后回到 `closed`
+ *   即可直接点其「绑定手机号」按钮。
+ */
+export type PhonePrivacyStep = 'closed' | 'consent' | 'ready-to-bind'
+
+export type PhonePrivacyState = {
+  /** 当前是否需要用户先同意微信隐私保护指引（来自 `getPrivacySetting` 或 104 拦截） */
+  needPrivacyAuth: boolean
+  step: PhonePrivacyStep
+}
+
+export const INITIAL_PHONE_PRIVACY_STATE: PhonePrivacyState = {
+  needPrivacyAuth: false,
+  step: 'closed',
+}
+
+export type PhonePrivacyAction =
+  | { type: 'setting-loaded'; needAuthorization: boolean }
+  | { type: 'open-consent' }
+  | { type: 'privacy-denied' }
+  | { type: 'agreed'; confirmStepAfterPrivacy: boolean }
+  | { type: 'dismiss' }
+  | { type: 'phone-settled' }
+
+export function nextPhonePrivacyState(
+  state: PhonePrivacyState,
+  action: PhonePrivacyAction,
+): PhonePrivacyState {
+  switch (action.type) {
+    case 'setting-loaded':
+      // 弹层正在展示时绝不因异步查询回执把弹层从用户面前抽走（尤其防 104 触发弹层后
+      // `getPrivacySetting` 缓存短暂返回 false 导致弹层闪关）。
+      if (state.step !== 'closed') return state
+      return {
+        needPrivacyAuth: action.needAuthorization,
+        step: 'closed',
+      }
+    case 'open-consent':
+    case 'privacy-denied':
+      return {
+        needPrivacyAuth: true,
+        step: 'consent',
+      }
+    case 'agreed':
+      return {
+        needPrivacyAuth: false,
+        step: action.confirmStepAfterPrivacy ? 'ready-to-bind' : 'closed',
+      }
+    case 'dismiss':
+    case 'phone-settled':
+      return {
+        ...state,
+        step: 'closed',
+      }
+  }
 }
 
 /** `POST /auth/phone/bind` 的契约错误（`ApiError` 里这里用得上的两个字段）。 */
