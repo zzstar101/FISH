@@ -31,6 +31,11 @@ import {
   AdminReportHandleInputSchema,
   AdminReportQueueQuerySchema,
 } from '@fish/contracts/reports/schema'
+import {
+  CLIENT_CAPABILITIES,
+  CLIENT_HEADERS,
+  hasClientCapability,
+} from '@fish/contracts/system/client'
 import { errorBody, validationDetails } from '@fish/contracts/system/error'
 import { decodePublicId, isPublicId, PUBLIC_ID_PREFIX } from '@fish/shared/public-id'
 import type { Context, MiddlewareHandler } from 'hono'
@@ -46,6 +51,7 @@ import type { RentalDisputeService } from '../rentals/disputes-service'
 import { RentalDisputeServiceError } from '../rentals/disputes-service'
 import type { ReportService } from '../reports/service'
 import { ReportServiceError } from '../reports/service'
+import { readRequestClientContext } from '../system/client-context'
 import type { MediaStorage } from '../uploads/storage'
 import { AdminError } from './errors'
 import type { AdminService } from './service'
@@ -446,15 +452,21 @@ export function createAdminRouter(options: AdminRouterOptions) {
 
   router.get('/audit-logs', async (c) => {
     c.header('Cache-Control', 'private, no-store')
+    c.header('Vary', ADMIN_AD_AUDIT_HEADER, { append: true })
+    c.header('Vary', CLIENT_HEADERS.capabilities, { append: true })
     const parsed = AdminAuditLogsQuerySchema.safeParse(c.req.query())
     if (!parsed.success) return zodValidationFailure(c, parsed.error.issues)
 
+    const client = readRequestClientContext(c)
     try {
       return c.json(
         await service.listAuditLogs({
           ...parsed.data,
           includeAdEvents:
-            c.req.header(ADMIN_AD_AUDIT_HEADER) === '1' ? '1' : parsed.data.includeAdEvents,
+            c.req.header(ADMIN_AD_AUDIT_HEADER) === '1' ||
+            hasClientCapability(client, CLIENT_CAPABILITIES.adminAdAudit)
+              ? '1'
+              : parsed.data.includeAdEvents,
         }),
         200,
       )

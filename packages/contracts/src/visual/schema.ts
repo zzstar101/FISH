@@ -70,7 +70,7 @@ export const VisualQueryUploadRequestSchema = z.strictObject({
   sizeBytes: z.number().int().min(1).max(MAX_VISUAL_QUERY_IMAGE_BYTES),
 })
 
-export const VisualQueryUploadResponseSchema = z.strictObject({
+export const VisualQueryUploadResponseSchema = z.object({
   objectKey: z.string().min(1),
   url: z.url(),
   /**
@@ -122,7 +122,7 @@ export const VisualSearchRequestSchema = z.strictObject({
  * OCR/VLM 解析结果（M5）。**严格 schema**：模型返回的任何多余字段都会被 zod 剥掉，
  * 缺字段就是缺字段——`null` 表示"这一路没有结论"，绝不用空串/占位值伪造。
  */
-export const VisualInterpretationSchema = z.strictObject({
+export const VisualInterpretationSchema = z.object({
   /** 图中识别到的完整文字（教材封面、型号标签等）。 */
   text: z.string().min(1).optional(),
   category: ListingCategorySchema.optional(),
@@ -142,7 +142,7 @@ export type VisualInterpretation = z.infer<typeof VisualInterpretationSchema>
  */
 const unit = z.number().min(0).max(1)
 
-export const VisualSubjectBoxSchema = z.strictObject({
+export const VisualSubjectBoxSchema = z.object({
   x: unit,
   y: unit,
   width: unit,
@@ -187,7 +187,7 @@ export const VISUAL_SOLD_AVG_MIN_SAMPLES = 3
  * 样本不足时 `soldAvgPriceCents = null`，但 `soldSampleCount` 仍如实返回：
  * 客户端要能显示"样本不足（2 件）"，而不是把它当成"没有统计"。
  */
-export const VisualSearchStatsSchema = z.strictObject({
+export const VisualSearchStatsSchema = z.object({
   soldAvgPriceCents: z.number().int().nonnegative().nullable(),
   soldSampleCount: z.number().int().nonnegative(),
 })
@@ -201,7 +201,7 @@ export type VisualSearchStats = z.infer<typeof VisualSearchStatsSchema>
  * 暴露 `strategyVersion`/`embeddingModel`：M6 要求它们可记录、可回放，
  * 排查"为什么昨天的结果不一样"时客户端日志里必须有这两个值。
  */
-export const VisualSearchResponseSchema = z.strictObject({
+export const VisualSearchResponseSchema = z.object({
   queryId: z.uuid(),
   interpretation: VisualInterpretationSchema.nullable(),
   /**
@@ -226,9 +226,11 @@ export type VisualSearchResponse = z.infer<typeof VisualSearchResponseSchema>
  * 主体框出现之前（#584 之前）**已发布小程序**校验响应用的形状：`strictObject` 且没有 `subjectBox`，
  * 多一个键就整体校验失败（识图直接报错）。新服务端对没声明 `subject-box` 能力的客户端必须回这个形状。
  */
-export const VisualSearchLegacyResponseSchema = VisualSearchResponseSchema.omit({
-  subjectBox: true,
-})
+export const VisualSearchLegacyResponseSchema = z.strictObject(
+  VisualSearchResponseSchema.omit({
+    subjectBox: true,
+  }).shape,
+)
 
 /**
  * 识图能力协商（#638，分批发布）。

@@ -1,4 +1,9 @@
 import { RECOMMENDATION_HEADERS } from '@fish/contracts/recommendation/routes'
+import {
+  CLIENT_CAPABILITIES,
+  CLIENT_HEADERS,
+  hasClientCapability,
+} from '@fish/contracts/system/client'
 import { errorBody, validationDetails } from '@fish/contracts/system/error'
 import {
   acceptsVisualSubjectBox,
@@ -10,6 +15,7 @@ import {
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import type { AuthVariables } from '../auth/middleware'
+import { readRequestClientContext } from '../system/client-context'
 import { VisualSearchRateLimitError } from './rate-limit'
 import { type VisualSearchService, VisualSearchServiceError } from './service'
 import type { VisualSearchSubjectResolver } from './subject'
@@ -118,9 +124,15 @@ export function createVisualSearchRouter(options: VisualSearchRouterOptions) {
     try {
       const result = await service.search(subject, parsed.data)
       // 分批发布（#638）：已发布小程序的响应 schema 是不含 `subjectBox` 的 strictObject，
-      // 多一个键整个识图都会失败。只有显式声明了 `subject-box` 能力的客户端才带这个键；
-      // 服务端的主体检测/裁剪与检索结果对两类客户端完全一致，差别只在响应形状。
-      if (acceptsVisualSubjectBox(c.req.header(VISUAL_SEARCH_CAPABILITIES_HEADER))) {
+      // 多一个键整个识图都会失败。只有显式声明了 `subject-box`（旧头）或 `visual-subject-box`
+      // （统一 `X-Fish-Capabilities` 头）的客户端才带这个键；服务端检索结果对两类客户端完全一致。
+      const client = readRequestClientContext(c)
+      c.header('Vary', VISUAL_SEARCH_CAPABILITIES_HEADER, { append: true })
+      c.header('Vary', CLIENT_HEADERS.capabilities, { append: true })
+      if (
+        acceptsVisualSubjectBox(c.req.header(VISUAL_SEARCH_CAPABILITIES_HEADER)) ||
+        hasClientCapability(client, CLIENT_CAPABILITIES.visualSubjectBox)
+      ) {
         return c.json(result, 200)
       }
       const { subjectBox: _subjectBox, ...rest } = result

@@ -6,6 +6,7 @@ import { bootstrapAuth } from '@/features/auth/store'
 import { startRecommendationQueueAutoFlush } from '@/features/recommendation/queue'
 import { loadSubscribeConfig } from '@/features/subscribe/api'
 import { resetTabTransition } from '@/lib/tabbar-sync'
+import { startMiniappUpdateCheck } from '@/lib/update-manager'
 import './app.scss'
 
 export default function App({ children }: PropsWithChildren) {
@@ -15,6 +16,7 @@ export default function App({ children }: PropsWithChildren) {
    * 没有会话时这一步不发网络请求（见 `bootstrapAuth`）。
    */
   useLaunch(() => {
+    startMiniappUpdateCheck()
     void bootstrapAuth()
     /*
       埋点队列的自动冲刷（定时器 / 回到前台 / 网络恢复）是**应用级**的：

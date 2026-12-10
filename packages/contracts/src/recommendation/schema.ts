@@ -284,7 +284,7 @@ export type RecommendationEventBatch = z.infer<typeof RecommendationEventBatchSc
  *   `occurredAt` 越界）。逐条原因写服务端日志，不占响应体：客户端对这些原因无能为力，
  *   重试也不会变好，而把原因枚举写进契约就得为每种新原因改一次协议。
  */
-export const RecommendationEventIngestResponseSchema = z.strictObject({
+export const RecommendationEventIngestResponseSchema = z.object({
   accepted: z.number().int().nonnegative(),
   duplicates: z.number().int().nonnegative(),
   rejected: z.number().int().nonnegative(),
@@ -351,7 +351,7 @@ export type RecommendationFeedQuery = z.infer<typeof RecommendationFeedQuerySche
  * - `strategyVersion` 让线上结果可追溯到具体策略；
  * - **不含 rankScore / 特征**：内部分数不给客户端（契约层就不放字段）。
  */
-export const RecommendationFeedResponseSchema = z.strictObject({
+export const RecommendationFeedResponseSchema = z.object({
   requestId: z.uuid(),
   strategyVersion: z.string().min(1).max(64),
   items: z.array(ListingCardSchema),

@@ -198,14 +198,14 @@ export type TransactionListResponse = z.infer<typeof transactionListResponseSche
 export const meetupTokenStatusSchema = z.enum(['NONE', 'ISSUED', 'CONSUMED'])
 export type MeetupTokenStatus = z.infer<typeof meetupTokenStatusSchema>
 
-export const meetupTokenResponseSchema = z.strictObject({
+export const meetupTokenResponseSchema = z.object({
   transactionId: TransactionIdSchema,
   code: z.string().regex(/^\d{6}$/),
   qrPayload: z.string().min(1),
 })
 export type MeetupTokenResponse = z.infer<typeof meetupTokenResponseSchema>
 
-export const meetupTokenStatusResponseSchema = z.strictObject({
+export const meetupTokenStatusResponseSchema = z.object({
   transactionId: TransactionIdSchema,
   status: meetupTokenStatusSchema,
   consumedAt: z.iso.datetime().nullable(),
@@ -223,7 +223,7 @@ export const meetupTokenVerifyCodeInputSchema = z.strictObject({
 })
 export type MeetupTokenVerifyCodeInput = z.infer<typeof meetupTokenVerifyCodeInputSchema>
 
-export const meetupVerificationResponseSchema = z.strictObject({
+export const meetupVerificationResponseSchema = z.object({
   transactionId: TransactionIdSchema,
   verified: z.literal(true),
   verifiedBy: UserIdSchema,

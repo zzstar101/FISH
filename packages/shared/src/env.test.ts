@@ -6,6 +6,7 @@ import {
   loadContentModerationEnv,
   loadEmbeddingEnv,
   loadMailTransportEnv,
+  loadMinMiniappVersionEnv,
   loadRecommendationEmbeddingModel,
   loadRecommendationRateLimitEnv,
   loadServerEnv,
@@ -658,5 +659,29 @@ describe('loadCdnPurgeEnv（#509 CDN 缓存刷新）', () => {
 
   test('写错取值显式失败，不静默退化为 none', () => {
     expect(() => loadCdnPurgeEnv({ CDN_PURGE_TRANSPORT: 'EdgeOne' })).toThrow(/CDN_PURGE_TRANSPORT/)
+  })
+})
+
+describe('loadMinMiniappVersionEnv（小程序最低版本保险丝）', () => {
+  test('未配置或空白时返回 null（默认不拦截）', () => {
+    expect(loadMinMiniappVersionEnv({})).toBeNull()
+    expect(loadMinMiniappVersionEnv({ MIN_MINIAPP_VERSION: '   ' })).toBeNull()
+  })
+
+  test('合法三段 SemVer 被 trim 后返回', () => {
+    expect(loadMinMiniappVersionEnv({ MIN_MINIAPP_VERSION: ' 1.2.0 ' })).toBe('1.2.0')
+  })
+
+  test('非法格式启动即失败，且不回显配置值', () => {
+    for (const invalid of ['v9.8.7', '9.8.7-rc.1', '9.8', '01.2.3', 'latest']) {
+      let message = ''
+      try {
+        loadMinMiniappVersionEnv({ MIN_MINIAPP_VERSION: invalid })
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error)
+      }
+      expect(message).toContain('MIN_MINIAPP_VERSION')
+      expect(message).not.toContain(invalid)
+    }
   })
 })

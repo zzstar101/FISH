@@ -222,7 +222,11 @@ function parseResult(content: string): VisualParseResult {
     payload = rest
   }
 
-  const parsed = VisualInterpretationSchema.safeParse(normalizeInterpretationPayload(payload))
+  // 上游 VLM 输出属于不可信输入，在入站侧用 `.strict()` 拦截模型编造的多余字段；
+  // 下游 HTTP 响应契约 `VisualInterpretationSchema` 则保持普通 `z.object`（入严出宽）。
+  const parsed = VisualInterpretationSchema.strict().safeParse(
+    normalizeInterpretationPayload(payload),
+  )
   if (!parsed.success) {
     // 只记校验错误的形状：模型输出含用户图片里的文字，不能进日志。
     console.warn('[visual-search] 语义解析结果不符合契约', parsed.error.message)

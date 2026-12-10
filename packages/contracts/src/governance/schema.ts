@@ -103,7 +103,7 @@ export const GovernanceLiftRestrictionInputSchema = z.strictObject({
 export type GovernanceLiftRestrictionInput = z.infer<typeof GovernanceLiftRestrictionInputSchema>
 
 /** 生效中 / 已解除的限制记录快照（用户详情、治理结果、Overview 共用）。 */
-export const GovernanceRestrictionSchema = z.strictObject({
+export const GovernanceRestrictionSchema = z.object({
   id: UserRestrictionIdSchema,
   userId: UserIdSchema,
   type: z.enum(['PUBLISH_RESTRICT', 'BAN']),
@@ -125,14 +125,14 @@ export type GovernanceRestriction = z.infer<typeof GovernanceRestrictionSchema>
  * 不必再拉一次详情就能刷新（但前端仍会 invalidate 相关 query，不依赖这个字段）。
  */
 export const GovernanceResultSchema = z.discriminatedUnion('targetType', [
-  z.strictObject({
+  z.object({
     action: GovernanceActionSchema,
     targetType: z.literal('LISTING'),
     targetId: ListingIdSchema,
     listingStatus: ListingStatusSchema,
     restriction: z.null(),
   }),
-  z.strictObject({
+  z.object({
     action: GovernanceActionSchema,
     targetType: z.literal('USER_RESTRICTION'),
     targetId: UserRestrictionIdSchema,

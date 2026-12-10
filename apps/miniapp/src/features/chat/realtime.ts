@@ -7,6 +7,7 @@ import {
 } from '@fish/contracts/chat/schema'
 import Taro from '@tarojs/taro'
 import { API_BASE } from '@/lib/api-base'
+import { buildMiniappClientHeaders } from '@/lib/app-meta'
 import { sessionCookieHeader } from '@/lib/session'
 
 /**
@@ -163,7 +164,10 @@ function adaptTask(task: Taro.SocketTask): RealtimeSocket {
 }
 
 const defaultCreateSocket: RealtimeSocketFactory = (url, cookie) => {
-  const header = cookie === undefined ? {} : { Cookie: cookie }
+  const header: Record<string, string> = {
+    ...buildMiniappClientHeaders(),
+    ...(cookie === undefined ? {} : { Cookie: cookie }),
+  }
   return Taro.connectSocket({ url, header }).then(adaptTask)
 }
 
