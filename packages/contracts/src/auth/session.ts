@@ -41,6 +41,11 @@ export const AuthErrorCodeSchema = z.enum([
    * 端上据此弹出绑定引导（小程序）或给出去小程序绑定的路径（PC），而不是当作普通失败。
    */
   'PHONE_REQUIRED',
+  /**
+   * #797：已登录但未完成校园认证，仅可浏览商品，不允许交流及业务写操作。403。
+   * 端上据此引导跳转校园邮箱认证页；未升级的旧版端可直接展示服务端 message。
+   */
+  'CAMPUS_VERIFICATION_REQUIRED',
 ])
 
 export type AuthErrorCode = z.infer<typeof AuthErrorCodeSchema>

@@ -36,6 +36,10 @@ import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
 import UserAvatar from '@/components/user-avatar'
 import { useIntentStripAd } from '@/features/ads/use-intent-strip-ad'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { DEMO_AUTH_ENABLED } from '@/features/auth/demo'
 import { useAuth } from '@/features/auth/store'
 import {
@@ -677,6 +681,7 @@ export default function ListingDetail() {
       void Taro.showToast({ title: '请先登录后再收藏', icon: 'none' })
       return
     }
+    if (!faved && !guardCampusVerified(user, '收藏商品')) return
     setFavoriteBusy(true)
     void setFavorite(id, !faved)
       .then((state) => {
@@ -688,6 +693,7 @@ export default function ListingDetail() {
         })
       })
       .catch((error: unknown) => {
+        if (handleCampusVerificationError(error, '收藏商品')) return
         // 写路径上的 404 只有一个含义：这件东西已经不在货架上了（见 `favorites/api`）
         if (isApiError(error) && error.code === 'LISTING_NOT_FOUND') {
           void Taro.showToast({ title: '这件宝贝已经下架或卖掉了', icon: 'none' })
@@ -1002,6 +1008,7 @@ export default function ListingDetail() {
    * A 发起后退出 / 换 B / 离开本页，迟到的响应不许再压出会话页、弹 toast 或占着 B 的锁。
    */
   const chatWithSeller = () => {
+    if (!guardCampusVerified(user, '与卖家聊一聊')) return
     if (chatInFlightRef.current !== null) return
     actionSeqRef.current += 1
     const task = beginActionTask(
@@ -1032,6 +1039,7 @@ export default function ListingDetail() {
           }
           return
         }
+        if (handleCampusVerificationError(error, '与卖家聊一聊')) return
         void Taro.showToast({
           title: isUnauthenticatedError(error)
             ? '请先登录后再聊一聊'
@@ -1066,6 +1074,7 @@ export default function ListingDetail() {
       void Taro.showToast({ title: '请先登录后再购买', icon: 'none' })
       return
     }
+    if (!guardCampusVerified(user, '购买商品')) return
     // 详情没就位（骨架屏 / 失败态）不弹层：金额取不到真值，发出去的提案没有依据
     if (listing === undefined) return
     setBuySubmitError(null)
@@ -1136,6 +1145,10 @@ export default function ListingDetail() {
         }
         if (isUnauthenticatedError(error)) {
           setBuySubmitError('登录已过期，请重新登录')
+          return
+        }
+        if (handleCampusVerificationError(error, '购买商品')) {
+          setBuyOpen(false)
           return
         }
         if (step === 'conversation') {
@@ -1297,6 +1310,7 @@ export default function ListingDetail() {
    * 尤其 422 审核拒绝不能让违规文本继续以正常留言样式留在页面上。
    */
   const sendComment = () => {
+    if (!guardCampusVerified(user, '发表留言')) return
     const content = commentInput.trim()
     if (!content) return
     // 铸任务必须在发请求**之前**：之后换号也能凭 epoch 把这次写入（连同回调里的
@@ -1329,6 +1343,7 @@ export default function ListingDetail() {
         }
         // 回滚本地占位 + 可见反馈；不回滚就会把失败说成成功。
         setComments((prev) => prev.filter((node) => node.id !== pending.id))
+        if (handleCampusVerificationError(error, '发表留言')) return
         notifyCommentFailure('留言', error)
       })
       .finally(() => {
@@ -1338,6 +1353,7 @@ export default function ListingDetail() {
 
   /** 回复某条顶层留言：同样先乐观插入，服务端确认后替换，失败回滚并提示 */
   const sendReply = (commentId: string) => {
+    if (!guardCampusVerified(user, '回复留言')) return
     const content = replyInput.trim()
     if (!content) return
     // 同 `sendComment`：任务与在途写入的账都先记，换号后整条写入连同副作用一起作废
@@ -1381,6 +1397,7 @@ export default function ListingDetail() {
               : node,
           ),
         )
+        if (handleCampusVerificationError(error, '回复留言')) return
         notifyCommentFailure('回复', error)
       })
       .finally(() => {
@@ -1390,6 +1407,7 @@ export default function ListingDetail() {
 
   /** 点「回复」：再点同一条收起（稿子行为），换一条则把输入行挪过去并清空 */
   const toggleReply = (commentId: string) => {
+    if (!guardCampusVerified(user, '回复留言')) return
     setReplyInput('')
     setReplyTo((prev) => (prev === commentId ? null : commentId))
   }
@@ -1488,6 +1506,7 @@ export default function ListingDetail() {
    */
   const goReport = () => {
     if (!data || !listing) return
+    if (!guardCampusVerified(user, '举报商品')) return
     const query = [
       `id=${encodeURIComponent(listing.id)}`,
       `title=${encodeURIComponent(listing.title)}`,

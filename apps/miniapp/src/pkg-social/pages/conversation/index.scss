@@ -1137,6 +1137,18 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   padding: $bar-gap-px 24px;
 }
 
+.conv__verification-link {
+  @include btn-layout(var(--btn-h-sm), var(--btn-px-sm));
+  background: transparent;
+  color: var(--brand-deep-2);
+  font-size: var(--fs-sm);
+  line-height: normal;
+
+  &::after {
+    border: 0;
+  }
+}
+
 /* 输入行：`flex-end`（#577）—— 多行输入把行撑高时，三颗钮跟着底边对齐、不被拉伸
    （它们是 `flex: 0 0 auto` + 固定高，既压不扁也伸不上去）。单行时四者等高，看不出差别。 */
 .conv__bar-row {

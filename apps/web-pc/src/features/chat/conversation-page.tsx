@@ -14,6 +14,8 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { ListingThumb } from '../../components/listing-thumb'
 import { PriceText } from '../../components/price-text'
 import { useAuth } from '../auth/auth-provider'
+import { needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { ReportDialog } from '../reports/report-dialog'
 import { ReportEntry } from '../reports/report-entry'
 import { describeRecallFailure, presignMediaUpload } from './api'
@@ -741,72 +743,78 @@ export function ConversationPage({ conversationId }: { conversationId: string })
             </div>
 
             <div className="border-line border-t p-4">
-              {/* 「本页」不是谦辞：计数只覆盖已加载的 timeline（见 pendingReviewCount 注释） */}
-              {pendingReviewCount > 0 ? (
-                <p className="mb-2 text-ink-3 text-xs" role="status">
-                  审核中 · 本页有 {pendingReviewCount} 条消息待审核，通过后对方才能看到
-                </p>
-              ) : null}
-              <div className="flex items-end gap-3">
-                <input
-                  accept={IMAGE_FILE_ACCEPT}
-                  className="sr-only"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0]
-                    event.target.value = ''
-                    if (file !== undefined) void pickImageFile(file)
-                  }}
-                  ref={imageInputRef}
-                  type="file"
-                />
-                <Button
-                  aria-label="发送图片"
-                  className="h-11 w-11"
-                  onClick={() => imageInputRef.current?.click()}
-                  type="button"
-                  variant="outline"
-                >
-                  <ImagePlus className="size-4" />
-                </Button>
-                <Button
-                  aria-label={recording ? '结束录音并发送' : '录制语音'}
-                  className={`h-11 w-11 ${recording ? 'animate-pulse' : ''}`}
-                  disabled={voiceStarting}
-                  onClick={() => void toggleRecording()}
-                  type="button"
-                  variant={recording ? 'default' : 'outline'}
-                >
-                  {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
-                </Button>
-                <Textarea
-                  aria-label="消息内容"
-                  className="max-h-[160px] min-h-[44px] flex-1 resize-none"
-                  maxLength={2000}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="输入消息，Enter 发送，Shift + Enter 换行"
-                  value={draft}
-                />
-                <Button
-                  className="h-11"
-                  disabled={draft.trim().length === 0}
-                  onClick={submit}
-                  type="button"
-                >
-                  <Send className="size-4" />
-                  发送
-                </Button>
-              </div>
-              {recording ? (
-                <p className="mt-2 text-danger text-xs" role="status">
-                  正在录音…再次点击麦克风结束并发送（最长 60 秒）
-                </p>
-              ) : null}
-              {mediaError !== null ? (
-                <p className="mt-2 text-danger text-xs" role="alert">
-                  {mediaError}
-                </p>
-              ) : null}
+              {needsCampusVerify(me) ? (
+                <CampusVerifyNotice actionLabel="发送消息或发起交易" />
+              ) : (
+                <>
+                  {/* 「本页」不是谦辞：计数只覆盖已加载的 timeline（见 pendingReviewCount 注释） */}
+                  {pendingReviewCount > 0 ? (
+                    <p className="mb-2 text-ink-3 text-xs" role="status">
+                      审核中 · 本页有 {pendingReviewCount} 条消息待审核，通过后对方才能看到
+                    </p>
+                  ) : null}
+                  <div className="flex items-end gap-3">
+                    <input
+                      accept={IMAGE_FILE_ACCEPT}
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file !== undefined) void pickImageFile(file)
+                      }}
+                      ref={imageInputRef}
+                      type="file"
+                    />
+                    <Button
+                      aria-label="发送图片"
+                      className="h-11 w-11"
+                      onClick={() => imageInputRef.current?.click()}
+                      type="button"
+                      variant="outline"
+                    >
+                      <ImagePlus className="size-4" />
+                    </Button>
+                    <Button
+                      aria-label={recording ? '结束录音并发送' : '录制语音'}
+                      className={`h-11 w-11 ${recording ? 'animate-pulse' : ''}`}
+                      disabled={voiceStarting}
+                      onClick={() => void toggleRecording()}
+                      type="button"
+                      variant={recording ? 'default' : 'outline'}
+                    >
+                      {recording ? <Square className="size-4" /> : <Mic className="size-4" />}
+                    </Button>
+                    <Textarea
+                      aria-label="消息内容"
+                      className="max-h-[160px] min-h-[44px] flex-1 resize-none"
+                      maxLength={2000}
+                      onChange={(event) => setDraft(event.target.value)}
+                      onKeyDown={handleKeyDown}
+                      placeholder="输入消息，Enter 发送，Shift + Enter 换行"
+                      value={draft}
+                    />
+                    <Button
+                      className="h-11"
+                      disabled={draft.trim().length === 0}
+                      onClick={submit}
+                      type="button"
+                    >
+                      <Send className="size-4" />
+                      发送
+                    </Button>
+                  </div>
+                  {recording ? (
+                    <p className="mt-2 text-danger text-xs" role="status">
+                      正在录音…再次点击麦克风结束并发送（最长 60 秒）
+                    </p>
+                  ) : null}
+                  {mediaError !== null ? (
+                    <p className="mt-2 text-danger text-xs" role="alert">
+                      {mediaError}
+                    </p>
+                  ) : null}
+                </>
+              )}
               {/*
                 撤回失败提示放在**输入区上方**（与 mediaError 同位），不放滚动区顶部：
                 会话较长时用户停在底部操作，顶部的提示在视口之外，等于没有反馈。

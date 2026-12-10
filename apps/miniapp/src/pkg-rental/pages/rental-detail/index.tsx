@@ -8,6 +8,10 @@ import LoadError from '@/components/load-error'
 import NavBar from '@/components/nav-bar'
 import TopBar from '@/components/top-bar'
 import UserAvatar from '@/components/user-avatar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuth } from '@/features/auth/store'
 import { creditLabel } from '@/features/growth/presentation'
 import {
@@ -158,12 +162,14 @@ export default function RentalDetailPage() {
 
   const toggleStatus = useCallback(async () => {
     if (!detail || toggleRunningRef.current) return
+    const takingOffline = detail.status === 'ACTIVE'
+    const actionLabel = takingOffline ? '下架出租' : '重新上架出租'
+    if (!takingOffline && !guardCampusVerified(user, actionLabel)) return
     const request = detailRequest.current
     toggleRunningRef.current = true
     setBusy(true)
     try {
-      const next =
-        detail.status === 'ACTIVE' ? await offlineRental(detail.id) : await onlineRental(detail.id)
+      const next = takingOffline ? await offlineRental(detail.id) : await onlineRental(detail.id)
       if (request !== detailRequest.current) return
       setDetail(next)
       Taro.eventCenter.trigger(RENTAL_LISTING_STATUS_CHANGED, next.id, next.status)
@@ -173,6 +179,7 @@ export default function RentalDetailPage() {
       })
     } catch (error) {
       if (request !== detailRequest.current) return
+      if (handleCampusVerificationError(error, actionLabel)) return
       await Taro.showToast({
         title: isApiError(error) ? error.message : '操作失败，请重试',
         icon: 'none',
@@ -183,7 +190,7 @@ export default function RentalDetailPage() {
         setBusy(false)
       }
     }
-  }, [detail])
+  }, [detail, user])
 
   const contactOwner = async () => {
     if (!detail || contactRunningRef.current || isOwner) return

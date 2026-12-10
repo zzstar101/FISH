@@ -9,6 +9,7 @@ import { Input } from '@fish/ui/input'
 import { Loader2, QrCode, RefreshCw, ShieldCheck, Ticket } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { formatRelativeTimeAt } from '../../lib/format'
+import { isCampusVerificationRequiredError } from '../auth/campus-verify'
 import {
   classifyRedeemInput,
   meetupIssueFailure,
@@ -32,6 +33,7 @@ export type MeetupPanelViewProps = {
   notice: Notice | null
   issuing: boolean
   redeeming: boolean
+  verificationRequired?: boolean
   onTakeToken: () => void
   onDraftChange: (value: string) => void
   onRedeem: () => void
@@ -55,6 +57,7 @@ export function MeetupPanelView({
   notice,
   issuing,
   redeeming,
+  verificationRequired = false,
   onTakeToken,
   onDraftChange,
   onRedeem,
@@ -71,7 +74,11 @@ export function MeetupPanelView({
         <h2 className="font-semibold text-base">面交交易码</h2>
       </div>
 
-      {isSeller ? (
+      {verificationRequired && !consumed ? (
+        <p className="mt-3 text-ink-3 text-sm">
+          完成学生认证后可{isSeller ? '出示' : '核销'}交易码。
+        </p>
+      ) : isSeller ? (
         <>
           <p className="mt-3 text-ink-3 text-sm leading-6">
             当面出示给买家：对方可扫二维码，或输入下面的 6 位码。交易码随本单长期有效，
@@ -192,6 +199,8 @@ export function MeetupPanelView({
 type MeetupPanelProps = {
   ownerId: string
   transaction: TransactionDto
+  verificationRequired: boolean
+  onVerificationRequired: () => void
   /** 交易可能已进终态（服务端状态与手上这版不一致）时由页面重新取订单。 */
   onStale: () => void
 }
@@ -205,7 +214,13 @@ type MeetupPanelProps = {
  * 核销成功后交易仍是待面交：契约用 `nextAction: 'CONFIRM_DELIVERY'` 表达下一步是双方
  * 各确认一次，页面据此引导到已有的「确认完成面交」，这里不代它推进终态。
  */
-export function MeetupPanel({ ownerId, transaction, onStale }: MeetupPanelProps) {
+export function MeetupPanel({
+  ownerId,
+  transaction,
+  verificationRequired,
+  onVerificationRequired,
+  onStale,
+}: MeetupPanelProps) {
   const status = useMeetupTokenStatus(ownerId, transaction.id, true)
   const issue = useIssueMeetupToken(ownerId)
   const redeem = useRedeemMeetupToken(ownerId)
@@ -217,10 +232,15 @@ export function MeetupPanel({ ownerId, transaction, onStale }: MeetupPanelProps)
   const qrSrc = useMemo(() => (token === null ? null : qrDataUrl(token.qrPayload)), [token])
 
   async function takeToken() {
+    if (verificationRequired) return
     setNotice(null)
     try {
       setToken(await issue.mutateAsync(transaction.id))
     } catch (error) {
+      if (isCampusVerificationRequiredError(error)) {
+        onVerificationRequired()
+        return
+      }
       const failure = meetupIssueFailure(error)
       setNotice({ tone: 'warn', text: failure.message })
       if (failure.refresh) {
@@ -231,6 +251,7 @@ export function MeetupPanel({ ownerId, transaction, onStale }: MeetupPanelProps)
   }
 
   async function submitRedeem() {
+    if (verificationRequired) return
     const input = classifyRedeemInput(draft, transaction.id)
     const inputMessage = redeemInputMessage(input)
     if (inputMessage !== null) {
@@ -249,6 +270,10 @@ export function MeetupPanel({ ownerId, transaction, onStale }: MeetupPanelProps)
       })
       await status.refetch()
     } catch (error) {
+      if (isCampusVerificationRequiredError(error)) {
+        onVerificationRequired()
+        return
+      }
       const failure = meetupRedeemFailure(error)
       setNotice({ tone: 'warn', text: failure.message })
       if (failure.refresh) {
@@ -275,6 +300,7 @@ export function MeetupPanel({ ownerId, transaction, onStale }: MeetupPanelProps)
       role={transaction.role}
       status={status.data?.status ?? null}
       token={token}
+      verificationRequired={verificationRequired}
     />
   )
 }

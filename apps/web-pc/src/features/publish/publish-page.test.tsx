@@ -46,7 +46,16 @@ function render(): string {
   return textOf(renderToStaticMarkup(createElement(PublishPage)))
 }
 
-describe('PublishPage 手机号门禁（#514）', () => {
+describe('PublishPage 发布门禁', () => {
+  test('未认证且未绑手机时先引导学生认证', () => {
+    me = { ...BASE_ME, authStatus: 'UNVERIFIED', verifiedAt: null }
+    const html = renderToStaticMarkup(createElement(PublishPage))
+    expect(html).toContain('去进行学生认证')
+    expect(html).toContain('href="/verify"')
+    expect(textOf(html)).not.toContain('需要先绑定手机号')
+    expect(textOf(html)).not.toContain('商品信息')
+  })
+
   test('未绑定手机号：渲染绑定引导，不渲染可填表单', () => {
     me = { ...BASE_ME, phoneBound: false, maskedPhone: null }
     const text = render()

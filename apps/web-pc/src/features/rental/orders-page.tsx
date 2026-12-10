@@ -7,6 +7,9 @@ import { EmptyState, ErrorState, LoadingState } from '@fish/ui/states'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { formatPrice } from '../../lib/format'
+import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { actOnRentalOrder } from './api'
 import { RentalStatusBadge } from './components'
 import { RentalHandoverPanel } from './handover-panel'
@@ -115,6 +118,7 @@ export function RentalOrderDetailPage({ orderId }: { orderId: string }) {
 }
 
 function OrderDetail({ order }: { order: RentalOrder }) {
+  const { me } = useAuth()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const days = rentalDays(order.startDate, order.endDateExclusive)
@@ -129,6 +133,9 @@ function OrderDetail({ order }: { order: RentalOrder }) {
       void queryClient.invalidateQueries({ queryKey: rentalKeys.all })
     },
   })
+
+  const needsVerification =
+    needsCampusVerify(me) || isCampusVerificationRequiredError(mutation.error)
 
   return (
     <div className="mx-auto max-w-[820px] space-y-4">
@@ -185,11 +192,13 @@ function OrderDetail({ order }: { order: RentalOrder }) {
         </Card>
       ) : null}
 
-      {mutation.isError ? (
+      {mutation.isError && !isCampusVerificationRequiredError(mutation.error) ? (
         <p className="text-danger text-sm">{rentalErrorCopy(mutation.error)}</p>
       ) : null}
 
-      {actions.length > 0 ? (
+      {actions.length > 0 && needsVerification ? (
+        <CampusVerifyNotice actionLabel="确认或取消租赁预约" />
+      ) : actions.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {actions.map((action) => (
             <Button

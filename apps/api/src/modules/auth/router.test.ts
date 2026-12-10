@@ -97,7 +97,7 @@ const postWith = (cookie: string, body: unknown) => ({
  * 昵称仍用于在断言里认人（每个用例自己造号，跨用例不共享）。
  */
 async function signIn(nickname: string) {
-  return createTestUser(scratch, { nickname })
+  return createTestUser(scratch, { nickname, authStatus: 'UNVERIFIED' })
 }
 
 /** 再给同一用户开一条会话（模拟「另一处登录」），返回可直接放进请求头的 cookie。 */
@@ -308,6 +308,7 @@ async function verificationCookie(): Promise<string> {
   verificationUserSeq += 1
   const { cookie } = await createTestUser(scratch, {
     nickname: `验证码用户${verificationUserSeq}`,
+    authStatus: 'UNVERIFIED',
   })
   return cookie
 }

@@ -15,6 +15,12 @@ import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
 import UserAvatar from '@/components/user-avatar'
+import {
+  CAMPUS_VERIFY_ACTION,
+  CAMPUS_VERIFY_PAGE,
+  needsCampusVerify,
+} from '@/features/auth/campus-verify'
+import { guardCampusVerified } from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import {
@@ -4202,8 +4208,14 @@ export default function Conversation() {
   ) => {
     event.stopPropagation()
     if (action.kind === 'listing') return openListing()
-    if (action.kind === 'confirm') return confirmProposal(action.amountCents)
-    if (action.kind === 'reject') return declineProposal()
+    if (action.kind === 'confirm') {
+      if (!guardCampusVerified(me, '确认交易')) return
+      return confirmProposal(action.amountCents)
+    }
+    if (action.kind === 'reject') {
+      if (!guardCampusVerified(me, '拒绝交易提案')) return
+      return declineProposal()
+    }
     if (action.kind === 'code') return openMeetup(action.transactionId)
     if (action.kind === 'review') return openMeetup(action.transactionId)
     if (action.kind === 'reviews') return openMyReviews()
@@ -4697,54 +4709,47 @@ export default function Conversation() {
         写第二份数字。
       */}
       <View className="conv__bottom" style={bottomReserve.bottom}>
-        {/*
-        输入栏（稿子 .composer）：语音/键盘切换 + 自动长高输入框 + 「+」+ 发送。
-        空内容时「发送」置灰（稿子 .send.is-off）。
-
-        下内边距（#577）：收起态由 scss 的 `$bar-gap-px` + `.conv__bottom` 的安全区承担，
-        这里不内联；底座被占用（键盘 / 「+」面板）时才内联
-        `calc(占位高度 + $bar-gap-px)` —— 占位高度是运行期量到的设备 px，只能内联
-        （内联样式不过 pxtransform，先例 `components/back-top/index.tsx` 的「请直接传 rpx 字符串」），
-        基础间距按 rpx 写、与 scss 同一个数。这一拍同时把底座的安全区内衬清零
-        （`bottomReserve.bottom`）：占用者自己已经占了那块高度，安全区再留一次就是重复计数。
-        两条分支都在 `resolveBottomReserveStyles()` 里，别再在 JSX 里现算条件。
-
-        键盘那一路只会**一路变小**（`nextKeyboardInset` 的单调阶梯）：收键盘动画期间平台连报的
-        中间值被压成一条向下的序列，输入栏不会在中途被顶回去一下（#560 安卓真机的「先上提、
-        再回落」）。面板那一路是常量（`resolveBottomInset` 不看正在收缩的键盘），所以开面板
-        时底座高度**一次**到位，不会跟着键盘动画连跳几档（#597 现象一）。
-      */}
-        <View className="conv__bar" style={bottomReserve.bar}>
-          {/* 录音反馈面板（#535）：计时与波形在子组件内部，消息流不随秒数重渲染 */}
-          {recording ? <VoiceRecordPanel cancelArmed={cancelArmed} /> : null}
-          {/* 引用栏（#359 3c）：显示被引用消息的摘引与取消；发送后自动收起 */}
-          {replyTarget ? (
-            <View className="conv__replybar">
-              <View className="conv__replybar-main">
-                <Text className="conv__replybar-tx">{localReplyExcerpt(replyTarget)}</Text>
+        {needsCampusVerify(me) ? (
+          <View className="conv__bar">
+            <Button
+              className="conv__verification-link"
+              onClick={() => void Taro.navigateTo({ url: CAMPUS_VERIFY_PAGE })}
+            >
+              {CAMPUS_VERIFY_ACTION}
+            </Button>
+          </View>
+        ) : (
+          <View className="conv__bar" style={bottomReserve.bar}>
+            {/* 录音反馈面板（#535）：计时与波形在子组件内部，消息流不随秒数重渲染 */}
+            {recording ? <VoiceRecordPanel cancelArmed={cancelArmed} /> : null}
+            {/* 引用栏（#359 3c）：显示被引用消息的摘引与取消；发送后自动收起 */}
+            {replyTarget ? (
+              <View className="conv__replybar">
+                <View className="conv__replybar-main">
+                  <Text className="conv__replybar-tx">{localReplyExcerpt(replyTarget)}</Text>
+                </View>
+                <View className="conv__replybar-cancel" onClick={() => setReplyTarget(null)}>
+                  <Image className="conv__replybar-ic" src={ICONS.closeFg} mode="aspectFit" />
+                </View>
               </View>
-              <View className="conv__replybar-cancel" onClick={() => setReplyTarget(null)}>
-                <Image className="conv__replybar-ic" src={ICONS.closeFg} mode="aspectFit" />
-              </View>
-            </View>
-          ) : null}
-          <View className="conv__bar-row">
-            {/*
+            ) : null}
+            <View className="conv__bar-row">
+              {/*
             这颗钮是**两态开关**，图标要跟着态走：键盘态显示话筒（点了进语音），
             语音态显示键盘（点了切回输入框）。图标不变的话，进了语音态就没有「怎么切回去」
             的视觉指示 —— 输入区那边虽然换成了「按住 说话」，但那不构成返回入口。
             稿子 `1版conversation.html` 的 `syncVoice()` 正是这么切的（`#ic-mic` / `#ic-keyboard`），
             与微信自己的输入栏一致。
           */}
-            <View className={`conv__cbtn${voiceMode ? ' is-on' : ''}`} onClick={toggleVoiceMode}>
-              <Image
-                className="conv__cbtn-ic"
-                src={voiceMode ? ICONS.keyboardFg : ICONS.micFg}
-                mode="aspectFit"
-              />
-            </View>
+              <View className={`conv__cbtn${voiceMode ? ' is-on' : ''}`} onClick={toggleVoiceMode}>
+                <Image
+                  className="conv__cbtn-ic"
+                  src={voiceMode ? ICONS.keyboardFg : ICONS.micFg}
+                  mode="aspectFit"
+                />
+              </View>
 
-            {/*
+              {/*
             输入框**常驻不卸载**（#560 安卓真机的根因）：切语音态时把它卸载再挂回来，
             新挂载的 `<Textarea autoHeight>` 在拿到真实宽度之前会按最窄宽排版、把占位文字
             折成三行，`onLineChange` 报出 85/100 的高度，下一拍才塌回 30/48 —— 输入栏先上提
@@ -4771,8 +4776,8 @@ export default function Conversation() {
             ② 除受控聚焦 `focus` 外，别再给输入框加随态变化的 props（尤其内联 `style`）——
                藏起来交给 `.conv__rowwrap.is-voice > .conv__input`。
           */}
-            <View className={`conv__rowwrap${voiceMode ? ' is-voice' : ''}`}>
-              {/*
+              <View className={`conv__rowwrap${voiceMode ? ' is-voice' : ''}`}>
+                {/*
                 按住说话：`onTouchStart` 起录、`onTouchEnd` 松开就发、`onTouchCancel`
                 手指滑出即放弃。微信的 `RecorderManager` 只有「停」没有「撤销」，
                 取消只能靠不把这段音频交给上传。
@@ -4783,44 +4788,44 @@ export default function Conversation() {
                 **常驻不卸载**（#560 二补）：键盘态加 `is-off`，`visibility: hidden` 让它既不可见
                 也不吃触摸。按条件挂载会插一个兄弟节点进 `.conv__rowwrap`，见上面那段注释。
               */}
-              <View
-                className={`conv__hold${voiceMode ? '' : ' is-off'}${recording ? ' is-on' : ''}${cancelArmed ? ' is-cancel' : ''}`}
-                onTouchStart={startVoice}
-                onTouchMove={moveVoice}
-                onTouchEnd={endVoice}
-                onTouchCancel={() => finishVoice(true)}
-              >
-                <Text className="conv__hold-tx">
-                  {cancelArmed ? '松开 取消' : recording ? '松开 发送' : '按住 说话'}
-                </Text>
-              </View>
-              <Textarea
-                className="conv__input"
-                /*
+                <View
+                  className={`conv__hold${voiceMode ? '' : ' is-off'}${recording ? ' is-on' : ''}${cancelArmed ? ' is-cancel' : ''}`}
+                  onTouchStart={startVoice}
+                  onTouchMove={moveVoice}
+                  onTouchEnd={endVoice}
+                  onTouchCancel={() => finishVoice(true)}
+                >
+                  <Text className="conv__hold-tx">
+                    {cancelArmed ? '松开 取消' : recording ? '松开 发送' : '按住 说话'}
+                  </Text>
+                </View>
+                <Textarea
+                  className="conv__input"
+                  /*
                 语音态只藏不卸载，但**藏的动作交给外层类名**（`.conv__rowwrap.is-voice >
                 .conv__input`）：这里写随态变化的内联 `style` 会让原生 textarea 被量成三行
                 （实测 `bar` 52 → 108，见上面那段），所以别写回来。
               */
-                /*
+                  /*
                 受控聚焦（#560 补）：小程序没有命令式的 `focus()`，只有这个属性，而且**只在它
                 变为 true 的那一帧生效** —— 收回点与理由见 `inputFocusRequest`。
               */
-                focus={inputFocusRequest}
-                value={inputValue}
-                placeholder="发消息或补充面交细节…"
-                placeholderClass="conv__input-ph"
-                autoHeight
-                maxlength={2000}
-                disableDefaultPadding
-                /*
+                  focus={inputFocusRequest}
+                  value={inputValue}
+                  placeholder="发消息或补充面交细节…"
+                  placeholderClass="conv__input-ph"
+                  autoHeight
+                  maxlength={2000}
+                  disableDefaultPadding
+                  /*
                 `adjustPosition={false}`：键盘高度已经由本页自己补偿（见 `.conv__bar` 的
                 内联下内边距，真源是 `keyboardHeight`）。再让平台按默认行为推一次页面就是
                 两套补偿叠加 —— 切语音态时就是「先上提、再回落」。`cursorSpacing={0}`
                 同理：光标与键盘的距离由本页的布局定，平台不要再替我们滚动。
               */
-                adjustPosition={false}
-                cursorSpacing={0}
-                /*
+                  adjustPosition={false}
+                  cursorSpacing={0}
+                  /*
                 `onLineChange` 直接给设备 px 高度，比在渲染期猜行数准 —— `event.detail.height`
                 就是这个输入行的实测高度。它已经不用来给语音态顶 `minHeight` 了（输入框常驻，
                 高度自己就在），但仍然要记：下面第一句把它折算成「本页刚让出多少消息流高度」。
@@ -4832,74 +4837,78 @@ export default function Conversation() {
                 记账口径（累加 / 边界 / `ref` 为 0 表示还没量到或刚清空）全在
                 `growBottomAllowance` 里 —— 这里只管把值交过去。
               */
-                onLineChange={(event) => {
-                  const { height } = event.detail
-                  if (!(height > 0)) return
-                  bottomGapAllowanceRef.current = growBottomAllowance({
-                    allowance: bottomGapAllowanceRef.current,
-                    prevInputPx: inputRowPxRef.current,
-                    nextInputPx: height,
-                  })
-                  writeInputRowPx(height)
-                }}
-                onFocus={() => {
-                  /**
-                   * 面板**不在这一拍收**（#597 F1）：点输入框、键盘被叫起来，是底部那块高度
-                   * 在换占用者 —— 新占用者（键盘）还没到，先让位就会塌空一次（底座直落到 0、
-                   * 视口放大一整把键盘），端上是「输入栏先掉到屏幕底、再被顶上去」。
-                   * 收到键盘真落地第一帧时再收，见键盘订阅里的交接那一段。
-                   * 「点输入框也算点面板外部」的可见契约不变（#541）。
-                   *
-                   * 唯一例外是**降级路径**（基础库 < 2.7.0 没有 `onKeyboardHeightChange`，
-                   * 上面那条订阅直接返回了，见 `typeof Taro.onKeyboardHeightChange` 那一段）：
-                   * 没有「键盘真落地那一帧」可等，收面板只能退回聚焦当拍，否则面板再也收不起来、
-                   * #541 的契约在这条路上彻底失效。那条路上也不存在交接两拍 —— 没有键盘高度
-                   * 真源，底座高度在面板开时恒为面板高、关时恒为 0，没有中间态可塌。
-                   *
-                   * 用户点输入框 = 明确要键盘（#560）：尾巴窗口、意图闩、哨兵账本一律作废 ——
-                   * 各条理由见 `resetKeyboardIntent()`（切回键盘态走的是同一个）。
-                   */
-                  if (typeof Taro.onKeyboardHeightChange !== 'function') {
-                    keepTailAnchored()
-                    setPanelOpen(false)
-                  }
-                  resetKeyboardIntent()
-                }}
-                onBlur={() => {
-                  /**
-                   * **晚到的失焦**（#560 审查）：进语音态那一拍平台可能合成一次 blur，等用户已经
-                   * 切回键盘态、本页刚发过聚焦请求，这条回执才到 —— 无条件收回就把新的请求撤掉，
-                   * 端上是「切回键盘后又自己收回去」。判据只用「本页刚要求过聚焦」+ 尾窗：
-                   * 窗口外的失焦一律照收（用户真的离开了输入框必须跟得上）。
-                   */
-                  if (Date.now() - keyboardOpenRequestedAtRef.current <= KEYBOARD_TAIL_WINDOW_MS) {
-                    return
-                  }
-                  // 失焦 = 用户离开输入框 → 键盘该走了，哨兵到点可以放心归零（#560 B1）
-                  inputFocusedRef.current = false
-                  // 聚焦请求必须跟着收回：`focus` 属性不收回 false，下一次切回就没有属性变化、
-                  // 聚焦发不出去（见 `inputFocusRequest`）。代次一并作废：晚到的 `nextTick` 不许复活
-                  inputFocusSeqRef.current += 1
-                  keyboardOpenRequestedAtRef.current = 0
-                  setInputFocusRequest(false)
-                }}
-                onInput={(event) => setInputValue(event.detail.value)}
-              />
-            </View>
+                  onLineChange={(event) => {
+                    const { height } = event.detail
+                    if (!(height > 0)) return
+                    bottomGapAllowanceRef.current = growBottomAllowance({
+                      allowance: bottomGapAllowanceRef.current,
+                      prevInputPx: inputRowPxRef.current,
+                      nextInputPx: height,
+                    })
+                    writeInputRowPx(height)
+                  }}
+                  onFocus={() => {
+                    /**
+                     * 面板**不在这一拍收**（#597 F1）：点输入框、键盘被叫起来，是底部那块高度
+                     * 在换占用者 —— 新占用者（键盘）还没到，先让位就会塌空一次（底座直落到 0、
+                     * 视口放大一整把键盘），端上是「输入栏先掉到屏幕底、再被顶上去」。
+                     * 收到键盘真落地第一帧时再收，见键盘订阅里的交接那一段。
+                     * 「点输入框也算点面板外部」的可见契约不变（#541）。
+                     *
+                     * 唯一例外是**降级路径**（基础库 < 2.7.0 没有 `onKeyboardHeightChange`，
+                     * 上面那条订阅直接返回了，见 `typeof Taro.onKeyboardHeightChange` 那一段）：
+                     * 没有「键盘真落地那一帧」可等，收面板只能退回聚焦当拍，否则面板再也收不起来、
+                     * #541 的契约在这条路上彻底失效。那条路上也不存在交接两拍 —— 没有键盘高度
+                     * 真源，底座高度在面板开时恒为面板高、关时恒为 0，没有中间态可塌。
+                     *
+                     * 用户点输入框 = 明确要键盘（#560）：尾巴窗口、意图闩、哨兵账本一律作废 ——
+                     * 各条理由见 `resetKeyboardIntent()`（切回键盘态走的是同一个）。
+                     */
+                    if (typeof Taro.onKeyboardHeightChange !== 'function') {
+                      keepTailAnchored()
+                      setPanelOpen(false)
+                    }
+                    resetKeyboardIntent()
+                  }}
+                  onBlur={() => {
+                    /**
+                     * **晚到的失焦**（#560 审查）：进语音态那一拍平台可能合成一次 blur，等用户已经
+                     * 切回键盘态、本页刚发过聚焦请求，这条回执才到 —— 无条件收回就把新的请求撤掉，
+                     * 端上是「切回键盘后又自己收回去」。判据只用「本页刚要求过聚焦」+ 尾窗：
+                     * 窗口外的失焦一律照收（用户真的离开了输入框必须跟得上）。
+                     */
+                    if (
+                      Date.now() - keyboardOpenRequestedAtRef.current <=
+                      KEYBOARD_TAIL_WINDOW_MS
+                    ) {
+                      return
+                    }
+                    // 失焦 = 用户离开输入框 → 键盘该走了，哨兵到点可以放心归零（#560 B1）
+                    inputFocusedRef.current = false
+                    // 聚焦请求必须跟着收回：`focus` 属性不收回 false，下一次切回就没有属性变化、
+                    // 聚焦发不出去（见 `inputFocusRequest`）。代次一并作废：晚到的 `nextTick` 不许复活
+                    inputFocusSeqRef.current += 1
+                    keyboardOpenRequestedAtRef.current = 0
+                    setInputFocusRequest(false)
+                  }}
+                  onInput={(event) => setInputValue(event.detail.value)}
+                />
+              </View>
 
-            <View className={`conv__plus${panelOpen ? ' is-open' : ''}`} onClick={togglePanel}>
-              <Image className="conv__plus-ic" src={ICONS.plusBrand} mode="aspectFit" />
-            </View>
+              <View className={`conv__plus${panelOpen ? ' is-open' : ''}`} onClick={togglePanel}>
+                <Image className="conv__plus-ic" src={ICONS.plusBrand} mode="aspectFit" />
+              </View>
 
-            {/* 历史没读出来时也置灰：那时乐观气泡渲染不出来，发了也看不到反馈 */}
-            <View
-              className={`conv__send${inputValue.trim() && canSend ? '' : ' is-off'}`}
-              onClick={send}
-            >
-              <Text className="conv__send-tx">发送</Text>
+              {/* 历史没读出来时也置灰：那时乐观气泡渲染不出来，发了也看不到反馈 */}
+              <View
+                className={`conv__send${inputValue.trim() && canSend ? '' : ' is-off'}`}
+                onClick={send}
+              >
+                <Text className="conv__send-tx">发送</Text>
+              </View>
             </View>
           </View>
-        </View>
+        )}
 
         {/*
         「+」面板（稿子 3 格）：图片 / 拍照 / 商品。**不在输入栏的文档流里**（#597）——

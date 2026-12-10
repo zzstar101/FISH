@@ -5,6 +5,10 @@ import { useMemo, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import ScanTabs from '@/components/scan-tabs'
 import { parseScanEntry, type ScanTabKey } from '@/components/scan-tabs/tabs'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { LOGIN_PAGE } from '@/features/auth/guard'
 import { authSnapshot, bootstrapAuth, useAuth } from '@/features/auth/store'
 import { loadOrders } from '@/features/fetchers'
@@ -474,6 +478,7 @@ export default function Scan() {
   const submitCode = async () => {
     const order = pickedOrder
     if (order === null || codeLockRef.current) return
+    if (!guardCampusVerified(auth.user, '确认交易')) return
     const inputError = meetupCodeInputError(codeDigits)
     if (inputError !== null) {
       setCodeInputError(inputError)
@@ -503,6 +508,7 @@ export default function Scan() {
       applyConfirmFailure(result.apiCode)
     } catch (error) {
       if (codeReplyHandled(started, false)) return
+      if (handleCampusVerificationError(error, '确认交易')) return
       // 走到这里是 verify 阶段真的没核销成功（码错 / 已用 / 锁定 / 已在终态）
       const failure = meetupRedeemFailure(isApiError(error) ? error.code : null)
       // 交易已终结：这笔不能再核销，退回选单屏并重读（可能刚被对侧确认 / 取消）
@@ -523,6 +529,7 @@ export default function Scan() {
   const retryConfirm = async () => {
     const order = pickedOrder
     if (order === null || codeLockRef.current) return
+    if (!guardCampusVerified(auth.user, '确认交易')) return
     codeLockRef.current = true
     setCodeSubmitting(true)
     setCodeError(null)
@@ -534,6 +541,7 @@ export default function Scan() {
       setCodeDone(dto)
     } catch (error) {
       if (codeReplyHandled(started, false)) return
+      if (handleCampusVerificationError(error, '确认交易')) return
       applyConfirmFailure(isApiError(error) ? error.code : null)
     } finally {
       // 只归位本会话那次提交的锁：关掉重开 / 换账号都已换号，旧回包不许把新会话的

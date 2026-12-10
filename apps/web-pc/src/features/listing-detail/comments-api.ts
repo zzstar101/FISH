@@ -71,6 +71,7 @@ export async function deleteComment(commentId: string): Promise<CommentDeleteRes
 /** 留言写失败的展示文案：不把未知错误伪装成成功。 */
 export function describeCommentFailure(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === 'CAMPUS_VERIFICATION_REQUIRED') return error.message
     if (error.code === 'COMMENT_CONTENT_BLOCKED') return '留言内容未通过审核，请修改后重试'
     if (error.code === 'COMMENT_CONTENT_REVIEW_REQUIRED')
       return '留言内容需要人工复核，暂时无法发布，请修改后重试'

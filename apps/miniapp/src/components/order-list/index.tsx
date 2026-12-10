@@ -8,6 +8,11 @@ import LoadError from '@/components/load-error'
 import ReviewDialog from '@/components/review-dialog'
 import TopBar from '@/components/top-bar'
 import UserAvatar from '@/components/user-avatar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
+import { useAuth } from '@/features/auth/store'
 import type { FailureKind } from '@/features/load-failure'
 import type { OrderCardView } from '@/features/transaction/adapt'
 import { cancelTransaction, fetchMyTransactionReview } from '@/features/transaction/api'
@@ -120,6 +125,7 @@ export default function OrderList({
 }: Props) {
   /** 失败态是派生物：只有 `failureKind` 一份真相（见 `Props.failureKind`） */
   const failed = failureKind !== null
+  const { user } = useAuth()
   const [status, setStatus] = useState<StatusKey>('ALL')
   const [sortDesc, setSortDesc] = useState(true)
 
@@ -221,6 +227,7 @@ export default function OrderList({
   const cancelOrder = (item: OrderCardView) => {
     if (blockIfDemo(item)) return
     if (cancelBusyId !== null) return
+    if (!guardCampusVerified(user, '取消交易')) return
     void Taro.showModal({
       title: '取消这笔交易？',
       content: '取消后订单作废，商品回到在售；对方也会收到通知。',
@@ -234,6 +241,7 @@ export default function OrderList({
           void Taro.showToast({ title: '已取消交易', icon: 'none' })
           onRefresh?.()
         } catch (caught) {
+          if (handleCampusVerificationError(caught, '取消交易')) return
           void Taro.showToast({
             title: isApiError(caught) ? caught.message : '取消没成功，请重试',
             icon: 'none',

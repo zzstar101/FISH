@@ -146,8 +146,8 @@ bun run core:smoke   # 核心主链端到端（自建 scratch 库 + 真实 API/W
 
 | stub code       | 昵称 | 认证状态 |
 | --------------- | ---- | -------- |
-| `demo-seller-a` | 阿岚 | 未认证   |
-| `demo-buyer-b`  | 小北 | 未认证   |
+| `demo-seller-a` | 阿岚 | 已认证   |
+| `demo-buyer-b`  | 小北 | 已认证   |
 | `demo-buyer-c`  | 橙子 | 未认证   |
 
 ```bash

@@ -180,12 +180,15 @@ export default function Verify() {
    * 换号那一帧的 `status` 已由上面的渲染期清场置空，这里不再清（effect 晚一帧）。
    */
   useEffect(() => {
-    if (!canLoadStatus(authStatus === 'authed', userId)) return
+    if (userId === null || !canLoadStatus(authStatus === 'authed', userId)) return
+    const task = beginTask(epochRef.current, userId)
     let alive = true
     void fetchVerificationStatus()
       .then((next) => {
         // 绝不把已认证降级：本请求可能比用户刚完成的 verify 响应更晚回来
-        if (alive) setStatus((prev) => (prev?.authStatus === 'VERIFIED' ? prev : next))
+        if (!alive || !isTaskCurrent(task, epochRef.current, ownerRef.current)) return
+        setStatus((prev) => (prev?.authStatus === 'VERIFIED' ? prev : next))
+        if (next.authStatus === 'VERIFIED') applyVerification(task.ownerId, next)
       })
       .catch(() => {
         // 失败不编造：成功态的教育邮箱 / 认证时间留 `—`，未认证分支照常可用

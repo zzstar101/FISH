@@ -22,6 +22,8 @@ import { CATEGORY_LABEL, CONDITION_LABEL } from '../../lib/labels'
 import { currentHref } from '../../lib/redirect'
 import { currentSessionGeneration } from '../../lib/session-cache'
 import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { PhoneRequiredNotice } from '../auth/phone-required-notice'
 import { AiPolishPanel, type PolishState } from './ai-polish-panel'
 import {
@@ -90,6 +92,7 @@ function PublishForm({ me }: { me: Me }) {
    * 切回标签页再拉到新对象（已绑定）时，这个引用不再相等，拦截自然解除。
    */
   const [phoneRequiredFor, setPhoneRequiredFor] = useState<Me | null>(null)
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<Me | null>(null)
 
   const meRef = useRef(me)
   const mountedRef = useRef(false)
@@ -437,6 +440,11 @@ function PublishForm({ me }: { me: Me }) {
       void navigate({ to: '/listing/$listingId', params: { listingId: detail.id } })
     } catch (error) {
       if (!isTaskCurrent(task) || controller.signal.aborted || isPublishTaskCancelled(error)) return
+      if (isCampusVerificationRequiredError(error)) {
+        setCampusVerifyRequiredFor(meRef.current)
+        refetchMe()
+        return
+      }
       const view = listingErrorView(error)
       if (view.phoneRequired) {
         setPhoneRequiredFor(meRef.current)
@@ -454,6 +462,14 @@ function PublishForm({ me }: { me: Me }) {
   }
 
   if (reviewResult) return <ReviewSubmitted listing={reviewResult} onReset={resetForm} />
+  if (needsCampusVerify(me) || campusVerifyRequiredFor === me) {
+    return (
+      <div className="mx-auto max-w-[680px] space-y-6">
+        <h1 className="font-semibold text-[26px] tracking-[-0.03em]">发布闲置</h1>
+        <CampusVerifyNotice actionLabel="发布闲置商品" />
+      </div>
+    )
+  }
   // 发布门禁（#514）：未绑定手机号不给可填表单。只换渲染、不卸载本组件，草稿与已传图片都保留。
   if (me.phoneBound !== true || phoneRequiredFor === me) return <PhoneRequiredGate />
 

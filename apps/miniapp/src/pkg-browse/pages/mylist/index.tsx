@@ -11,6 +11,10 @@ import AuthRequired from '@/components/auth-required'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import { fetchConversationPage, fetchMessagePage } from '@/features/chat/api'
@@ -640,7 +644,7 @@ export default function MyList() {
    * 服务端，客户端拿到的只是新商品的读模型。连点由 `relistBusy` + 服务端 5 秒窗口双重兜底。
    */
   const relist = (row: Row) => {
-    if (relistBusy) return
+    if (relistBusy || !guardCampusVerified(auth.user, '重新上架商品')) return
     setRelistBusy(row.listing.id)
     void (async () => {
       const epoch = loadEpoch.current
@@ -652,6 +656,7 @@ export default function MyList() {
         reload()
       } catch (error) {
         if (epoch !== loadEpoch.current) return
+        if (handleCampusVerificationError(error, '重新上架商品')) return
         toast(relistErrorText(error))
       } finally {
         setRelistBusy((current) => (current === row.listing.id ? null : current))

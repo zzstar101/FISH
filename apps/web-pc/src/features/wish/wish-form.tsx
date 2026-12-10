@@ -25,6 +25,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api-client'
 import { CATEGORY_LABEL } from '../../lib/labels'
 import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { PhoneRequiredNotice } from '../auth/phone-required-notice'
 import { parseBudgetCents } from './api'
 import { useCreateWish, useUpdateWish, wishKeys } from './queries'
@@ -77,6 +79,7 @@ export function WishFormDialog({
    * `/me`：拿到新对象后由 `me.phoneBound` 接管；绑完切回标签页再拉到新对象时拦截自然解除。
    */
   const [phoneRequiredFor, setPhoneRequiredFor] = useState<Me | null>(null)
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<Me | null>(null)
   const meRef = useRef(me)
   meRef.current = me
 
@@ -159,7 +162,10 @@ export function WishFormDialog({
       onOpenChange(false)
     } catch (error) {
       if (error instanceof ApiError) {
-        if (wish === undefined && error.status === 403 && error.code === 'PHONE_REQUIRED') {
+        if (isCampusVerificationRequiredError(error)) {
+          setCampusVerifyRequiredFor(meRef.current)
+          refetchMe()
+        } else if (wish === undefined && error.status === 403 && error.code === 'PHONE_REQUIRED') {
           setPhoneRequiredFor(meRef.current)
           refetchMe()
         } else if (error.status === 403) setMessage('只能编辑自己的愿望')
@@ -175,6 +181,27 @@ export function WishFormDialog({
   }
 
   const pending = createWish.isPending || updateWish.isPending
+
+  if (needsCampusVerify(me) || campusVerifyRequiredFor === me) {
+    return (
+      <Dialog onOpenChange={onOpenChange} open={open}>
+        <DialogContent className="sm:max-w-[620px]">
+          <DialogHeader>
+            <DialogTitle className="text-xl">
+              {wish === undefined ? '发布愿望' : '编辑愿望'}
+            </DialogTitle>
+            <DialogDescription>完成校园认证后即可发布或编辑求购愿望。</DialogDescription>
+          </DialogHeader>
+          <CampusVerifyNotice actionLabel="发布或编辑愿望" />
+          <DialogFooter>
+            <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
+              知道了
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
 
   // 发布门禁（#514）只管新建（`POST /wishes`）；编辑已有愿望走 PATCH，不在门禁内。
   // 未绑定时字段位换成绑定引导，不渲染可提交的字段与「发布愿望」按钮。

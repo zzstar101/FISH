@@ -21,6 +21,8 @@ import { useEffect, useRef, useState } from 'react'
 import { formatRelativeTimeAt } from '../../lib/format'
 import { currentHref } from '../../lib/redirect'
 import { useAuth } from '../auth/auth-provider'
+import { needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { ReportEntry } from '../reports/report-entry'
 import { canReportContent } from '../reports/view'
 import { describeCommentDeleteFailure, describeCommentFailure } from './comments-api'
@@ -327,6 +329,10 @@ export function CommentsSection({ listingId }: { listingId: string }) {
       void navigate({ to: '/login', search: { redirect: currentHref() } })
       return
     }
+    if (needsCampusVerify(me)) {
+      void navigate({ to: '/verify' })
+      return
+    }
     setReplyTo(commentId)
     setReplyDraft('')
     setReplyError(null)
@@ -408,14 +414,18 @@ export function CommentsSection({ listingId }: { listingId: string }) {
       ) : null}
 
       {!isInitializing && !hasAuthError && me !== null ? (
-        <CommentComposer
-          error={commentError}
-          onChange={setCommentDraft}
-          onSubmit={submitComment}
-          pending={createComment.isPending}
-          placeholder="问一问商品的情况…"
-          value={commentDraft}
-        />
+        needsCampusVerify(me) ? (
+          <CampusVerifyNotice actionLabel="发表留言或回复" className="mt-4" />
+        ) : (
+          <CommentComposer
+            error={commentError}
+            onChange={setCommentDraft}
+            onSubmit={submitComment}
+            pending={createComment.isPending}
+            placeholder="问一问商品的情况…"
+            value={commentDraft}
+          />
+        )
       ) : null}
 
       {deleteError !== null ? (
@@ -436,7 +446,7 @@ export function CommentsSection({ listingId }: { listingId: string }) {
         <div className="mt-5 divide-y divide-line">
           {items.map((comment) => (
             <CommentRow
-              canReply={me !== null && !isInitializing && !hasAuthError}
+              canReply={me !== null && !needsCampusVerify(me) && !isInitializing && !hasAuthError}
               comment={comment}
               key={comment.id}
               onBeginReply={() => beginReply(comment.id)}

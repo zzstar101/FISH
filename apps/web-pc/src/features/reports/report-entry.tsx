@@ -1,8 +1,18 @@
 import { Button } from '@fish/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@fish/ui/dialog'
 import { useNavigate } from '@tanstack/react-router'
 import { type ComponentProps, type ReactNode, useState } from 'react'
 import { currentHref } from '../../lib/redirect'
 import { useAuth } from '../auth/auth-provider'
+import { needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { ReportDialog, type ReportTarget } from './report-dialog'
 
 /**
@@ -28,12 +38,17 @@ export function ReportEntry({
   const { me, isInitializing } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [verifyOpen, setVerifyOpen] = useState(false)
 
   function handleClick() {
     // 登录态还没恢复完就跳登录，会把已登录用户也踢出去，先禁用。
     if (isInitializing) return
     if (me === null) {
       void navigate({ to: '/login', search: { redirect: currentHref() } })
+      return
+    }
+    if (needsCampusVerify(me)) {
+      setVerifyOpen(true)
       return
     }
     setOpen(true)
@@ -58,6 +73,20 @@ export function ReportEntry({
         open={open}
         target={target}
       />
+      <Dialog onOpenChange={setVerifyOpen} open={verifyOpen}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>需要校园认证</DialogTitle>
+            <DialogDescription>完成校园认证后即可提交举报。</DialogDescription>
+          </DialogHeader>
+          <CampusVerifyNotice actionLabel="举报违规内容" />
+          <DialogFooter>
+            <Button onClick={() => setVerifyOpen(false)} type="button" variant="outline">
+              知道了
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

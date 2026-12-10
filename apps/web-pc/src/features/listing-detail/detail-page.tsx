@@ -23,6 +23,8 @@ import { formatRelativeTimeAt } from '../../lib/format'
 import { categoryLabel, conditionLabel } from '../../lib/labels'
 import { currentHref } from '../../lib/redirect'
 import { useAuth } from '../auth/auth-provider'
+import { needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { describeCreateConversationFailure } from '../chat/api'
 import { useCreateConversation } from '../chat/queries'
 import { useFavoriteMutation, useFavoriteState, useUnfavoriteMutation } from '../favorites/queries'
@@ -310,18 +312,22 @@ export function ListingDetailPage({ listingId }: { listingId: string }) {
                 ) : null
               ) : (
                 <div className="mt-5">
-                  <FavoriteButtonView
-                    onToggle={handleFavoriteToggle}
-                    state={favoriteButtonState({
-                      errorMessage:
-                        favoriteStateQuery.data?.kind === 'failed'
-                          ? favoriteStateQuery.data.message
-                          : null,
-                      pending: favoritePending,
-                      read: favoriteRead,
-                      status: item.status,
-                    })}
-                  />
+                  {needsCampusVerify(me) &&
+                  favoriteStateQuery.data?.kind === 'loaded' &&
+                  !favoriteStateQuery.data.favorited ? null : (
+                    <FavoriteButtonView
+                      onToggle={handleFavoriteToggle}
+                      state={favoriteButtonState({
+                        errorMessage:
+                          favoriteStateQuery.data?.kind === 'failed'
+                            ? favoriteStateQuery.data.message
+                            : null,
+                        pending: favoritePending,
+                        read: favoriteRead,
+                        status: item.status,
+                      })}
+                    />
+                  )}
                   {favoriteError !== null ? (
                     <p className="mt-2 text-danger text-xs">{favoriteError}</p>
                   ) : null}
@@ -352,6 +358,8 @@ export function ListingDetailPage({ listingId }: { listingId: string }) {
                     登录后聊一聊
                   </Link>
                 </Button>
+              ) : needsCampusVerify(me) ? (
+                <CampusVerifyNotice actionLabel="收藏、聊一聊或购买商品" className="mt-5" />
               ) : (
                 <div className="mt-5 space-y-3">
                   <Button className="w-full" onClick={() => setBuyOpen(true)} type="button">

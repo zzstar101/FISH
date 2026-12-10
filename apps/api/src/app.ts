@@ -55,6 +55,7 @@ import { createAdminModule } from './modules/admin/module'
 import { createAdsRouter } from './modules/ads/router'
 import { createAdsService } from './modules/ads/service'
 import { createAiPolishModule } from './modules/ai/module'
+import { isUnverifiedBlockedWrite } from './modules/auth/campus-verification-policy'
 import {
   createDevEmailVerificationProvider,
   createResendEmailVerificationProvider,
@@ -374,6 +375,8 @@ export function createApp(
     // 全站每一个已登录写入口，不要求各域 router 逐个配合（`guard.write` 是域内可枚举的
     // 另一件事，两者互不替代）。默认拒绝 + 小小白名单，白名单在 write-policy.ts 里注明理由。
     accountDeletionWriteGuard: isAccountDeletionBlockedWrite,
+    // 校园认证写拦截（#797）：未完成校园认证仅可浏览商品，不允许交流及绝大多数写操作。
+    campusVerificationWriteGuard: isUnverifiedBlockedWrite,
     // 在线态心跳（#359 第五点）：已认证 HTTP 请求 / 可选身份读路径都算一次活动。
     onAuthenticated: (userId) => presence.touch(userId),
     clientIp: (request) =>

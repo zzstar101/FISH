@@ -18,6 +18,8 @@ import { isUnauthenticatedError } from '../../lib/api-client'
 import { currentHref } from '../../lib/redirect'
 import { currentSessionGeneration } from '../../lib/session-cache'
 import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import {
   isPublishTaskCancelled,
   toUploadableFile,
@@ -77,6 +79,8 @@ function ProfileEditForm({
   const [message, setMessage] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<ProfileFieldErrors>({})
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<typeof me | null>(null)
+  const needsVerification = needsCampusVerify(me) || campusVerifyRequiredFor === me
 
   useEffect(() => {
     if (!open) return
@@ -111,6 +115,7 @@ function ProfileEditForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (needsVerification) return
     const nextNickname = nickname.trim()
     const nextErrors: ProfileFieldErrors = {}
 
@@ -158,6 +163,10 @@ function ProfileEditForm({
         })
       } catch (error) {
         if (isPublishTaskCancelled(error)) return
+        if (isCampusVerificationRequiredError(error)) {
+          if (generation === currentSessionGeneration()) setCampusVerifyRequiredFor(me)
+          return
+        }
         if (isUnauthenticatedError(error)) {
           window.location.assign(`/pc/login?redirect=${encodeURIComponent(currentHref())}`)
           return
@@ -192,6 +201,10 @@ function ProfileEditForm({
       }
       onOpenChange(false)
     } catch (error) {
+      if (isCampusVerificationRequiredError(error)) {
+        setCampusVerifyRequiredFor(me)
+        return
+      }
       const view = profileUpdateErrorView(error)
       setMessage(view.message)
       setFieldErrors(view.fields)
@@ -208,7 +221,13 @@ function ProfileEditForm({
           <DialogDescription>头像与昵称会同步显示在顶栏和商品卖家信息中。</DialogDescription>
         </DialogHeader>
 
-        <form className="space-y-5" onSubmit={(event) => void submit(event)}>
+        {needsVerification ? <CampusVerifyNotice actionLabel="编辑个人资料" /> : null}
+
+        <form
+          className="space-y-5"
+          hidden={needsVerification}
+          onSubmit={(event) => void submit(event)}
+        >
           <div className="flex items-center gap-5 rounded-2xl bg-surface-2 p-4">
             <UserAvatar avatarUrl={previewUrl ?? me.avatarUrl} className="size-20" size="xl" />
             <div className="min-w-0">

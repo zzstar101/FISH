@@ -1,3 +1,4 @@
+import type { Me } from '@fish/contracts/auth/user'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
 import { Badge } from '@fish/ui/badge'
 import { Button } from '@fish/ui/button'
@@ -20,6 +21,8 @@ import { useState } from 'react'
 import { ListingThumb } from '../../components/listing-thumb'
 import { formatPrice, formatRelativeTimeAt } from '../../lib/format'
 import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { StartDisputeDialog } from '../disputes/start-dispute-dialog'
 import { canStartDispute, disputeWindowHint } from '../disputes/view'
 import { transactionActionError } from './api'
@@ -33,25 +36,18 @@ export function OrderDetailPage({ transactionId }: { transactionId: string }) {
   const { me } = useAuth()
   if (!me) return null
   return (
-    <OrderDetailContent
-      key={`${me.id}:${transactionId}`}
-      ownerId={me.id}
-      transactionId={transactionId}
-    />
+    <OrderDetailContent key={`${me.id}:${transactionId}`} me={me} transactionId={transactionId} />
   )
 }
 
-function OrderDetailContent({
-  ownerId,
-  transactionId,
-}: {
-  ownerId: string
-  transactionId: string
-}) {
+function OrderDetailContent({ me, transactionId }: { me: Me; transactionId: string }) {
+  const ownerId = me.id
   const order = useOrder(ownerId, transactionId)
   const confirm = useConfirmTransaction(ownerId)
   const cancel = useCancelTransaction(ownerId)
   const [notice, setNotice] = useState<string | null>(null)
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<Me | null>(null)
+  const needsVerification = needsCampusVerify(me) || campusVerifyRequiredFor === me
 
   if (order.isPending) return <LoadingState label="正在加载订单详情…" />
   if (order.isError) {
@@ -81,11 +77,16 @@ function OrderDetailContent({
   const pendingAction = confirm.isPending || cancel.isPending
 
   async function runAction(action: 'confirm' | 'cancel') {
+    if (needsVerification) return
     setNotice(null)
     try {
       if (action === 'confirm') await confirm.mutateAsync(detail.id)
       else await cancel.mutateAsync(detail.id)
     } catch (error) {
+      if (isCampusVerificationRequiredError(error)) {
+        setCampusVerifyRequiredFor(me)
+        return
+      }
       const view = transactionActionError(error)
       setNotice(view.message)
       if (view.refresh) await order.refetch()
@@ -205,6 +206,8 @@ function OrderDetailContent({
 
           {detail.status === 'PENDING_MEETUP' ? (
             <MeetupPanel
+              verificationRequired={needsVerification}
+              onVerificationRequired={() => setCampusVerifyRequiredFor(me)}
               onStale={() => void order.refetch()}
               ownerId={ownerId}
               transaction={detail}
@@ -224,7 +227,9 @@ function OrderDetailContent({
               <ShieldCheck className="size-5 text-brand" />
               <h2 className="font-semibold text-base">交易操作</h2>
             </div>
-            {detail.status === 'PENDING_MEETUP' ? (
+            {detail.status === 'PENDING_MEETUP' && needsVerification ? (
+              <CampusVerifyNotice actionLabel="确认或取消交易" className="mt-5" />
+            ) : detail.status === 'PENDING_MEETUP' ? (
               <div className="mt-5 space-y-3">
                 {hasConfirmedOwnSide(detail) ? (
                   <p className="rounded-xl bg-success-soft px-4 py-3 text-sm text-success leading-5">

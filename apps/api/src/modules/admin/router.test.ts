@@ -100,6 +100,8 @@ beforeAll(async () => {
     {
       id: USER_ID,
       nickname: '普通用户乙',
+      authStatus: 'VERIFIED',
+      verifiedAt: new Date('2026-09-02T00:00:00Z'),
       createdAt: new Date('2026-09-02T00:00:00Z'),
       role: 'USER',
     },

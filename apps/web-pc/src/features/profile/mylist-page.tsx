@@ -22,6 +22,8 @@ import { PriceText } from '../../components/price-text'
 import { formatRelativeTimeAt } from '../../lib/format'
 import { categoryLabel } from '../../lib/labels'
 import { useAuth } from '../auth/auth-provider'
+import { isCampusVerificationRequiredError, needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { PhoneRequiredNotice } from '../auth/phone-required-notice'
 import { WatchersDialog } from '../watchers/watchers-dialog'
 import type { MyListingStatusFilter } from './api'
@@ -65,6 +67,7 @@ function MyListContent({ ownerId }: { ownerId: string }) {
     setPhoneRequiredFor(required ? meRef.current : null)
   const phoneRequired =
     phoneRequiredFor !== null && (me?.phoneBound !== true || phoneRequiredFor === me)
+  const [campusVerifyRequiredFor, setCampusVerifyRequiredFor] = useState<Me | null>(null)
   const [editing, setEditing] = useState<ListingCard | null>(null)
   const [watching, setWatching] = useState<ListingCard | null>(null)
   const [deleting, setDeleting] = useState<ListingCard | null>(null)
@@ -77,9 +80,17 @@ function MyListContent({ ownerId }: { ownerId: string }) {
     const target = item.status === 'ACTIVE' ? 'OFFLINE' : 'ACTIVE'
     setNotice(null)
     setPhoneRequired(false)
+    if (target === 'ACTIVE' && needsCampusVerify(me)) {
+      setCampusVerifyRequiredFor(me)
+      return
+    }
     try {
       await setStatusMutation.mutateAsync({ id: item.id, status: target })
     } catch (error) {
+      if (isCampusVerificationRequiredError(error)) {
+        setCampusVerifyRequiredFor(me)
+        return
+      }
       const view = listingActionError(error)
       if (view.phoneRequired) {
         setPhoneRequired(true)
@@ -135,6 +146,7 @@ function MyListContent({ ownerId }: { ownerId: string }) {
                 setStatus(tab.value)
                 setNotice(null)
                 setPhoneRequired(false)
+                setCampusVerifyRequiredFor(null)
               }}
               type="button"
             >
@@ -149,7 +161,11 @@ function MyListContent({ ownerId }: { ownerId: string }) {
           {notice}
         </p>
       ) : null}
-      {phoneRequired ? <PhoneRequiredNotice /> : null}
+      {me !== null && campusVerifyRequiredFor === me ? (
+        <CampusVerifyNotice actionLabel="重新上架商品" />
+      ) : phoneRequired ? (
+        <PhoneRequiredNotice />
+      ) : null}
 
       {listings.isPending ? <LoadingState label="正在加载我的发布…" /> : null}
       {listings.isError ? (

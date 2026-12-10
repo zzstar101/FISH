@@ -7,6 +7,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import AuthRequired from '@/components/auth-required'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
+import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import {
@@ -30,6 +34,7 @@ import RentalHandoverPanel from './handover-panel'
 import '../../rental-orders.scss'
 
 function OrderDetail({ id }: { id: string }) {
+  const { user } = useAuth()
   const [order, setOrder] = useState<RentalOrder | null>(null)
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -70,6 +75,7 @@ function OrderDetail({ id }: { id: string }) {
 
   async function act(action: RentalOrderAction) {
     if (!order || busy.current || loading || handoverBusy) return
+    if (!guardCampusVerified(user, RENTAL_ACTION_LABELS[action])) return
     const shownTerms = action === 'reconfirm' ? order.currentTerms : order.terms
     if (!shownTerms) return
     const mutation: Parameters<typeof actOnRentalOrder>[1] =
@@ -91,6 +97,7 @@ function OrderDetail({ id }: { id: string }) {
       setOrder(await actOnRentalOrder(order.id, mutation))
       setReviewedTerms(null)
     } catch (error) {
+      if (handleCampusVerificationError(error, RENTAL_ACTION_LABELS[action])) return
       setMessage(isApiError(error) ? error.message : '操作结果未确认，请刷新订单后重试')
       if (isApiError(error) && error.code === 'RENTAL_TERMS_CHANGED') {
         setReviewedTerms(shownTerms)

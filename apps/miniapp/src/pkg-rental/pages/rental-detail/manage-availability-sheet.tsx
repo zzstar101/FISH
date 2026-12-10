@@ -8,6 +8,11 @@ import { RENTAL_MAX_DAYS } from '@fish/contracts/rentals/schema'
 import { Button, ScrollView, Text, View } from '@tarojs/components'
 import { useEffect, useRef, useState } from 'react'
 import {
+  guardCampusVerified,
+  handleCampusVerificationError,
+} from '@/features/auth/campus-verify-modal'
+import { useAuth } from '@/features/auth/store'
+import {
   changeRentalAvailability,
   fetchOwnerRentalAvailability,
 } from '@/features/rental/orders-api'
@@ -29,6 +34,7 @@ export default function ManageAvailabilitySheet({
   onChanged: () => void
   offline: boolean
 }) {
+  const { user } = useAuth()
   const [today, setToday] = useState(shanghaiRentalDate)
   const [month, setMonth] = useState(() => rentalMonth(today))
   const [marks, setMarks] = useState(new Map<string, Mark>())
@@ -134,7 +140,7 @@ export default function ManageAvailabilitySheet({
   const toRestore = selected.filter((date) => marks.get(date) === 'paused')
 
   async function save(action: ChangeAction) {
-    if (busy.current) return
+    if (busy.current || !guardCampusVerified(user, '修改出租档期')) return
     busy.current = true
     setSaving(action)
     setMessage('')
@@ -172,6 +178,7 @@ export default function ManageAvailabilitySheet({
       setAttempt((value) => value + 1)
       onChanged()
     } catch (error) {
+      if (handleCampusVerificationError(error, '修改出租档期')) return
       setMessage(isApiError(error) ? error.message : '保存失败，请重试')
       if (isApiError(error) && error.code === 'RENTAL_DATE_PASSED') {
         setAttempt((value) => value + 1)

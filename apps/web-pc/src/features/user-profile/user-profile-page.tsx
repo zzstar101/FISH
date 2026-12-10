@@ -5,6 +5,8 @@ import { Loader2, UserRoundPlus } from 'lucide-react'
 import { useState } from 'react'
 import { currentHref } from '../../lib/redirect'
 import { useAuth } from '../auth/auth-provider'
+import { needsCampusVerify } from '../auth/campus-verify'
+import { CampusVerifyNotice } from '../auth/campus-verify-notice'
 import { BlockAction } from '../blocks/block-button'
 import { CampusPassCard } from '../campus-pass/pass-card'
 import { FollowButtonView, followButtonState } from '../follows/follow-button'
@@ -89,25 +91,31 @@ export function UserProfilePage({ userId }: { userId: string }) {
             </Button>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <FollowButtonView
-                mutual={followState.data?.kind === 'loaded' ? followState.data.mutual : false}
-                onToggle={handleFollowToggle}
-                state={followButtonState({
-                  errorMessage:
-                    followState.data?.kind === 'failed' ? followState.data.message : null,
-                  pending: followMutation.isPending || unfollowMutation.isPending,
-                  read:
-                    followState.data === undefined
-                      ? 'loading'
-                      : followState.data.kind === 'loaded'
-                        ? followState.data.following
-                          ? 'following'
-                          : 'notFollowing'
-                        : followState.data.kind === 'notFound'
-                          ? 'notFound'
-                          : 'unknown',
-                })}
-              />
+              {needsCampusVerify(me) &&
+              followState.data?.kind === 'loaded' &&
+              !followState.data.following ? (
+                <CampusVerifyNotice actionLabel="关注用户" />
+              ) : (
+                <FollowButtonView
+                  mutual={followState.data?.kind === 'loaded' ? followState.data.mutual : false}
+                  onToggle={handleFollowToggle}
+                  state={followButtonState({
+                    errorMessage:
+                      followState.data?.kind === 'failed' ? followState.data.message : null,
+                    pending: followMutation.isPending || unfollowMutation.isPending,
+                    read:
+                      followState.data === undefined
+                        ? 'loading'
+                        : followState.data.kind === 'loaded'
+                          ? followState.data.following
+                            ? 'following'
+                            : 'notFollowing'
+                          : followState.data.kind === 'notFound'
+                            ? 'notFound'
+                            : 'unknown',
+                  })}
+                />
+              )}
               {followError !== null ? <p className="text-danger text-xs">{followError}</p> : null}
               <BlockAction nickname={user.nickname} userId={user.id} />
             </div>
