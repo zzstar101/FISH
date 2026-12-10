@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   buildFeishuReleaseMessage,
   compareReleaseTags,
+  detectContractFiles,
+  detectDestructiveMigrationStatements,
   FEISHU_REQUIRED_KEYWORD,
   parseReleaseTag,
   summarizeReleaseTags,
@@ -186,5 +188,39 @@ describe('buildFeishuReleaseMessage', () => {
       expect(payload.content.text).toContain(FEISHU_REQUIRED_KEYWORD)
       expect(payload.content.text).toContain('671d7826')
     }
+  })
+})
+
+describe('backward-compatibility risk scanners', () => {
+  test('flags destructive DDL statements while ignoring SQL comments and additive migrations', () => {
+    const safeSql = `
+      -- DO NOT DROP COLUMN legacy_col yet
+      /* ALTER TABLE listings DROP TABLE old_tmp; */
+      ALTER TABLE "listings" ADD COLUMN "featured_badge" text;
+      CREATE INDEX IF NOT EXISTS "idx_listings_featured" ON "listings" ("featured_badge");
+    `
+    expect(detectDestructiveMigrationStatements('001_safe.sql', safeSql)).toEqual([])
+
+    const riskySql = `
+      ALTER TABLE "listings" DROP COLUMN "legacy_price";
+      ALTER TABLE "users" ALTER COLUMN "campus_email" SET NOT NULL;
+    `
+    const risks = detectDestructiveMigrationStatements('002_risky.sql', riskySql)
+    expect(risks).toHaveLength(2)
+    expect(risks[0]?.severity).toBe('high')
+    expect(risks[0]?.detail).toContain('DROP COLUMN')
+    expect(risks[1]?.severity).toBe('medium')
+    expect(risks[1]?.detail).toContain('SET NOT NULL')
+  })
+
+  test('detectContractFiles picks non-test source files under packages/contracts/src', () => {
+    expect(
+      detectContractFiles([
+        'packages/contracts/src/listings/schema.ts',
+        'packages/contracts/src/listings/schema.test.ts',
+        'packages/contracts/package.json',
+        'apps/api/src/app.ts',
+      ]),
+    ).toEqual(['packages/contracts/src/listings/schema.ts'])
   })
 })

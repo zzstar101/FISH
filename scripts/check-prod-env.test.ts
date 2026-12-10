@@ -153,4 +153,18 @@ describe('validateProdEnv', () => {
     expect(result.ok).toBe(false)
     expect(result.errors.some((e) => e.includes('EMBEDDING_MODEL 不一致'))).toBe(true)
   })
+
+  test('catches malformed MIN_MINIAPP_VERSION before deployment', () => {
+    const result = validateProdEnv({
+      shared: {
+        ...validSharedEnv(),
+        MIN_MINIAPP_VERSION: 'v1.2.0-rc.1',
+      },
+      apiOnly: validApiOnlyEnv(),
+      tencent: validTencentEnv(),
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.errors.some((e) => e.includes('MIN_MINIAPP_VERSION'))).toBe(true)
+  })
 })

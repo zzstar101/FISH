@@ -246,8 +246,14 @@ describe('meetup token schemas', () => {
   )
   const verifiedAt = '2026-09-12T10:10:00.000Z'
 
-  test('accepts an issued token response without exposing hashes or expiry', () => {
-    // #147：凭证随交易生命周期（PENDING_MEETUP 内长期有效），响应不再有 expiresAt。
+  test('accepts an issued token response and strips unknown or legacy fields like hashes/expiry', () => {
+    // #147：凭证随交易生命周期（PENDING_MEETUP 内长期有效），响应不再有 expiresAt；
+    // 响应契约采用普通 z.object（入严出宽），未知/历史字段会被剥离而不令旧客户端崩掉。
+    expect(Object.keys(meetupTokenResponseSchema.shape).sort()).toEqual([
+      'code',
+      'qrPayload',
+      'transactionId',
+    ])
     expect(
       meetupTokenResponseSchema.parse({
         transactionId,
@@ -260,17 +266,17 @@ describe('meetup token schemas', () => {
         transactionId,
         code: '01234',
         qrPayload: 'fish://meetup/redeem?t=opaque-token',
-        codeHash: 'must-not-leak',
       }).success,
     ).toBe(false)
-    expect(
-      meetupTokenResponseSchema.safeParse({
-        transactionId,
-        code: '012345',
-        qrPayload: 'fish://meetup/redeem?t=opaque-token',
-        expiresAt: verifiedAt,
-      }).success,
-    ).toBe(false)
+    const stripped = meetupTokenResponseSchema.parse({
+      transactionId,
+      code: '012345',
+      qrPayload: 'fish://meetup/redeem?t=opaque-token',
+      codeHash: 'must-not-leak',
+      expiresAt: verifiedAt,
+    })
+    expect(Object.keys(stripped)).not.toContain('codeHash')
+    expect(Object.keys(stripped)).not.toContain('expiresAt')
   })
 
   test('validates code and QR redemption inputs strictly', () => {

@@ -20,6 +20,7 @@ import {
   loadEmbeddingEnv,
   loadMailTransportEnv,
   loadMeetupTokenEnv,
+  loadMinMiniappVersionEnv,
   loadModerationBotEnv,
   loadModerationReviewEnv,
   loadRecommendationRateLimitEnv,
@@ -186,6 +187,10 @@ export function validateProdEnv(options: ProdEnvCheckOptions): ProdEnvCheckResul
 
   collectError(errors, 'api', () => {
     loadModerationBotEnv(apiEnv)
+  })
+
+  collectError(errors, 'api', () => {
+    loadMinMiniappVersionEnv(apiEnv)
   })
 
   collectError(errors, 'api', () => {

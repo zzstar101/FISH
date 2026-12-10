@@ -45,6 +45,13 @@ export interface ReleasePlanInput {
   skipMiniapp?: boolean
 }
 
+export interface CompatibilityRisk {
+  severity: 'high' | 'medium'
+  kind: 'destructive_ddl' | 'contract_change'
+  file: string
+  detail: string
+}
+
 export interface ReleasePlanResult {
   parsed: ParsedReleaseTag
   flags: Flags
@@ -137,6 +144,77 @@ export function summarizeReleaseTags(tags: readonly string[]): TagSummary {
 
 export function detectMigrationFiles(files: readonly string[]): string[] {
   return files.filter((file) => /^packages\/db\/src\/migrations\/[^/]+\.sql$/.test(file.trim()))
+}
+
+export function detectContractFiles(files: readonly string[]): string[] {
+  return files.filter((file) => {
+    const trimmed = file.trim()
+    return (
+      trimmed.startsWith('packages/contracts/src/') &&
+      trimmed.endsWith('.ts') &&
+      !trimmed.endsWith('.test.ts')
+    )
+  })
+}
+
+function stripSqlComments(sql: string): string {
+  return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ')
+}
+
+const DESTRUCTIVE_DDL_RULES: readonly {
+  severity: 'high' | 'medium'
+  pattern: RegExp
+  label: string
+}[] = [
+  { severity: 'high', pattern: /\bDROP\s+TABLE\b/i, label: 'DROP TABLE（会破坏旧版 API 与回滚）' },
+  {
+    severity: 'high',
+    pattern: /\bDROP\s+COLUMN\b/i,
+    label: 'DROP COLUMN（违反 Expand & Contract，旧版 API/回滚可能直接 500）',
+  },
+  {
+    severity: 'high',
+    pattern: /\bRENAME\s+COLUMN\b/i,
+    label: 'RENAME COLUMN（旧版 SQL 查询会直接报列不存在）',
+  },
+  {
+    severity: 'high',
+    pattern: /\bALTER\s+TABLE\b[^;]*\bRENAME\s+TO\b/i,
+    label: 'ALTER TABLE ... RENAME TO（旧版 SQL 查询会直接报表不存在）',
+  },
+  { severity: 'high', pattern: /\bDROP\s+TYPE\b/i, label: 'DROP TYPE（可能破坏旧版枚举读写）' },
+  {
+    severity: 'medium',
+    pattern: /\bALTER\s+COLUMN\b[^;]*\bSET\s+NOT\s+NULL\b/i,
+    label: 'SET NOT NULL（请确认历史数据已回填且旧版写路径不会写入 NULL）',
+  },
+  {
+    severity: 'medium',
+    pattern: /\bALTER\s+COLUMN\b[^;]*\b(?:SET\s+DATA\s+)?TYPE\b/i,
+    label: 'ALTER COLUMN TYPE（请确认旧版读/写类型与锁表时长安全）',
+  },
+]
+
+/**
+ * 扫描新增 SQL 迁移中的破坏性 / 非前向兼容 DDL（用于体验版与正式版同库运行时的风险拦截）。
+ */
+export function detectDestructiveMigrationStatements(
+  file: string,
+  sql: string,
+): CompatibilityRisk[] {
+  const cleaned = stripSqlComments(sql)
+  const risks: CompatibilityRisk[] = []
+  for (const rule of DESTRUCTIVE_DDL_RULES) {
+    if (rule.pattern.test(cleaned)) {
+      risks.push({
+        severity: rule.severity,
+        kind: 'destructive_ddl',
+        file,
+        detail: rule.label,
+      })
+    }
+  }
+  return risks
 }
 
 export function validateReleasePlan(input: ReleasePlanInput): ReleasePlanResult {
@@ -290,6 +368,39 @@ function diffFilesBetween(base: string, head: string): string[] {
   return out === '' ? [] : out.split('\n').filter((line) => line !== '')
 }
 
+function readGitFileOrNull(ref: string, path: string): string | null {
+  const result = Bun.spawnSync(['git', 'show', `${ref}:${path}`], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  if (result.exitCode !== 0) return null
+  return result.stdout.toString()
+}
+
+function collectCompatibilityRisks(
+  head: string,
+  migrationFiles: readonly string[],
+  contractFiles: readonly string[],
+): CompatibilityRisk[] {
+  const risks: CompatibilityRisk[] = []
+  for (const file of migrationFiles) {
+    const sql = readGitFileOrNull(head, file)
+    if (sql !== null) {
+      risks.push(...detectDestructiveMigrationStatements(file, sql))
+    }
+  }
+  for (const file of contractFiles) {
+    risks.push({
+      severity: 'medium',
+      kind: 'contract_change',
+      file,
+      detail:
+        '契约文件相对最新正式版有改动，请确认未破坏旧正式版（新能力需走 X-Fish-Capabilities）',
+    })
+  }
+  return risks
+}
+
 function formatAreas(areas: Record<Area, boolean>): string {
   const labels: Record<Area, string> = {
     api: 'API',
@@ -372,6 +483,14 @@ function runCheckReleaseCli(argv: readonly string[]): void {
   const migrationsSinceLatestAny = summary.latestAny
     ? detectMigrationFiles(diffFilesBetween(summary.latestAny.tag, head))
     : detectMigrationFiles(changedFiles)
+  const ddlRisks = collectCompatibilityRisks(head, migrationsSinceLatestAny, []).filter(
+    (item) => item.kind === 'destructive_ddl',
+  )
+  if (plan.parsed.isPrerelease && ddlRisks.length > 0) {
+    for (const risk of ddlRisks) {
+      console.error(`::warning::[compat] ${risk.file}: ${risk.detail}`)
+    }
+  }
 
   const outputs: Record<string, string> = {
     tag: plan.parsed.tag,
@@ -383,6 +502,7 @@ function runCheckReleaseCli(argv: readonly string[]): void {
     should_upload_miniapp: String(plan.shouldUploadMiniapp),
     miniapp_version: plan.miniappVersion,
     has_new_migrations: String(plan.hasNewMigrations || migrationsSinceLatestAny.length > 0),
+    has_destructive_ddl: String(ddlRisks.length > 0),
     has_env_example_changes: String(plan.hasEnvExampleChanges),
     latest_stable_tag: plan.latestStableTag ?? '',
     latest_any_tag: plan.latestAnyTag ?? '',
@@ -441,6 +561,8 @@ function runInspectCli(argv: readonly string[]): void {
   const changedFiles = diffBase ? diffFilesBetween(diffBase, head) : []
   const flags = computeFlags(changedFiles, { full: summary.latestStable === null })
   const migrations = detectMigrationFiles(changedFiles)
+  const changedContractFiles = detectContractFiles(changedFiles)
+  const compatibilityRisks = collectCompatibilityRisks(head, migrations, changedContractFiles)
   const envExampleChanged = changedFiles.includes('.env.example')
   const logRange = summary.latestAny ? `${summary.latestAny.tag}..${head}` : `${head}`
   const commitLines = runGit(['log', '--oneline', '-n', '30', logRange])
@@ -457,6 +579,8 @@ function runInspectCli(argv: readonly string[]): void {
     affectedAreas: formatAreas(flags.areas),
     miniappChanged: flags.areas.miniapp,
     newMigrations: migrations,
+    changedContractFiles,
+    compatibilityRisks,
     envExampleChanged,
     suggestedVersions: suggestNextVersions(summary, flags.areas.miniapp),
     commitsSinceLatestTag: commitLines,
@@ -475,6 +599,17 @@ function runInspectCli(argv: readonly string[]): void {
   console.log(
     `新增 SQL 迁移: ${report.newMigrations.length > 0 ? report.newMigrations.join(', ') : '无'}`,
   )
+  console.log(
+    `契约文件变动: ${report.changedContractFiles.length > 0 ? report.changedContractFiles.join(', ') : '无'}`,
+  )
+  if (report.compatibilityRisks.length > 0) {
+    console.log('旧正式版兼容性风险提醒:')
+    for (const risk of report.compatibilityRisks) {
+      console.log(`  - [${risk.severity.toUpperCase()}] ${risk.file}: ${risk.detail}`)
+    }
+  } else {
+    console.log('旧正式版兼容性风险提醒: 无')
+  }
   console.log(
     `.env.example 变动: ${report.envExampleChanged ? '有（发版前请核对生产 env）' : '无'}`,
   )

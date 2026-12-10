@@ -10,7 +10,7 @@ mock.module('@tarojs/taro', () => ({
     },
   },
 }))
-const { readAppMeta } = await import('../src/lib/app-meta')
+const { buildMiniappClientHeaders, readAppMeta } = await import('../src/lib/app-meta')
 
 describe('实际版本与独立环境标记', () => {
   test('微信实际版本优先于构建版本，正式版无胶囊', () => {
@@ -39,5 +39,22 @@ describe('实际版本与独立环境标记', () => {
     } finally {
       throws = false
     }
+  })
+
+  test('buildMiniappClientHeaders 透传端类型、版本、环境与统一能力清单', () => {
+    account = { miniProgram: { envVersion: 'trial', version: '' } }
+    const headers = buildMiniappClientHeaders('1.1.3')
+    expect(headers['X-Fish-Client']).toBe('miniapp')
+    expect(headers['X-Fish-App-Version']).toBe('1.1.3')
+    expect(headers['X-Fish-Env']).toBe('trial')
+    expect(headers['X-Fish-Capabilities']).toContain('rental-notifications')
+    expect(headers['X-Fish-Capabilities']).toContain('growth-notifications')
+    expect(headers['X-Fish-Capabilities']).toContain('visual-subject-box')
+
+    account = undefined
+    const noVersionHeaders = buildMiniappClientHeaders('')
+    expect(noVersionHeaders['X-Fish-Client']).toBe('miniapp')
+    expect(noVersionHeaders['X-Fish-App-Version']).toBeUndefined()
+    expect(noVersionHeaders['X-Fish-Env']).toBeUndefined()
   })
 })

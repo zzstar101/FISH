@@ -4,6 +4,7 @@ import {
   loadEmbeddingEnv,
   loadMailTransportEnv,
   loadMeetupTokenEnv,
+  loadMinMiniappVersionEnv,
   loadServerEnv,
   loadSubscribeMessageTemplatesEnv,
   loadVisualEmbeddingEnv,
@@ -42,6 +43,8 @@ const subscribeTemplatesEnv = loadSubscribeMessageTemplatesEnv()
 // 文本向量配置（推荐读侧 + 文本混合搜索共用）：与 worker 写向量共用 `EMBEDDING_*`。
 // live 缺 BASE_URL / API_KEY / MODEL 时启动即失败；生产禁 stub。
 const embeddingEnv = loadEmbeddingEnv()
+// 可选的小程序最低兼容版本号（留空则不启用 426 拦截）。
+const minMiniappVersion = loadMinMiniappVersionEnv()
 
 // 假数据可见性第三件：stub 时在启动日志里明确警告，避免部署方以为在跑真模型。
 if (aiEnv.transport === 'stub') {
@@ -107,6 +110,7 @@ const app = createApp(
   {
     recommendationGlobalCacheTtlMs: 30_000,
     authViewerCacheTtlMs: 3_000,
+    minMiniappVersion,
   },
 )
 

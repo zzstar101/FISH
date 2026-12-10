@@ -134,7 +134,7 @@ gh run list --branch main --workflow CI --limit 5
 重点核对 4 件事：
 1. 目标 Commit 的 `CI`（`ci` check）已经 `completed / success`；
 2. 若 `.env.example` 有变动，检查 `git diff <latest-tag>..origin/main -- .env.example`，提醒用户确认生产机 `/srv/fish/.env`、`/etc/fish/api-mail.env`、`/etc/fish/tencent-cloud.env` 已补齐；
-3. 若有新增 SQL 迁移，确认无破坏性删列或已做好兼容；
+3. 若有新增 SQL 迁移或契约文件变动，核对 `release-guard.ts inspect` 输出的 `旧正式版兼容性风险提醒`：体验版阶段遵循 Expand & Contract（不做 `DROP/RENAME`），新响应字段遵守「入严出宽」（不用 `strictObject`），新枚举或行为门控通过 `X-Fish-Capabilities` 与线上正式版解耦；
 4. 若自上轮 `rc` 以来有用户确认的变更，结合 `git log <base>..origin/main` 起草对应模板的 Release Notes。
 
 ### Step 2：向用户汇报提案并等确认

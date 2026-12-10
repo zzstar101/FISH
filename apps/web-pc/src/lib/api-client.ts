@@ -1,5 +1,18 @@
+import {
+  CLIENT_CAPABILITIES,
+  CLIENT_HEADERS,
+  formatCapabilitiesHeader,
+} from '@fish/contracts/system/client'
 import { type ApiErrorDetail, ApiErrorSchema } from '@fish/contracts/system/error'
 import { currentSessionGeneration } from './session-cache'
+
+const WEB_PC_CAPABILITIES_HEADER_VALUE = formatCapabilitiesHeader([
+  CLIENT_CAPABILITIES.rentalNotifications,
+  CLIENT_CAPABILITIES.growthNotifications,
+  CLIENT_CAPABILITIES.visualSubjectBox,
+  CLIENT_CAPABILITIES.adminAdAudit,
+  CLIENT_CAPABILITIES.campusVerifyGate,
+])
 
 /**
  * 契约里的错误信封（`{ error: { code, message, details?, retryAfterSeconds? } }`）。
@@ -51,6 +64,12 @@ export async function apiRequestWithResponse(
 ): Promise<{ payload: unknown; response: Response }> {
   const requestGeneration = currentSessionGeneration()
   const headers = new Headers(init.headers)
+  if (!headers.has(CLIENT_HEADERS.client)) {
+    headers.set(CLIENT_HEADERS.client, 'web-pc')
+  }
+  if (!headers.has(CLIENT_HEADERS.capabilities)) {
+    headers.set(CLIENT_HEADERS.capabilities, WEB_PC_CAPABILITIES_HEADER_VALUE)
+  }
   if (init.body !== undefined && !headers.has('content-type')) {
     headers.set('content-type', 'application/json')
   }

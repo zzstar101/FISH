@@ -10,9 +10,11 @@
 
 // 必须是第一条：本模块值导入契约（zod schema），JIT 必须先关掉，见该模块的说明
 import './zod-jitless'
+import { CLIENT_UPGRADE_REQUIRED_CODE } from '@fish/contracts/system/client'
 import { type ApiErrorDetail, ApiErrorSchema } from '@fish/contracts/system/error'
 import Taro from '@tarojs/taro'
 import { API_BASE } from './api-base'
+import { buildMiniappClientHeaders } from './app-meta'
 import {
   clearSession,
   pickSessionCookie,
@@ -20,6 +22,7 @@ import {
   sessionCookieHeader,
   sessionEpoch,
 } from './session'
+import { promptClientUpgradeRequired } from './update-manager'
 
 /**
  * 契约里的错误信封（`{ error: { code, message, details? } }`）。所有非 2xx 响应都解析成它，
@@ -52,6 +55,11 @@ export class ApiError extends Error {
  */
 export function isUnauthenticatedError(error: unknown): boolean {
   return isApiError(error) && error.status === 401 && error.code === 'UNAUTHENTICATED'
+}
+
+/** 服务端开启 `MIN_MINIAPP_VERSION` 强制升级保险丝时的统一判据（426 + `CLIENT_UPGRADE_REQUIRED`）。 */
+export function isClientUpgradeRequiredError(error: unknown): boolean {
+  return isApiError(error) && error.status === 426 && error.code === CLIENT_UPGRADE_REQUIRED_CODE
 }
 
 /**
@@ -207,6 +215,9 @@ async function performRequestWithMeta(
       ) {
         clearSession()
       }
+      if (statusCode === 426 && parsed.data.error.code === CLIENT_UPGRADE_REQUIRED_CODE) {
+        promptClientUpgradeRequired(parsed.data.error.message)
+      }
       throw new ApiError(
         parsed.data.error.code,
         statusCode,
@@ -234,6 +245,7 @@ export async function apiRequestWithMeta(
   const method = options.method ?? 'GET'
   const url = `${API_BASE}${path}${buildQuery(options.query)}`
   const header: Record<string, string> = {
+    ...buildMiniappClientHeaders(),
     ...options.headers,
     'content-type': options.bodyContentType ?? 'application/json',
   }

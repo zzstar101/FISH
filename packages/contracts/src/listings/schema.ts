@@ -145,7 +145,7 @@ export const ListingIdSchema = PublicListingIdSchema
 export const ListingNoSchema = z.string().regex(/^[1-9][0-9]{11}$/)
 
 /** Exact-number lookup returns only the canonical public resource ID. */
-export const ListingNumberLookupResponseSchema = z.strictObject({ id: PublicListingIdSchema })
+export const ListingNumberLookupResponseSchema = z.object({ id: PublicListingIdSchema })
 
 /**
  * 读响应默认只给拼好的 `url`，不给 `objectKey`：后者是存储实现细节，放进读契约等于把 S3 布局

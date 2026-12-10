@@ -74,7 +74,7 @@ export const mediaPresignInputSchema = z.strictObject({
 })
 export type MediaPresignInput = z.infer<typeof mediaPresignInputSchema>
 
-export const mediaPresignResponseSchema = z.strictObject({
+export const mediaPresignResponseSchema = z.object({
   uploadUrl: z.url(),
   objectKey: z.string().min(1),
   headers: z.record(z.string(), z.string()),
@@ -122,7 +122,7 @@ export type MediaMessageInput = z.infer<typeof mediaMessageInputSchema>
  * 撤回后 `url` 为空串、`sizeBytes` 归零、尺寸/时长为 null —— 客户端按 `recalledAt`
  * 渲染撤回碑，不下载、不播放（字节仍在存储里，审计与「对方可能已缓存」的事实不变）。
  */
-export const mediaMessageDtoSchema = z.strictObject({
+export const mediaMessageDtoSchema = z.object({
   id: MessageIdSchema,
   conversationId: ConversationIdSchema,
   senderId: UserIdSchema,
@@ -155,14 +155,14 @@ export const mediaListQuerySchema = z.object({
 })
 export type MediaListQuery = z.infer<typeof mediaListQuerySchema>
 
-export const mediaListResponseSchema = z.strictObject({
+export const mediaListResponseSchema = z.object({
   items: z.array(mediaMessageDtoSchema),
   nextCursor: z.string().nullable(),
 })
 export type MediaListResponse = z.infer<typeof mediaListResponseSchema>
 
 /** #67 独立媒体实时事件；不并入旧 realtimeServerEventSchema，兼容未接入媒体的客户端。 */
-export const mediaRealtimeEventSchema = z.strictObject({
+export const mediaRealtimeEventSchema = z.object({
   type: z.literal('media.new'),
   conversationId: ConversationIdSchema,
   media: mediaMessageDtoSchema,
@@ -387,9 +387,9 @@ export const chatWatchersQuerySchema = z.strictObject({
 })
 export type ChatWatchersQuery = z.infer<typeof chatWatchersQuerySchema>
 
-export const chatWatchersResponseSchema = z.strictObject({
+export const chatWatchersResponseSchema = z.object({
   items: z.array(
-    z.strictObject({
+    z.object({
       user: ListingSellerSchema,
       startedAt: z.iso.datetime(),
       /**

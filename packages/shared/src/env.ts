@@ -826,3 +826,25 @@ export function loadSubscribeMessageTemplatesEnv(
     review: readSubscribeTemplateId(source, 'WECHAT_SUBSCRIBE_TMPL_REVIEW'),
   }
 }
+
+const MIN_MINIAPP_VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+
+/**
+ * 可选的小程序最低兼容版本号（`MIN_MINIAPP_VERSION`，如 `1.2.0`）。
+ *
+ * - 未配置或留空时返回 `null`（默认关闭，不拦任何版本）；
+ * - 配置了就必须是严格的 `X.Y.Z`（不带 `v` 前缀、不带 `-rc.N`），格式非法启动即失败，
+ *   避免误配导致线上正式版全部被 426 拦下。
+ */
+export function loadMinMiniappVersionEnv(
+  source: Record<string, string | undefined> = process.env,
+): string | null {
+  const raw = source.MIN_MINIAPP_VERSION?.trim()
+  if (!raw) return null
+  if (!MIN_MINIAPP_VERSION_PATTERN.test(raw)) {
+    throw new Error(
+      '环境变量校验失败：MIN_MINIAPP_VERSION 必须是规范的三段版本号 X.Y.Z（如 1.2.0，不带 v 前缀或 -rc 后缀）',
+    )
+  }
+  return raw
+}

@@ -161,6 +161,7 @@ import {
   resolveCapability,
 } from './modules/subscribe-messages/service'
 import { createSqlSubscribeMessageStore } from './modules/subscribe-messages/store'
+import { createClientContextMiddleware } from './modules/system/client-context'
 import { createReviewModerationService } from './modules/transaction-reviews/moderation-service'
 import { createSqlReviewModerationStore } from './modules/transaction-reviews/moderation-store'
 import { createTransactionReviewsRouter } from './modules/transaction-reviews/router'
@@ -290,6 +291,7 @@ export function createApp(
   runtimeTuning: {
     recommendationGlobalCacheTtlMs?: number
     authViewerCacheTtlMs?: number
+    minMiniappVersion?: string | null
   } = {},
 ) {
   const textEmbeddingModel =
@@ -302,6 +304,10 @@ export function createApp(
   const app = new Hono()
 
   app.use('*', cors({ origin: env.WEB_ORIGIN, exposeHeaders: [RECOMMENDATION_HEADERS.sessionId] }))
+  app.use(
+    '*',
+    createClientContextMiddleware({ minMiniappVersion: runtimeTuning.minMiniappVersion }),
+  )
 
   // 品牌静态图（#325）：`apps/web` 移除后站点静态根不存在了，邮件 logo / README 头图改由
   // API 托管，URL 形如 `${WEB_ORIGIN}/api/brand/logo.png`（生产 Caddy 的 `/api/*` 剥前缀）。

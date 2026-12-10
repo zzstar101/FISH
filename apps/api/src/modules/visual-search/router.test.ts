@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { RECOMMENDATION_HEADERS } from '@fish/contracts/recommendation/routes'
+import { CLIENT_CAPABILITIES, CLIENT_HEADERS } from '@fish/contracts/system/client'
 import {
   MAX_VISUAL_QUERY_IMAGE_BYTES,
   VISUAL_SEARCH_CAPABILITIES_HEADER,
@@ -188,6 +189,17 @@ describe('POST /visual-search', () => {
 
       const miss = await buildApp().request('/visual-search', json(validSearchBody, headers))
       expect(((await miss.json()) as VisualSearchResponse).subjectBox).toBeNull()
+    })
+
+    test('统一能力头 X-Fish-Capabilities 声明 visual-subject-box 同样生效', async () => {
+      const headers = { [CLIENT_HEADERS.capabilities]: CLIENT_CAPABILITIES.visualSubjectBox }
+      const hit = await buildApp({ service: withBox }).request(
+        '/visual-search',
+        json(validSearchBody, headers),
+      )
+      expect(hit.status).toBe(200)
+      expect(((await hit.json()) as VisualSearchResponse).subjectBox).toEqual(box)
+      expect(hit.headers.get('vary')).toContain(CLIENT_HEADERS.capabilities)
     })
 
     test('能力头不影响请求体校验：旧请求体照样是 { objectKey }', async () => {
