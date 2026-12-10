@@ -1,4 +1,5 @@
 import { ACCOUNT_DELETION_ROUTES } from '@fish/contracts/account-deletion/routes'
+import { INVITATION_ROUTES } from '@fish/contracts/invitations/routes'
 
 /**
  * 未完成校园认证用户的写操作拦截判据（Issue #797）。
@@ -18,11 +19,12 @@ type WriteRule = {
 }
 
 const ALLOWED_WRITE_RULES: readonly WriteRule[] = [
-  // 校园认证自身 & 手机号绑定 & 扫码登录确认
+  // 校园认证自身 & 手机号绑定 & 扫码登录确认 & 接受好友邀请（新用户认证前可填码/链接绑定）
   { methods: ['POST'], path: '/auth/verification/code' },
   { methods: ['POST'], path: '/auth/verification/verify' },
   { methods: ['POST'], path: '/auth/phone/bind' },
   { methods: ['POST'], path: /^\/auth\/wechat\/scan\/ticket\/[^/]+\/confirm$/ },
+  { methods: ['POST'], path: INVITATION_ROUTES.accept },
 
   // 账号注销冷静期 / 撤回、清理足迹、关闭广告、订阅消息授权、意见反馈
   { methods: ['POST', 'DELETE'], path: ACCOUNT_DELETION_ROUTES.status },

@@ -87,6 +87,9 @@ import { createGovernanceService } from './modules/governance/service'
 import { createSqlGovernanceStore } from './modules/governance/store'
 import { createGrowthRouter } from './modules/growth/router'
 import { createGrowthService } from './modules/growth/service'
+import { createInvitationsRouter } from './modules/invitations/router'
+import { createInvitationService } from './modules/invitations/service'
+import { createSqlInvitationStore } from './modules/invitations/store'
 import { createListingNumberLookup } from './modules/listings/number-lookup'
 import { createListingsRouter } from './modules/listings/router'
 import {
@@ -917,6 +920,22 @@ export function createApp(
   app.route(
     '/',
     createGrowthRouter({ service: growth, requireAuth: auth.requireAuth, guard: restrictionGuard }),
+  )
+
+  // 邀请好友：仅已认证用户可生成邀请码/分享链接；未认证新用户可通过邀请码或链接绑定，
+  // 完成校园认证后自动推进为有效邀请（QUALIFIED）。
+  app.route(
+    '/',
+    createInvitationsRouter({
+      service: createInvitationService({
+        store: createSqlInvitationStore(db),
+        webOrigin: env.WEB_ORIGIN,
+      }),
+      requireAuth: auth.requireAuth,
+      guard: restrictionGuard,
+      resolveClientIp: (c) =>
+        trustedClientIp(c.req.raw, lookupNetwork.peerIp(c.req.raw), lookupNetwork.trustedProxyIp),
+    }),
   )
 
   // 个人中心（#12 读 / #86 B 写）：读是一个聚合接口，直接查已合并的 listings/wishes/
