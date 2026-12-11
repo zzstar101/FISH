@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  INITIAL_PHONE_PRIVACY_STATE,
   isPhoneBindCurrent,
+  nextPhonePrivacyState,
   phoneAuthHint,
   phoneBindFailureMessage,
   privacyAuthorizeHint,
@@ -42,10 +44,30 @@ describe('readPhoneAuthResult', () => {
     })
   })
 
-  test('未同意隐私保护指引：微信在隐私接口处直接拦下', () => {
+  test('未同意隐私保护指引：微信在隐私接口处直接拦下（errMsg 或 errno 104）', () => {
     expect(
       readPhoneAuthResult({ errMsg: 'getPhoneNumber:fail privacy permission is not authorized' }),
     ).toEqual({ kind: 'privacy-denied' })
+    expect(readPhoneAuthResult({ errMsg: 'getPhoneNumber:fail', errno: 104 })).toEqual({
+      kind: 'privacy-denied',
+    })
+  })
+
+  test('后台隐私指引未声明手机号（errno 112 / not declared / banned）：与用户未同意区分开', () => {
+    expect(
+      readPhoneAuthResult({
+        errMsg: 'getPhoneNumber:fail api scope is not declared in the privacy agreement',
+        errno: 112,
+      }),
+    ).toEqual({ kind: 'privacy-undeclared' })
+    expect(
+      readPhoneAuthResult({
+        errMsg: 'getPhoneNumber:fail api scope is not declared in the privacy agreement',
+      }),
+    ).toEqual({ kind: 'privacy-undeclared' })
+    expect(readPhoneAuthResult({ errMsg: 'getPhoneNumber:fail appid privacy api banned' })).toEqual(
+      { kind: 'privacy-undeclared' },
+    )
   })
 
   test('没有 code 也不像拒绝（老基础库 / 工具未登录）：归为「未完成」', () => {
@@ -57,24 +79,28 @@ describe('readPhoneAuthResult', () => {
 })
 
 describe('phoneAuthHint', () => {
-  test('三种非 code 分支各有非空提示，拒绝与隐私拦下不能同一句', () => {
+  test('四种非 code 分支各有非空提示，拒绝 / 隐私未同意 / 后台未声明不能同一句', () => {
     const denied = phoneAuthHint({ kind: 'denied' })
     const privacy = phoneAuthHint({ kind: 'privacy-denied' })
+    const undeclared = phoneAuthHint({ kind: 'privacy-undeclared' })
     const incomplete = phoneAuthHint({ kind: 'incomplete' })
     expect(denied.length).toBeGreaterThan(0)
     expect(privacy.length).toBeGreaterThan(0)
+    expect(undeclared.length).toBeGreaterThan(0)
     expect(incomplete.length).toBeGreaterThan(0)
     expect(denied).not.toBe(privacy)
+    expect(undeclared).not.toBe(privacy)
   })
 })
 
 describe('隐私未授权（privacy-denied）的处理（#783）', () => {
-  test('隐私未授权必须走「拉起官方隐私授权」，而不是只 toast 一句', () => {
+  test('隐私未授权必须走「拉起隐私授权」，而不是只 toast 一句', () => {
     expect(shouldRequestPrivacyAuthorize({ kind: 'privacy-denied' })).toBe(true)
   })
 
-  test('用户拒绝 / 未完成 / 已拿到 code 都不该触发隐私授权', () => {
+  test('用户拒绝 / 后台未声明(112) / 未完成 / 已拿到 code 都不该触发隐私授权', () => {
     expect(shouldRequestPrivacyAuthorize({ kind: 'denied' })).toBe(false)
+    expect(shouldRequestPrivacyAuthorize({ kind: 'privacy-undeclared' })).toBe(false)
     expect(shouldRequestPrivacyAuthorize({ kind: 'incomplete' })).toBe(false)
     expect(shouldRequestPrivacyAuthorize({ kind: 'code', code: 'x' })).toBe(false)
   })
@@ -82,6 +108,57 @@ describe('隐私未授权（privacy-denied）的处理（#783）', () => {
   test('授权结果→文案：同意给「已同意」，未完成给「未完成」，不能写反', () => {
     expect(privacyAuthorizeHint(true)).toContain('已同意')
     expect(privacyAuthorizeHint(false)).toContain('未完成')
+  })
+})
+
+describe('nextPhonePrivacyState —— 手机号绑定隐私同意弹层状态机', () => {
+  test('弹层关闭时，getPrivacySetting 结果更新 needPrivacyAuth 且保持关闭', () => {
+    const s1 = nextPhonePrivacyState(INITIAL_PHONE_PRIVACY_STATE, {
+      type: 'setting-loaded',
+      needAuthorization: true,
+    })
+    expect(s1).toEqual({ needPrivacyAuth: true, step: 'closed' })
+
+    const s2 = nextPhonePrivacyState(s1, { type: 'setting-loaded', needAuthorization: false })
+    expect(s2).toEqual({ needPrivacyAuth: false, step: 'closed' })
+  })
+
+  test('104 触发同意弹层后，晚到/缓存的 setting-loaded(false) 绝不能把弹层闪关', () => {
+    const opened = nextPhonePrivacyState(INITIAL_PHONE_PRIVACY_STATE, { type: 'privacy-denied' })
+    expect(opened).toEqual({ needPrivacyAuth: true, step: 'consent' })
+
+    const afterStaleSetting = nextPhonePrivacyState(opened, {
+      type: 'setting-loaded',
+      needAuthorization: false,
+    })
+    expect(afterStaleSetting).toEqual(opened)
+  })
+
+  test('设置页（confirmStepAfterPrivacy=true）：同意后进入 ready-to-bind，完成绑定后关闭', () => {
+    const opened = nextPhonePrivacyState(INITIAL_PHONE_PRIVACY_STATE, { type: 'open-consent' })
+    const ready = nextPhonePrivacyState(opened, {
+      type: 'agreed',
+      confirmStepAfterPrivacy: true,
+    })
+    expect(ready).toEqual({ needPrivacyAuth: false, step: 'ready-to-bind' })
+
+    const done = nextPhonePrivacyState(ready, { type: 'phone-settled' })
+    expect(done).toEqual({ needPrivacyAuth: false, step: 'closed' })
+  })
+
+  test('PhoneBindSheet（confirmStepAfterPrivacy=false）：同意后回到原绑定弹层', () => {
+    const opened = nextPhonePrivacyState(INITIAL_PHONE_PRIVACY_STATE, { type: 'privacy-denied' })
+    const backToSheet = nextPhonePrivacyState(opened, {
+      type: 'agreed',
+      confirmStepAfterPrivacy: false,
+    })
+    expect(backToSheet).toEqual({ needPrivacyAuth: false, step: 'closed' })
+  })
+
+  test('用户点「暂不同意」关闭弹层后仍保留 needPrivacyAuth=true，下次点击可直接再弹出（不撞 10 秒冷却）', () => {
+    const opened = nextPhonePrivacyState(INITIAL_PHONE_PRIVACY_STATE, { type: 'privacy-denied' })
+    const dismissed = nextPhonePrivacyState(opened, { type: 'dismiss' })
+    expect(dismissed).toEqual({ needPrivacyAuth: true, step: 'closed' })
   })
 })
 

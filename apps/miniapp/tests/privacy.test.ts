@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test'
  *   查询失败 fail-closed。
  */
 
-type PrivacySetting = { needAuthorization: boolean }
+type PrivacySetting = { needAuthorization: boolean; privacyContractName?: string }
 type GetPrivacySettingOptions = {
   success?: (setting: PrivacySetting) => void
   fail?: (error: { errMsg: string }) => void
@@ -18,13 +18,23 @@ type AuthorizeOptions = {
   success?: () => void
   fail?: (error: { errMsg: string }) => void
 }
+type OpenContractOptions = {
+  success?: () => void
+  fail?: (error: { errMsg: string }) => void
+}
 
 let needAuthorization = false
+let privacyContractName: string | undefined = '《鱼小应小程序隐私保护指引》'
 let getFails = false
 let getThrows = false
 let authorizeFails = false
 let authorizeThrows = false
 let authorizeMissing = false
+let authorizeCalls = 0
+let openContractFails = false
+let openContractThrows = false
+let openContractMissing = false
+let openContractCalls = 0
 
 mock.module('@tarojs/taro', () => ({
   default: {
@@ -34,14 +44,27 @@ mock.module('@tarojs/taro', () => ({
         options.fail?.({ errMsg: 'getPrivacySetting:fail' })
         return
       }
-      options.success?.({ needAuthorization })
+      options.success?.({ needAuthorization, privacyContractName })
     },
     get requirePrivacyAuthorize() {
       if (authorizeMissing) return undefined
       return (options: AuthorizeOptions) => {
+        authorizeCalls += 1
         if (authorizeThrows) throw new Error('requirePrivacyAuthorize boom')
         if (authorizeFails) {
           options.fail?.({ errMsg: 'requirePrivacyAuthorize:fail' })
+          return
+        }
+        options.success?.()
+      }
+    },
+    get openPrivacyContract() {
+      if (openContractMissing) return undefined
+      return (options: OpenContractOptions) => {
+        openContractCalls += 1
+        if (openContractThrows) throw new Error('openPrivacyContract boom')
+        if (openContractFails) {
+          options.fail?.({ errMsg: 'openPrivacyContract:fail' })
           return
         }
         options.success?.()
@@ -51,19 +74,28 @@ mock.module('@tarojs/taro', () => ({
 }))
 
 const {
+  DEFAULT_PRIVACY_CONTRACT_NAME,
   canEnterVoiceMode,
   ensurePrivacyAuthorized,
   getPrivacyAuthorizationState,
+  openPrivacyContract,
+  readPrivacySetting,
   requestPrivacyAuthorize,
 } = await import('../src/lib/privacy')
 
 beforeEach(() => {
   needAuthorization = false
+  privacyContractName = '《鱼小应小程序隐私保护指引》'
   getFails = false
   getThrows = false
   authorizeFails = false
   authorizeThrows = false
   authorizeMissing = false
+  authorizeCalls = 0
+  openContractFails = false
+  openContractThrows = false
+  openContractMissing = false
+  openContractCalls = 0
 })
 
 describe('ensurePrivacyAuthorized —— #86 头像页的 fail-open 契约', () => {
@@ -152,5 +184,64 @@ describe('canEnterVoiceMode —— 授权 gate 的纯判据', () => {
 
   test('授权期间离开页面：不允许', () => {
     expect(canEnterVoiceMode('authorized', 3, 3, false)).toBe(false)
+  })
+})
+
+describe('readPrivacySetting —— 只读查询隐私设置与指引名称', () => {
+  test('返回 needAuthorization 与官方指引名称，且绝不顺手拉起 requirePrivacyAuthorize', async () => {
+    needAuthorization = true
+    await expect(readPrivacySetting()).resolves.toEqual({
+      needAuthorization: true,
+      privacyContractName: '《鱼小应小程序隐私保护指引》',
+    })
+    expect(authorizeCalls).toBe(0)
+  })
+
+  test('平台未返回指引名称或为空串时兜底默认名称', async () => {
+    privacyContractName = '   '
+    await expect(readPrivacySetting()).resolves.toEqual({
+      needAuthorization: false,
+      privacyContractName: DEFAULT_PRIVACY_CONTRACT_NAME,
+    })
+  })
+
+  test('查询失败或同步异常时返回 null', async () => {
+    getFails = true
+    await expect(readPrivacySetting()).resolves.toBeNull()
+    getFails = false
+    getThrows = true
+    await expect(readPrivacySetting()).resolves.toBeNull()
+  })
+})
+
+describe('openPrivacyContract —— 打开官方隐私保护指引页与兜底', () => {
+  test('官方接口成功时不走兜底', () => {
+    let fallbackCalls = 0
+    openPrivacyContract(() => {
+      fallbackCalls += 1
+    })
+    expect(openContractCalls).toBe(1)
+    expect(fallbackCalls).toBe(0)
+  })
+
+  test('官方接口失败、抛错或缺失时走兜底回调', () => {
+    let fallbackCalls = 0
+    const fallback = () => {
+      fallbackCalls += 1
+    }
+
+    openContractFails = true
+    openPrivacyContract(fallback)
+    expect(fallbackCalls).toBe(1)
+
+    openContractFails = false
+    openContractThrows = true
+    openPrivacyContract(fallback)
+    expect(fallbackCalls).toBe(2)
+
+    openContractThrows = false
+    openContractMissing = true
+    openPrivacyContract(fallback)
+    expect(fallbackCalls).toBe(3)
   })
 })
