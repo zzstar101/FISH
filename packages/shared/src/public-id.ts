@@ -39,6 +39,7 @@ export const PUBLIC_ID_PREFIX = {
   auditLog: 'aud',
   nativeAdSlot: 'nad',
   expLedger: 'exp',
+  invitation: 'inv',
 } as const
 
 export type PublicIdPrefix = (typeof PUBLIC_ID_PREFIX)[keyof typeof PUBLIC_ID_PREFIX]
