@@ -8,7 +8,7 @@ import {
   RENTAL_FORM_DEFAULTS,
   rentalPublishErrorText,
   validateRentalForm,
-} from '@/pkg-rental/pages/rental-publish/form'
+} from '@/features/rental/publish/form'
 
 /**
  * 出租发布页的纯判定（#706）。这些函数决定「屏幕该显示什么」与「能不能发请求」，

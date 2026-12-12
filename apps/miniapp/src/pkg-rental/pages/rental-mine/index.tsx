@@ -79,9 +79,7 @@ function MyRentals() {
           {RENTAL_ENTRY_ENABLED ? (
             <Button
               className="rental-order__button"
-              onClick={() =>
-                void Taro.navigateTo({ url: '/pkg-rental/pages/rental-publish/index' })
-              }
+              onClick={() => void Taro.navigateTo({ url: '/pages/sell/index?mode=rent' })}
             >
               发布出租
             </Button>

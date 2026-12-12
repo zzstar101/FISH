@@ -1,4 +1,3 @@
-import { AI_LISTING_DRAFT_PRICE_MAX_CENTS } from '@fish/contracts/ai/schema'
 import {
   type ListingCategory,
   type ListingDetail,
@@ -14,31 +13,23 @@ import LoadError from '@/components/load-error'
 import PhoneBindSheet from '@/components/phone-bind-sheet'
 import TopBar from '@/components/top-bar'
 import { fetchListingDraft, fetchPolishCandidates } from '@/features/ai/api'
-import {
-  guardCampusVerified,
-  handleCampusVerificationError,
-} from '@/features/auth/campus-verify-modal'
 import { useAuthGuard } from '@/features/auth/guard'
 import { isPhoneRequiredError, needsPhoneBeforePublish } from '@/features/auth/phone'
 import { useAuth } from '@/features/auth/store'
 import { usePhoneBind } from '@/features/auth/use-phone-bind'
 import { createListing, fetchListingDetail, updateListing } from '@/features/listing/api'
 import { takeSellHandoff } from '@/features/listing/edit-target'
+import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
+import RentalPublishForm from '@/features/rental/publish'
+import { useRentalPublishForm } from '@/features/rental/publish/use-form'
 import { requestSubscribe } from '@/features/subscribe/request'
 import { pickPhotos, uploadListingImage } from '@/features/upload/api'
 import { cancellable } from '@/lib/cancellable'
 import { categoryLabel } from '@/lib/listing-labels'
 import { goBackOrHome } from '@/lib/nav-back'
 import { isApiError } from '@/lib/request'
-import { routeParam } from '@/lib/route-param'
 
-import {
-  applyDraft,
-  decideModelPrice,
-  draftButtonState,
-  draftFailureMessage,
-  mergeAiFields,
-} from './draft'
+import { applyDraft, draftButtonState, draftFailureMessage, mergeAiFields } from './draft'
 import {
   parsePriceToCents,
   type SellFieldErrors,
@@ -48,6 +39,8 @@ import {
   sellSubmitOutcome,
   validateSellForm,
 } from './form'
+import { resolveSellMode, type SellMode } from './mode'
+import SellModeTabs from './mode-tabs'
 import {
   nextPolishIndex,
   POLISH_FIELD_ERROR_TOAST,
@@ -77,9 +70,6 @@ import {
   shouldDropPendingTarget,
 } from './view'
 import './index.scss'
-
-const aria = (label: string) =>
-  ({ 'aria-role': 'button', 'aria-label': label }) as Record<string, string>
 
 /**
  * 「出物」页（设计稿 D1）。**本轮从「只能演示」改为真实写后端**（#89 sell 行 / #74）。
@@ -153,8 +143,14 @@ export default function Sell() {
   const router = useRouter()
   /** URL 上的 `?id=`（开发者工具演示 / reLaunch 等带参进入）；我的发布页走 `edit-target` 交接 */
   const routeId = router.params.id ?? null
+  const [sellMode, setSellMode] = useState<SellMode>(() =>
+    resolveSellMode(router.params.mode, RENTAL_ENTRY_ENABLED),
+  )
   const [editId, setEditId] = useState<string | null>(routeId)
   const editing = editId !== null
+  /** 编辑态只能是出售；出租分段只在新建时出现。 */
+  const activeMode: SellMode = editing ? 'sell' : sellMode
+  const showModeTabs = RENTAL_ENTRY_ENABLED && !editing
   /**
    * 当前页面实例处于哪种模式：`null` = 新建。用它判断「这次回到出物页是不是该清掉编辑态」。
    *
@@ -184,20 +180,11 @@ export default function Sell() {
   /** 身份未就绪时先记下的编辑目标，等 `authStatus` 就绪后补一次交接（判据 A） */
   const pendingEditRef = useRef<string | null>(null)
 
-  const [title, setTitle] = useState(() => (editing ? '' : routeParam(router.params.title)))
+  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
-  const [category, setCategory] = useState<ListingCategory | null>(() =>
-    editing ? null : (CATEGORIES.find((key) => key === router.params.category) ?? null),
-  )
-  const awaitingPrefillAuth = useRef(!editing && authStatus === 'unknown')
+  const [category, setCategory] = useState<ListingCategory | null>(null)
   const [condition, setCondition] = useState<SellCondition>('LIKE_NEW')
-  /** 成色是否被用户手动选过：只用「空白字段」判断不了默认值，这里显式记一下。 */
-  const [conditionTouched, setConditionTouched] = useState(false)
-  /** 原价（选填，仅用于 AI 估价参考，不提交、不落库）。 */
-  const [originalPrice, setOriginalPrice] = useState('')
-  /** 模型估价给出的折价理由（一句话），仅在价格由 AI 填入时展示。 */
-  const [aiPriceNote, setAiPriceNote] = useState('')
   const [free, setFree] = useState(false)
   const [urgent, setUrgent] = useState(false)
   const [negotiable, setNegotiable] = useState(true)
@@ -228,6 +215,18 @@ export default function Sell() {
   /** 页头提示条：只在服务端明确拒绝时出现 */
   const [blockMessage, setBlockMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  /**
+   * 出租表单的控制器提到页面级（#739 审查）：切分段时出租表单会**卸载**（条件渲染，
+   * 不再用 `display: none` 藏两份表单 —— 微信里原生 Input / Textarea / Button 有时
+   * 不受父级 CSS 隐藏），草稿与已传图片必须活在这里，切回来才不会丢。
+   */
+  const rentForm = useRentalPublishForm()
+  const modeSwitchLocked = submitting || rentForm.submitting
+  const changeSellMode = (mode: SellMode) => {
+    if (mode === sellMode) return
+    setSellMode(mode)
+    void Taro.pageScrollTo({ scrollTop: 0, duration: 0 }).catch(() => undefined)
+  }
   /** 审核中的商品 id：非 null 时整页换成结果视图 */
   const [pendingReviewId, setPendingReviewId] = useState<string | null>(null)
   /**
@@ -251,10 +250,6 @@ export default function Sell() {
    * 代次 +1 让四条在途链的迟到响应全部作废。
    */
   if (ownerChanged(prevUserId, userId)) {
-    // A cold start can restore the first account after the route has initialized its public hints.
-    const keepPrefill =
-      awaitingPrefillAuth.current && prevUserId === null && pendingEditRef.current === null
-    awaitingPrefillAuth.current = false
     setPrevUserId(userId)
     setPhoneSheetOpen(false)
     epochRef.current += 1
@@ -269,14 +264,11 @@ export default function Sell() {
     draftCancelRef.current = null
     const cleared = clearedSellScope()
     setEditId(cleared.editId)
-    if (!keepPrefill) setTitle(cleared.title)
+    setTitle(cleared.title)
     setDescription(cleared.description)
     setPrice(cleared.price)
-    if (!keepPrefill) setCategory(cleared.category)
+    setCategory(cleared.category)
     setCondition(cleared.condition)
-    setConditionTouched(cleared.conditionTouched)
-    setOriginalPrice(cleared.originalPrice)
-    setAiPriceNote(cleared.aiPriceNote)
     setFree(cleared.free)
     setUrgent(cleared.urgent)
     setNegotiable(cleared.negotiable)
@@ -290,6 +282,7 @@ export default function Sell() {
     setFieldErrors(cleared.fieldErrors)
     setBlockMessage(cleared.blockMessage)
     setSubmitting(cleared.submitting)
+    rentForm.reset()
     setPendingReviewId(cleared.pendingReviewId)
     // 「发布成功」留下的商品 id 同样是账号作用域的：A 的商品不能挂在 B 的页面上
     setPublishedId(null)
@@ -349,7 +342,6 @@ export default function Sell() {
       const next = !prev
       if (next) {
         setPrice('')
-        setAiPriceNote('')
         setNegotiable(false)
       }
       return next
@@ -368,10 +360,6 @@ export default function Sell() {
     setPrice(priceToInput(detail.priceCents))
     setCategory(detail.category)
     setCondition(detail.condition)
-    // 编辑态已有成色属于用户既有内容，AI 识别不得覆盖；原价也不从旧商品推断。
-    setConditionTouched(true)
-    setOriginalPrice('')
-    setAiPriceNote('')
     setUrgent(detail.urgent)
     setNegotiable(detail.negotiable)
     setExistingPhotos(
@@ -392,9 +380,6 @@ export default function Sell() {
     setPrice('')
     setCategory(null)
     setCondition('LIKE_NEW')
-    setConditionTouched(false)
-    setOriginalPrice('')
-    setAiPriceNote('')
     setFree(false)
     setUrgent(false)
     setNegotiable(true)
@@ -494,6 +479,7 @@ export default function Sell() {
     }
     pendingEditRef.current = null
     modeRef.current = target
+    setSellMode('sell')
     setEditId(target)
     loadForEdit(target)
   }
@@ -513,6 +499,7 @@ export default function Sell() {
     if (target === null) return
     pendingEditRef.current = null
     modeRef.current = target
+    setSellMode('sell')
     setEditId(target)
     loadForEditRef.current(target)
   }, [authStatus, userId])
@@ -608,7 +595,6 @@ export default function Sell() {
   }
 
   const pickImage = () => {
-    if (!guardCampusVerified(user, '上传商品图片')) return
     const remaining = MAX_LISTING_IMAGES - photos.length
     if (remaining <= 0) {
       toast(`最多上传 ${MAX_LISTING_IMAGES} 张图片`)
@@ -647,7 +633,6 @@ export default function Sell() {
   }
 
   const retryUpload = (photo: SelectedPhoto) => {
-    if (!guardCampusVerified(user, '上传商品图片')) return
     const ownerId = ownerRef.current
     if (!ownerId) return
     clearImagesError()
@@ -660,7 +645,6 @@ export default function Sell() {
 
   /** 服务端拒绝 → 字段级错误落位；认不出的字段不猜，退到整块提示条 */
   const handleSubmitError = (error: unknown) => {
-    if (handleCampusVerificationError(error, editing ? '修改商品' : '发布闲置')) return
     // 端上 `phoneBound` 可能过期（别的设备上解绑 / 会话里的 me 是旧的）：以服务端 403 为准
     if (isPhoneRequiredError(error)) {
       setPhoneSheetOpen(true)
@@ -685,8 +669,7 @@ export default function Sell() {
   }
 
   const submit = () => {
-    if (submitting) return
-    if (!guardCampusVerified(user, editing ? '修改商品' : '发布闲置')) return
+    if (submitting || rentForm.submitting) return
     // 选中即上传：还有没传完 / 传失败的图就先别提交，否则 create / 编辑都会缺图
     if (photos.some((photo) => photo.status === 'failed')) {
       toast('有图片上传失败，点缩略图上的「重传」')
@@ -808,10 +791,6 @@ export default function Sell() {
    * 429 额外把入口按钮置灰倒计时 —— 不置灰的话用户会一直点，每次都吃一次拒绝。
    */
   const handlePolishFailure = (error: unknown) => {
-    if (handleCampusVerificationError(error, '使用 AI 润色')) {
-      setPolish({ phase: 'idle' })
-      return
-    }
     if (!isApiError(error)) {
       // 传输层失败 / 契约漂移。演示构建的传输层失败已在 `features/ai/api.ts` 换成 mock 响应，
       // 所以走到这里的都是「真失败」，必须显式报错。
@@ -847,7 +826,6 @@ export default function Sell() {
    * **失败不清空任何已填内容** —— 识别没有成功，就等于什么都没发生。
    */
   const handleDraftFailure = (error: unknown) => {
-    if (handleCampusVerificationError(error, '自动识别商品图片')) return
     if (!isApiError(error)) {
       toast('识别失败，请稍后再试')
       return
@@ -873,33 +851,7 @@ export default function Sell() {
    * 只把**第一张已固化的图**送给服务端（Owner 口径：识图按第一张来，后面不用识图）；
    * 编辑态与新建态同一套取键顺序：原有图在前、本次新上传的在后，跳过没有键的图。
    */
-  /**
-   * 识别请求起飞后用户仍可继续输入；落地时以**最新**表单值为准，
-   * 避免用「点击瞬间」的旧闭包快照把用户刚填的内容覆盖掉（只填空字段要按最新值判断）。
-   */
-  const latestFormRef = useRef({
-    title,
-    description,
-    price,
-    category,
-    condition,
-    free,
-    originalPrice,
-    conditionTouched,
-  })
-  latestFormRef.current = {
-    title,
-    description,
-    price,
-    category,
-    condition,
-    free,
-    originalPrice,
-    conditionTouched,
-  }
-
   const openDraft = () => {
-    if (!guardCampusVerified(user, '自动识别商品图片')) return
     if (
       draft.phase === 'loading' ||
       cooldown !== null ||
@@ -934,16 +886,8 @@ export default function Sell() {
     const task = beginTask(epochRef.current, ownerId)
     draftCancelRef.current?.()
     setDraft({ phase: 'loading' })
-    // 原价只在 >0 且不超上限时才发：0/超限会被契约判 422，且用户会看到误导性的“图片不可用”。
-    const originalCents = parsePriceToCents(latestFormRef.current.originalPrice, false)
-    const originalPriceCents =
-      originalCents !== null &&
-      originalCents > 0 &&
-      originalCents <= AI_LISTING_DRAFT_PRICE_MAX_CENTS
-        ? originalCents
-        : undefined
     const load = cancellable(
-      () => fetchListingDraft({ objectKeys: [objectKey], originalPriceCents }),
+      () => fetchListingDraft({ objectKeys: [objectKey] }),
       () => true,
     )
     draftCancelRef.current = load.cancel
@@ -951,47 +895,13 @@ export default function Sell() {
       .then((response) => {
         if (!response || load.isCancelled() || !taskAlive(task)) return
         draftCancelRef.current = null
-        const latest = latestFormRef.current
-        const applied = applyDraft(
-          {
-            title: latest.title,
-            description: latest.description,
-            category: latest.category,
-            condition: latest.condition,
-          },
-          response.fields,
-          { conditionTouched: latest.conditionTouched },
-        )
-        // 只写回真正为空的字段：已有内容（含识别期间新填的）一律不覆盖。
+        const applied = applyDraft({ title, description, category, condition }, response.fields)
+        // 785：只填**空白**字段，已有内容一律不覆盖（applyDraft 已按此过滤，aiFields 即真正写入项）。
         if (applied.aiFields.includes('title')) setTitle(applied.state.title)
         if (applied.aiFields.includes('description')) setDescription(applied.state.description)
         if (applied.aiFields.includes('category')) setCategory(applied.state.category)
-        if (applied.aiFields.includes('condition')) {
-          setCondition(applied.state.condition)
-          setConditionTouched(false)
-        }
-        // 价格：**模型估价**（契约 suggestedPriceCents）；仅在价格为空且非「0 元送」时填入，
-        // 并展示模型给出的一句折价理由。
-        const suggestedPrice = decideModelPrice({
-          suggestedPriceCents: response.fields.suggestedPriceCents,
-          priceEmpty: latest.price.trim() === '',
-          free: latest.free,
-        })
-        let priceFilled = false
-        if (suggestedPrice !== null) {
-          // 识别期间若用户把原价改低，落地时再按最新原价夹一次（不提交原价，仅影响建议值）。
-          const latestOriginal = parsePriceToCents(latest.originalPrice, false)
-          const capped =
-            latestOriginal !== null && latestOriginal > 0
-              ? Math.min(suggestedPrice, latestOriginal)
-              : suggestedPrice
-          setPrice(priceToInput(capped))
-          setAiPriceNote(response.fields.suggestedPriceReason ?? '')
-          priceFilled = true
-        } else if (latest.price.trim() === '') {
-          setAiPriceNote('')
-        }
-        // 第二次识别可能只返回部分字段：旧字段的角标仍需保留。
+        if (applied.aiFields.includes('condition')) setCondition(applied.state.condition)
+        // 第二次识别可能只返回部分字段：旧字段的值还留着，角标也必须留着。
         setAiFields((prev) => mergeAiFields(prev, applied.aiFields))
         // 识别成功即证明第一张图可用；同时清掉被本次写入的字段错误（没写入的字段保留）
         setFieldErrors((prev) => {
@@ -1002,18 +912,10 @@ export default function Sell() {
               delete next[field]
             }
           }
-          // 价格被本次 AI 估价写入时，上一次提交失败留下的价格错误也已过期。
-          if (priceFilled) delete next.price
           return next
         })
         setDraft({ phase: 'done', provider: response.provider })
-        toast(
-          priceFilled
-            ? '已填入识别结果与 AI 估价'
-            : applied.aiFields.length > 0
-              ? '已填入识别结果'
-              : '已保留你已填写的内容',
-        )
+        toast('已填入识别结果')
       })
       .catch((error: unknown) => {
         if (load.isCancelled() || !taskAlive(task)) return
@@ -1032,7 +934,6 @@ export default function Sell() {
 
   /** 真正发请求。前置校验与守卫在 `openPolish`，失败态的「重试」直接进这里。 */
   const requestPolish = (selectedCategory: ListingCategory) => {
-    if (!guardCampusVerified(user, '使用 AI 润色')) return
     dropPolishRequest()
     const ownerId = ownerRef.current
     if (!ownerId) return
@@ -1085,7 +986,6 @@ export default function Sell() {
    * 注定 422 的请求）。冷却中同样不可点。
    */
   const openPolish = () => {
-    if (!guardCampusVerified(user, '使用 AI 润色')) return
     if (polish.phase !== 'idle' || cooldown !== null) return
     const localError = polishPreconditionError({ title, description, category })
     if (localError) {
@@ -1290,460 +1190,463 @@ export default function Sell() {
   }
 
   return (
-    <View className="sell">
+    <View className={`sell${activeMode === 'rent' ? ' sell--rent' : ''}`}>
       <View className="sell__hero-bg" />
       {/* 本页是二级页（#629）：左上返回钮 + 系统左滑都回上一页，栈深 1 时兜底回首页 */}
       {/* 页名大字跟其它页面顶栏同款：前段黑 + 尾段品牌蓝，跟在返回钮右边不居中 */}
-      <TopBar back variant="glass" spacer title={editing ? '编' : '发'} titleEm="闲置" />
-
-      <View className="sell__body">
-        <View className="sell__head">
-          <Text className="sell__kicker num">{editing ? '编辑闲置' : '闲置出手'}</Text>
-          <Text className="sell__title">{editing ? '修改这件闲置' : '发布一件闲置'}</Text>
-          <Text className="sell__sub">
-            {blockMessage
-              ? '修改标红的字段后可以重新提交，已上传的图片不会丢'
-              : '只在本校范围内交易 · 面交时用交易码确认'}
-          </Text>
-        </View>
-
-        {/* 服务端拒绝的整块提示：字段细节贴在各输入框下方，这里只说有几处要改 */}
-        {blockMessage ? (
-          <View className="sell__alert">
-            <Image className="sell__alert-ic" src={ICONS.warnFg} mode="aspectFit" />
-            <View className="sell__alert-main">
-              <Text className="sell__alert-title">{blockMessage}</Text>
-              <Text className="sell__alert-desc">
-                按标红字段修改后可直接重新提交，已上传的图片不会丢。
-              </Text>
+      <TopBar
+        back
+        variant="glass"
+        spacer
+        title={activeMode === 'rent' ? '发布' : editing ? '编' : '发'}
+        titleEm={activeMode === 'rent' ? '出租' : '闲置'}
+        below={
+          showModeTabs ? (
+            <View className="sell__modewrap">
+              <SellModeTabs
+                value={activeMode}
+                locked={modeSwitchLocked}
+                onChange={changeSellMode}
+              />
             </View>
+          ) : undefined
+        }
+      />
+      {/* TopBar 的 spacer 只算主行；分段是 below 副行，需要页面自己补足高度。 */}
+      {showModeTabs ? <View className="sell__tabs-gap" /> : null}
+
+      {/*
+        出售分段同样条件渲染（#739 审查）：原生输入组件在微信里不一定吃 `display: none`，
+        两份表单同时挂着会让出租分段露出出售输入框。出售表单的全部状态都在本组件身上，
+        卸载不会丢草稿。
+      */}
+      {activeMode === 'sell' ? (
+        <View className="sell__body">
+          <View className="sell__head">
+            <Text className="sell__kicker num">{editing ? '编辑闲置' : '闲置出手'}</Text>
+            <Text className="sell__title">{editing ? '修改这件闲置' : '发布一件闲置'}</Text>
+            <Text className="sell__sub">
+              {blockMessage
+                ? '修改标红的字段后可以重新提交，已上传的图片不会丢'
+                : '只在本校范围内交易 · 面交时用交易码确认'}
+            </Text>
           </View>
-        ) : null}
 
-        <View className="sell__card">
-          <View className="sell__field">
-            <View className="sell__frow">
-              <Text className="sell__label">商品图片</Text>
-              <Text className="sell__fhint num">
-                {`${totalImages} / ${MAX_LISTING_IMAGES} · 第一张为封面`}
-              </Text>
+          {/* 服务端拒绝的整块提示：字段细节贴在各输入框下方，这里只说有几处要改 */}
+          {blockMessage ? (
+            <View className="sell__alert">
+              <Image className="sell__alert-ic" src={ICONS.warnFg} mode="aspectFit" />
+              <View className="sell__alert-main">
+                <Text className="sell__alert-title">{blockMessage}</Text>
+                <Text className="sell__alert-desc">
+                  按标红字段修改后可直接重新提交，已上传的图片不会丢。
+                </Text>
+              </View>
             </View>
-            {/*
+          ) : null}
+
+          <View className="sell__card">
+            <View className="sell__field">
+              <View className="sell__frow">
+                <Text className="sell__label">商品图片</Text>
+                <Text className="sell__fhint num">
+                  {`${totalImages} / ${MAX_LISTING_IMAGES} · 第一张为封面`}
+                </Text>
+              </View>
+              {/*
               编辑态与新建态**同一套图片区**（Owner 2026-09-28）：详情响应在本人视角给回
               `objectKey`，所以原有的图可以直接沿用、也可以删掉换新的 —— 提交时 `objectKeys`
               是全量替换，原有键与本次新上传的键一起回传。
 
               原有图放在前面（它们就是当前封面顺序），新选的接在后面；封面永远是第一张。
             */}
-            <View className="sell__photos">
-              {existingPhotos.map((photo, index) => (
-                <View key={photo.url} className="sell__photo">
-                  <Image className="sell__photo-img" src={photo.url} mode="aspectFill" />
-                  {index === 0 ? <Text className="sell__photo-cover">封面</Text> : null}
-                  {/*
+              <View className="sell__photos">
+                {existingPhotos.map((photo, index) => (
+                  <View key={photo.url} className="sell__photo">
+                    <Image className="sell__photo-img" src={photo.url} mode="aspectFill" />
+                    {index === 0 ? <Text className="sell__photo-cover">封面</Text> : null}
+                    {/*
                     服务端没给键 = 这张图保留不了（被判 BLOCK / 台账异常）：标出来并要求换掉。
                     不标的话卖家会原样提交，然后收到一条看不懂的 422。
                   */}
-                  {photo.objectKey === null ? (
-                    <Text className="sell__photo-flag is-err">需重选</Text>
-                  ) : null}
-                  <View
-                    className="sell__photo-del"
-                    onClick={() =>
-                      setExistingPhotos((prev) => prev.filter((item) => item.url !== photo.url))
-                    }
-                  >
-                    <Image
-                      className="sell__photo-del-img"
-                      src={ICONS.trashWhite}
-                      mode="aspectFit"
-                    />
-                  </View>
-                </View>
-              ))}
-              {photos.map((photo, index) => (
-                <View key={photo.id} className="sell__photo">
-                  <Image className="sell__photo-img" src={photo.url} mode="aspectFill" />
-                  {existingPhotos.length === 0 && index === 0 ? (
-                    <Text className="sell__photo-cover">封面</Text>
-                  ) : null}
-                  {photo.status === 'done' ? null : (
-                    <Text
-                      className={`sell__photo-flag${photo.status === 'failed' ? ' is-err' : ''}`}
-                      onClick={photo.status === 'failed' ? () => retryUpload(photo) : undefined}
+                    {photo.objectKey === null ? (
+                      <Text className="sell__photo-flag is-err">需重选</Text>
+                    ) : null}
+                    <View
+                      className="sell__photo-del"
+                      onClick={() =>
+                        setExistingPhotos((prev) => prev.filter((item) => item.url !== photo.url))
+                      }
                     >
-                      {photo.status === 'failed' ? '重传' : '上传中'}
-                    </Text>
-                  )}
-                  <View
-                    className="sell__photo-del"
-                    onClick={() => setPhotos((prev) => prev.filter((item) => item.id !== photo.id))}
-                  >
-                    <Image
-                      className="sell__photo-del-img"
-                      src={ICONS.trashWhite}
-                      mode="aspectFit"
-                    />
+                      <Image
+                        className="sell__photo-del-img"
+                        src={ICONS.trashWhite}
+                        mode="aspectFit"
+                      />
+                    </View>
                   </View>
+                ))}
+                {photos.map((photo, index) => (
+                  <View key={photo.id} className="sell__photo">
+                    <Image className="sell__photo-img" src={photo.url} mode="aspectFill" />
+                    {existingPhotos.length === 0 && index === 0 ? (
+                      <Text className="sell__photo-cover">封面</Text>
+                    ) : null}
+                    {photo.status === 'done' ? null : (
+                      <Text
+                        className={`sell__photo-flag${photo.status === 'failed' ? ' is-err' : ''}`}
+                        onClick={photo.status === 'failed' ? () => retryUpload(photo) : undefined}
+                      >
+                        {photo.status === 'failed' ? '重传' : '上传中'}
+                      </Text>
+                    )}
+                    <View
+                      className="sell__photo-del"
+                      onClick={() =>
+                        setPhotos((prev) => prev.filter((item) => item.id !== photo.id))
+                      }
+                    >
+                      <Image
+                        className="sell__photo-del-img"
+                        src={ICONS.trashWhite}
+                        mode="aspectFit"
+                      />
+                    </View>
+                  </View>
+                ))}
+                {totalImages < MAX_LISTING_IMAGES ? (
+                  <View className="sell__photo sell__photo--add" onClick={pickImage}>
+                    <Image className="sell__photo-add-img" src={ICONS.plusBrand} mode="aspectFit" />
+                  </View>
+                ) : null}
+              </View>
+              {imagesError ? (
+                <View className="sell__err">
+                  <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
+                  <Text className="sell__err-tx">{imagesError}</Text>
                 </View>
-              ))}
-              {totalImages < MAX_LISTING_IMAGES ? (
-                <View className="sell__photo sell__photo--add" onClick={pickImage}>
-                  <Image className="sell__photo-add-img" src={ICONS.plusBrand} mode="aspectFit" />
+              ) : hasUploadFailure ? (
+                <View className="sell__err">
+                  <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
+                  <Text className="sell__err-tx">有图片上传失败，点缩略图上的「重传」再提交。</Text>
+                </View>
+              ) : hasStaleImage ? (
+                <View className="sell__err">
+                  <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
+                  <Text className="sell__err-tx">
+                    标着「需重选」的图片不能再使用，请删掉后重新选一张。
+                  </Text>
+                </View>
+              ) : (
+                <Text className="sell__pnote num">
+                  {editing
+                    ? '支持增删与换图，第一张为封面 · JPG / PNG / WebP，单张不超过 5MB'
+                    : '支持 JPG / PNG / WebP，单张不超过 5MB'}
+                </Text>
+              )}
+            </View>
+
+            {/* ---------------- 标题（必填，带服务端字段级错误块） ---------------- */}
+            <View className="sell__field">
+              <View className="sell__frow">
+                <View className="sell__label-row">
+                  <Text className="sell__label">标题</Text>
+                  {aiFields.includes('title') ? (
+                    <Text className="sell__ai-badge">AI 生成</Text>
+                  ) : null}
+                </View>
+                <View className="sell__frow-actions">
+                  <Text className={`sell__freq num${title.trim().length === 0 ? ' is-req' : ''}`}>
+                    {`必填 · ${title.length} / 30`}
+                  </Text>
+                  <View
+                    className={`sell__draft${draftUi.disabled ? ' is-off' : ''}${
+                      draft.phase === 'loading' ? ' is-busy' : ''
+                    }`}
+                    onClick={draftUi.disabled ? undefined : openDraft}
+                  >
+                    <Image className="sell__draft-ic" src={ICONS.sparkleBrand} mode="aspectFit" />
+                    <Text>{draftUi.text}</Text>
+                  </View>
+                  {draft.phase === 'done' && draft.provider === 'stub' ? (
+                    <Text className="sell__ai-stub">演示</Text>
+                  ) : null}
+                </View>
+              </View>
+              <Text className="sell__draft-note">AI 生成内容仅供参考，请核对后发布</Text>
+              <Input
+                className={`sell__input${titleError ? ' is-err' : ''}`}
+                value={title}
+                maxlength={30}
+                placeholder="例如：罗技 K380 无线键盘 白色"
+                onInput={(event) => {
+                  setTitle(event.detail.value)
+                  clearAiField('title')
+                }}
+              />
+              {titleError ? (
+                <View className="sell__err">
+                  <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
+                  <Text className="sell__err-tx">{`${titleError}，请修改后再发布。`}</Text>
                 </View>
               ) : null}
             </View>
-            {imagesError ? (
-              <View className="sell__err">
-                <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-                <Text className="sell__err-tx">{imagesError}</Text>
-              </View>
-            ) : hasUploadFailure ? (
-              <View className="sell__err">
-                <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-                <Text className="sell__err-tx">有图片上传失败，点缩略图上的「重传」再提交。</Text>
-              </View>
-            ) : hasStaleImage ? (
-              <View className="sell__err">
-                <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-                <Text className="sell__err-tx">
-                  标着「需重选」的图片不能再使用，请删掉后重新选一张。
-                </Text>
-              </View>
-            ) : (
-              <Text className="sell__pnote num">
-                {editing
-                  ? '支持增删与换图，第一张为封面 · JPG / PNG / WebP，单张不超过 5MB'
-                  : '支持 JPG / PNG / WebP，单张不超过 5MB'}
-              </Text>
-            )}
-          </View>
 
-          {/* ---------------- 标题（必填，带服务端字段级错误块） ---------------- */}
-          <View className="sell__field">
-            <View className="sell__frow">
-              <View className="sell__label-row">
-                <Text className="sell__label">标题</Text>
-                {aiFields.includes('title') ? (
-                  <Text className="sell__ai-badge">AI 生成</Text>
-                ) : null}
+            {/* ---------------- 描述（AI 润色入口 + 服务端字段级错误块） ---------------- */}
+            <View className="sell__field">
+              <View className="sell__frow">
+                <View className="sell__label-row">
+                  <Text className="sell__label">描述</Text>
+                  {aiFields.includes('description') ? (
+                    <Text className="sell__ai-badge">AI 生成</Text>
+                  ) : null}
+                </View>
+                <Text className="sell__fhint num">{`${description.length} / 500`}</Text>
               </View>
-              <View className="sell__frow-actions">
-                <Text className={`sell__freq num${title.trim().length === 0 ? ' is-req' : ''}`}>
-                  {`必填 · ${title.length} / 30`}
-                </Text>
+              <View className="sell__desc-wrap">
+                {/* Textarea（不是 Input）：多行输入贴左上排，超框自动换行；Input 是单行、居中且横向滚 */}
+                <Textarea
+                  className={`sell__input sell__input--area${descriptionError ? ' is-err' : ''}`}
+                  value={description}
+                  maxlength={500}
+                  disableDefaultPadding
+                  placeholder="买入时间、使用情况、有无磕碰、能否自提…"
+                  onInput={(event) => {
+                    setDescription(event.detail.value)
+                    clearAiField('description')
+                  }}
+                />
                 <View
-                  className={`sell__draft${draftUi.disabled ? ' is-off' : ''}${
-                    draft.phase === 'loading' ? ' is-busy' : ''
+                  className={`sell__polish${polish.phase === 'idle' ? '' : ' is-busy'}${
+                    cooldown === null ? '' : ' is-off'
                   }`}
-                  onClick={draftUi.disabled ? undefined : openDraft}
-                  {...aria('AI 识别图片填充商品信息')}
+                  onClick={openPolish}
                 >
-                  <Image className="sell__draft-ic" src={ICONS.sparkleBrand} mode="aspectFit" />
-                  <Text>{draftUi.text}</Text>
+                  <Image className="sell__polish-ic" src={ICONS.sparkleBrand} mode="aspectFit" />
+                  <Text>{polishButtonText({ loading: polish.phase === 'loading', cooldown })}</Text>
                 </View>
-                {draft.phase === 'done' && draft.provider === 'stub' ? (
-                  <Text className="sell__ai-stub">演示</Text>
-                ) : null}
               </View>
+              {descriptionError ? (
+                <View className="sell__err">
+                  <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
+                  <Text className="sell__err-tx">{`${descriptionError}，请修改后再发布。`}</Text>
+                </View>
+              ) : null}
             </View>
-            <Text className="sell__draft-note">
-              {donePhotoCount === 0
-                ? '先上传 1 张图片，上传完成后点「自动识别」（会填标题/描述/成色/分类，并给出建议价）'
-                : 'AI 生成内容仅供参考，请核对后发布'}
-            </Text>
-            <Input
-              className={`sell__input${titleError ? ' is-err' : ''}`}
-              value={title}
-              maxlength={30}
-              placeholder="例如：罗技 K380 无线键盘 白色"
-              onInput={(event) => {
-                setTitle(event.detail.value)
-                clearAiField('title')
-              }}
-            />
-            {titleError ? (
-              <View className="sell__err">
-                <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-                <Text className="sell__err-tx">{`${titleError}，请修改后再发布。`}</Text>
-              </View>
-            ) : null}
-          </View>
 
-          {/* ---------------- 描述（AI 润色入口 + 服务端字段级错误块） ---------------- */}
-          <View className="sell__field">
-            <View className="sell__frow">
-              <View className="sell__label-row">
-                <Text className="sell__label">描述</Text>
-                {aiFields.includes('description') ? (
-                  <Text className="sell__ai-badge">AI 生成</Text>
-                ) : null}
-              </View>
-              <Text className="sell__fhint num">{`${description.length} / 500`}</Text>
-            </View>
-            <View className="sell__desc-wrap">
-              {/* Textarea（不是 Input）：多行输入贴左上排，超框自动换行；Input 是单行、居中且横向滚 */}
-              <Textarea
-                className={`sell__input sell__input--area${descriptionError ? ' is-err' : ''}`}
-                value={description}
-                maxlength={500}
-                disableDefaultPadding
-                placeholder="买入时间、使用情况、有无磕碰、能否自提…"
-                onInput={(event) => {
-                  setDescription(event.detail.value)
-                  clearAiField('description')
-                }}
-              />
-              <View
-                className={`sell__polish${polish.phase === 'idle' ? '' : ' is-busy'}${
-                  cooldown === null ? '' : ' is-off'
-                }`}
-                onClick={openPolish}
-              >
-                <Image className="sell__polish-ic" src={ICONS.sparkleBrand} mode="aspectFit" />
-                <Text>{polishButtonText({ loading: polish.phase === 'loading', cooldown })}</Text>
-              </View>
-            </View>
-            {descriptionError ? (
-              <View className="sell__err">
-                <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-                <Text className="sell__err-tx">{`${descriptionError}，请修改后再发布。`}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* ---------------- 原价（选填，供 AI 估价参考） ---------------- */}
-          <View className="sell__field">
-            <View className="sell__frow">
-              <Text className="sell__label">原价（选填）</Text>
-              <Text className="sell__fhint num">
-                {originalPrice.trim().length > 0 ? 'AI 估价参考' : '供 AI 估价参考'}
-              </Text>
-            </View>
-            <View className="sell__price-row sell__price-row--muted">
-              <Text className="sell__price-cur">¥</Text>
-              <Input
-                className="sell__price-input"
-                type="digit"
-                value={originalPrice}
-                placeholder="0.00"
-                aria-label="原价，选填，供 AI 估价参考"
-                onInput={(event) => setOriginalPrice(event.detail.value)}
-              />
-            </View>
-            <Text className="sell__draft-note">
-              点「自动识别」前填写原价，AI 会结合图片与品类给出参考价（仅在价格为空时填入）
-            </Text>
-          </View>
-
-          {/* ---------------- 价格 ---------------- */}
-          <View className="sell__field">
-            <View className="sell__frow">
-              <View className="sell__label-row">
+            {/* ---------------- 价格 ---------------- */}
+            <View className="sell__field">
+              <View className="sell__frow">
                 <Text className="sell__label">价格</Text>
-                {aiPriceNote.length > 0 ? <Text className="sell__ai-badge">AI 建议价</Text> : null}
+                <Text className="sell__fhint num">{free ? '0 元送 · 已锁定' : '可议价'}</Text>
               </View>
-              <Text className="sell__fhint num">{free ? '0 元送 · 已锁定' : '可议价'}</Text>
-            </View>
-            <View className={`sell__price-row${free ? ' is-off' : ''}`}>
-              <Text className="sell__price-cur">¥</Text>
-              <Input
-                className="sell__price-input"
-                type="digit"
-                value={free ? '0' : price}
-                disabled={free}
-                placeholder="0.00"
-                aria-label="价格"
-                onInput={(event) => {
-                  setPrice(event.detail.value)
-                  setAiPriceNote('')
-                }}
-              />
-            </View>
-            {aiPriceNote.length > 0 ? (
-              <Text className="sell__ai-price-note">{`AI 建议价（可修改）：${aiPriceNote}`}</Text>
-            ) : null}
-            {priceError ? (
-              <View className="sell__err">
-                <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-                <Text className="sell__err-tx">{priceError}</Text>
+              <View className={`sell__price-row${free ? ' is-off' : ''}`}>
+                <Text className="sell__price-cur">¥</Text>
+                <Input
+                  className="sell__price-input"
+                  type="digit"
+                  value={free ? '0' : price}
+                  disabled={free}
+                  placeholder="0.00"
+                  onInput={(event) => setPrice(event.detail.value)}
+                />
               </View>
-            ) : null}
-            {free ? (
-              <Text className="sell__pnote num">
-                0 元送商品不能设置价格，领取时仍需对方扫码确认
-              </Text>
-            ) : null}
-          </View>
-
-          <View className="sell__field">
-            <View className="sell__frow">
-              <View className="sell__label-row">
-                <Text className="sell__label">成色</Text>
-                {aiFields.includes('condition') ? (
-                  <Text className="sell__ai-badge">AI 生成</Text>
-                ) : null}
-              </View>
-              <Text className="sell__fhint">必选</Text>
-            </View>
-            <View className="sell__chips">
-              {CONDITIONS.map((item) => (
-                <View
-                  key={item.key}
-                  className={`sell__chip${item.key === condition ? ' is-on' : ''}`}
-                  onClick={() => {
-                    setCondition(item.key)
-                    setConditionTouched(true)
-                    clearAiField('condition')
-                  }}
-                >
-                  <Text>{item.label}</Text>
+              {priceError ? (
+                <View className="sell__err">
+                  <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
+                  <Text className="sell__err-tx">{priceError}</Text>
                 </View>
-              ))}
+              ) : null}
+              {free ? (
+                <Text className="sell__pnote num">
+                  0 元送商品不能设置价格，领取时仍需对方扫码确认
+                </Text>
+              ) : null}
             </View>
-          </View>
 
-          {/* 分类是契约的必填字段（首页分类筛选与匹配都靠它），设计稿原先没有这一栏 */}
-          <View className="sell__field">
-            <View className="sell__frow">
-              <View className="sell__label-row">
-                <Text className="sell__label">分类</Text>
-                {aiFields.includes('category') ? (
-                  <Text className="sell__ai-badge">AI 生成</Text>
-                ) : null}
-              </View>
-              <Text className={`sell__freq${category === null ? ' is-req' : ''}`}>
-                {category === null ? '必选' : categoryLabel(category)}
-              </Text>
-            </View>
-            <View className="sell__chips">
-              {CATEGORIES.map((item) => (
-                <View
-                  key={item}
-                  className={`sell__chip${item === category ? ' is-on' : ''}`}
-                  onClick={() => {
-                    setCategory(item)
-                    clearAiField('category')
-                  }}
-                >
-                  <Text>{categoryLabel(item)}</Text>
+            <View className="sell__field">
+              <View className="sell__frow">
+                <View className="sell__label-row">
+                  <Text className="sell__label">成色</Text>
+                  {aiFields.includes('condition') ? (
+                    <Text className="sell__ai-badge">AI 生成</Text>
+                  ) : null}
                 </View>
-              ))}
-            </View>
-            {categoryError ? (
-              <View className="sell__err">
-                <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-                <Text className="sell__err-tx">{categoryError}</Text>
+                <Text className="sell__fhint">必选</Text>
               </View>
-            ) : null}
-          </View>
-        </View>
-
-        {/* ---------------- 两个角标开关：与首页卡片共用同一套角标样式 ---------------- */}
-        <View className="sell__card sell__card--flags">
-          <View className="sell__swrow">
-            <View className="sell__swmain">
-              <Text className="sell__swlab">急出</Text>
-              <Text className="sell__swdesc">卡片左上角展示「急出」角标，会优先进入需求匹配</Text>
-            </View>
-            <View
-              className={`sell__sw${urgent ? ' is-on' : ''}`}
-              onClick={() => setUrgent((p) => !p)}
-            >
-              <View className="sell__sw-knob" />
-            </View>
-          </View>
-
-          <View className="sell__swrow">
-            <View className="sell__swmain">
-              <Text className="sell__swlab">0 元送</Text>
-              <Text className="sell__swdesc">价格按 ¥0 展示，同学可免费领取</Text>
-            </View>
-            <View className={`sell__sw${free ? ' is-on' : ''}`} onClick={toggleFree}>
-              <View className="sell__sw-knob" />
-            </View>
-          </View>
-
-          {/* 0 元送开启后议价被锁定：这是稿子第 04 帧明确画出的联动 */}
-          <View className={`sell__swrow${free ? ' is-locked' : ''}`}>
-            <View className="sell__swmain">
-              <Text className="sell__swlab">议价</Text>
-              <Text className="sell__swdesc">
-                {free ? '0 元送开启后不可议价，开关已锁定' : '允许买家在会话里还价'}
-              </Text>
-            </View>
-            <View
-              className={`sell__sw${negotiable && !free ? ' is-on' : ''}`}
-              onClick={() => {
-                if (free) return
-                setNegotiable((p) => !p)
-              }}
-            >
-              <View className="sell__sw-knob" />
-            </View>
-          </View>
-
-          {/* 角标落位预览：让「开关」与「卡片上的样子」在同一屏可见 */}
-          {urgent || free ? (
-            <View className="sell__badge-preview">
-              <Text className="sell__badge-preview-k num">卡片角标预览</Text>
-              <View className="sell__badge-thumb">
-                {photos[0]?.url ? (
-                  <Image className="sell__badge-thumb-img" src={photos[0].url} mode="aspectFill" />
-                ) : (
-                  // 没有图就画中性占位（渐变底 + 相机图标），不拿 mock 的产品图冒充用户的第一张图
-                  <View className="sell__badge-thumb-ph">
-                    <Image
-                      className="sell__badge-thumb-ph-ic"
-                      src={ICONS.cameraMuted}
-                      mode="aspectFit"
-                    />
+              <View className="sell__chips">
+                {CONDITIONS.map((item) => (
+                  <View
+                    key={item.key}
+                    className={`sell__chip${item.key === condition ? ' is-on' : ''}`}
+                    onClick={() => {
+                      setCondition(item.key)
+                      clearAiField('condition')
+                    }}
+                  >
+                    <Text>{item.label}</Text>
                   </View>
-                )}
-                {/* 两个角标同时存在时上下堆叠（稿子明确要求），用一列 flex 自然实现 */}
-                <View className="sell__badge-stack">
-                  {urgent ? <Text className="sell__corner sell__corner--hot">急出</Text> : null}
-                  {free ? <Text className="sell__corner sell__corner--free">0 元送</Text> : null}
-                </View>
+                ))}
               </View>
-              <View className="sell__badge-main">
-                <Text className="sell__badge-title">{title || '标题会显示在这里'}</Text>
-                <Text className="sell__badge-price num">
-                  {free ? '免费领取' : `¥${price || '0.00'}`}
+            </View>
+
+            {/* 分类是契约的必填字段（首页分类筛选与匹配都靠它），设计稿原先没有这一栏 */}
+            <View className="sell__field">
+              <View className="sell__frow">
+                <View className="sell__label-row">
+                  <Text className="sell__label">分类</Text>
+                  {aiFields.includes('category') ? (
+                    <Text className="sell__ai-badge">AI 生成</Text>
+                  ) : null}
+                </View>
+                <Text className={`sell__freq${category === null ? ' is-req' : ''}`}>
+                  {category === null ? '必选' : categoryLabel(category)}
                 </Text>
               </View>
+              <View className="sell__chips">
+                {CATEGORIES.map((item) => (
+                  <View
+                    key={item}
+                    className={`sell__chip${item === category ? ' is-on' : ''}`}
+                    onClick={() => {
+                      setCategory(item)
+                      clearAiField('category')
+                    }}
+                  >
+                    <Text>{categoryLabel(item)}</Text>
+                  </View>
+                ))}
+              </View>
+              {categoryError ? (
+                <View className="sell__err">
+                  <Image className="sell__err-ic" src={ICONS.warnFg} mode="aspectFit" />
+                  <Text className="sell__err-tx">{categoryError}</Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
+          </View>
 
-        <View className="sell__hint">
-          <Text className="sell__hint-text">
-            发布即表示你已阅读校内交易规范；违规商品会被下架，审核结果会在「我的发布」里显示。
-          </Text>
-          {needsPhoneBeforePublish({ phoneBound: user?.phoneBound, editing }) ? (
-            <Text className="sell__hint-text sell__hint-text--phone">
-              未绑定手机号，发布前需先绑定
+          {/* ---------------- 两个角标开关：与首页卡片共用同一套角标样式 ---------------- */}
+          <View className="sell__card sell__card--flags">
+            <View className="sell__swrow">
+              <View className="sell__swmain">
+                <Text className="sell__swlab">急出</Text>
+                <Text className="sell__swdesc">卡片左上角展示「急出」角标，会优先进入需求匹配</Text>
+              </View>
+              <View
+                className={`sell__sw${urgent ? ' is-on' : ''}`}
+                onClick={() => setUrgent((p) => !p)}
+              >
+                <View className="sell__sw-knob" />
+              </View>
+            </View>
+
+            <View className="sell__swrow">
+              <View className="sell__swmain">
+                <Text className="sell__swlab">0 元送</Text>
+                <Text className="sell__swdesc">价格按 ¥0 展示，同学可免费领取</Text>
+              </View>
+              <View className={`sell__sw${free ? ' is-on' : ''}`} onClick={toggleFree}>
+                <View className="sell__sw-knob" />
+              </View>
+            </View>
+
+            {/* 0 元送开启后议价被锁定：这是稿子第 04 帧明确画出的联动 */}
+            <View className={`sell__swrow${free ? ' is-locked' : ''}`}>
+              <View className="sell__swmain">
+                <Text className="sell__swlab">议价</Text>
+                <Text className="sell__swdesc">
+                  {free ? '0 元送开启后不可议价，开关已锁定' : '允许买家在会话里还价'}
+                </Text>
+              </View>
+              <View
+                className={`sell__sw${negotiable && !free ? ' is-on' : ''}`}
+                onClick={() => {
+                  if (free) return
+                  setNegotiable((p) => !p)
+                }}
+              >
+                <View className="sell__sw-knob" />
+              </View>
+            </View>
+
+            {/* 角标落位预览：让「开关」与「卡片上的样子」在同一屏可见 */}
+            {urgent || free ? (
+              <View className="sell__badge-preview">
+                <Text className="sell__badge-preview-k num">卡片角标预览</Text>
+                <View className="sell__badge-thumb">
+                  {photos[0]?.url ? (
+                    <Image
+                      className="sell__badge-thumb-img"
+                      src={photos[0].url}
+                      mode="aspectFill"
+                    />
+                  ) : (
+                    // 没有图就画中性占位（渐变底 + 相机图标），不拿 mock 的产品图冒充用户的第一张图
+                    <View className="sell__badge-thumb-ph">
+                      <Image
+                        className="sell__badge-thumb-ph-ic"
+                        src={ICONS.cameraMuted}
+                        mode="aspectFit"
+                      />
+                    </View>
+                  )}
+                  {/* 两个角标同时存在时上下堆叠（稿子明确要求），用一列 flex 自然实现 */}
+                  <View className="sell__badge-stack">
+                    {urgent ? <Text className="sell__corner sell__corner--hot">急出</Text> : null}
+                    {free ? <Text className="sell__corner sell__corner--free">0 元送</Text> : null}
+                  </View>
+                </View>
+                <View className="sell__badge-main">
+                  <Text className="sell__badge-title">{title || '标题会显示在这里'}</Text>
+                  <Text className="sell__badge-price num">
+                    {free ? '免费领取' : `¥${price || '0.00'}`}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+          </View>
+
+          <View className="sell__hint">
+            <Text className="sell__hint-text">
+              发布即表示你已阅读校内交易规范；违规商品会被下架，审核结果会在「我的发布」里显示。
             </Text>
-          ) : null}
-        </View>
+            {needsPhoneBeforePublish({ phoneBound: user?.phoneBound, editing }) ? (
+              <Text className="sell__hint-text sell__hint-text--phone">
+                未绑定手机号，发布前需先绑定
+              </Text>
+            ) : null}
+          </View>
 
-        <View className="sell__submit" onClick={submit}>
-          {submitting ? null : (
-            <Image className="sell__submit-icon" src={ICONS.plusWhite} mode="aspectFit" />
-          )}
-          <Text className="sell__submit-text">
-            {submitting
-              ? editing
-                ? '保存中…'
-                : '发布中…'
-              : blockMessage
-                ? '修改后重新提交'
-                : editing
-                  ? '保存修改'
-                  : '发布闲置'}
-          </Text>
+          <View className="sell__submit" onClick={submit}>
+            {submitting ? null : (
+              <Image className="sell__submit-icon" src={ICONS.plusWhite} mode="aspectFit" />
+            )}
+            <Text className="sell__submit-text">
+              {submitting
+                ? editing
+                  ? '保存中…'
+                  : '发布中…'
+                : blockMessage
+                  ? '修改后重新提交'
+                  : editing
+                    ? '保存修改'
+                    : '发布闲置'}
+            </Text>
+          </View>
         </View>
-      </View>
+      ) : null}
+
+      {/*
+        出租分段**条件渲染**（#739 审查）：微信里 Input / Textarea / Button 有时不受
+        父级 `display: none` 隐藏，两份表单同时挂载会在出售分段露出「发布出租」浮钮。
+        草稿与已传图片不在这棵子树里 —— 它们由页面级的 `rentForm` 持有，切回来照旧。
+      */}
+      {RENTAL_ENTRY_ENABLED && activeMode === 'rent' ? (
+        <View className="sell__rentpane">
+          <RentalPublishForm form={rentForm} embedded />
+        </View>
+      ) : null}
 
       {/*
         提交（create / PATCH）期间盖住整页：`submit` 在点击那一刻就捕获了表单快照，
@@ -1836,7 +1739,8 @@ export default function Sell() {
 
       <PhoneBindSheet
         open={phoneSheetOpen}
-        phoneBind={phoneBind}
+        binding={phoneBind.binding}
+        onGetPhoneNumber={phoneBind.onGetPhoneNumber}
         onClose={() => setPhoneSheetOpen(false)}
       />
     </View>

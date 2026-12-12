@@ -1,5 +1,5 @@
 @use "@/styles/mixins" as *;
-@use "../../rental-theme" as rental;
+@use "@/features/rental/rental-theme" as rental;
 
 .rd-av {
   display: flex;
