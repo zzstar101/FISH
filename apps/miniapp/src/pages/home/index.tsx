@@ -16,6 +16,7 @@ import { ICONS } from '@/assets/lib-icons'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
+import LoaderDots from '@/components/loader-dots'
 import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
 import PublishSheet from '@/components/publish-sheet'
@@ -67,6 +68,14 @@ const COLUMN_WIDTH = 337
 
 /** `.home__catnav` 的 96rpx 高度在 750 设计宽度下折合的逻辑 px；量不到时兜底 */
 const HOME_CATNAV_FALLBACK_HEIGHT = 48
+
+/**
+ * 原生下拉刷新里「三点深度波」的最短可见时长。
+ *
+ * 接口命中缓存时几十毫秒就回来了，若立刻收起加载态，`refreshing` 一闪而过，
+ * 用户看到的还是「下拉了但什么都没发生」——必须让加载态有存在感。
+ */
+const REFRESH_MIN_VISIBLE_MS = 600
 
 /** 设计稿的错落比例 → 图片区高度 */
 const RATIO_HEIGHT: Record<MockListing['ratio'], number> = {
@@ -544,12 +553,42 @@ export default function Home() {
     setHiddenIds(next)
   })
 
+  /**
+   * 下拉刷新进行中：只驱动「可视化加载态」（三点深度波）。
+   *
+   * 手势与刷新本身交给**微信原生下拉刷新**（`enablePullDownRefresh`），页面只在
+   * `usePullDownRefresh` 里重拉数据、收尾 `stopPullDownRefresh`。原生转菊花样式不可控，
+   * 这里额外叠一层三点动画作为设计稿要求的加载态；两点同时出现是可接受的。
+   */
+  const [refreshing, setRefreshing] = useState(false)
+
+  /**
+   * 收尾原生下拉：等「三点加载态」至少露脸 `REFRESH_MIN_VISIBLE_MS` 再收起。
+   *
+   * 只在这一处收尾，`stopPullDownRefresh` 与 `setRefreshing(false)` 不会被拆开，
+   * 避免出现「原生菊花收了、三点还在转」的错位。
+   */
+  const finishRefresh = (startedAt: number) => {
+    const settle = () => {
+      Taro.stopPullDownRefresh()
+      setRefreshing(false)
+    }
+    const rest = REFRESH_MIN_VISIBLE_MS - (Date.now() - startedAt)
+    if (rest > 0) {
+      setTimeout(settle, rest)
+      return
+    }
+    settle()
+  }
+
   // 下拉刷新重拉**当前分类**：在「教材书籍」里下拉刷新却跳回「推荐」，
   // 等于把用户刚选好的分类弄丢了。
   usePullDownRefresh(() => {
+    const startedAt = Date.now()
+    setRefreshing(true)
     if (channel === 'RENTAL') {
       void rental.reload({ silent: true }).then(() => {
-        Taro.stopPullDownRefresh()
+        finishRefresh(startedAt)
       })
       return
     }
@@ -560,7 +599,7 @@ export default function Home() {
     */
     setMountedCount(INITIAL_MOUNT_COUNT)
     void load(category).then((outcome) => {
-      Taro.stopPullDownRefresh()
+      finishRefresh(startedAt)
       /*
         失败但旧数据留住了（`held`）：列表不动，用户看不出「这次刷了个寂寞」——
         必须给一句话，否则下拉刷新看起来像没反应。没有旧数据可留时不弹：
@@ -994,6 +1033,10 @@ export default function Home() {
       className="home"
       style={identityScrollHeight === null ? undefined : { minHeight: `${identityScrollHeight}px` }}
     >
+      {/* 原生下拉刷新进行中的可视化加载态（三点深度波），叠在原生菊花之上 */}
+      <View className={`home__loading${refreshing ? ' is-on' : ''}`} aria-hidden={!refreshing}>
+        <LoaderDots />
+      </View>
       {/*
         页头背景层高度**由内容决定** —— 顶栏占位 + Hero + 分类胶囊，
         不再写死 504rpx（#682：写死时色块下缘切进缺省页，把「这个分类还没有闲置」截成半行；

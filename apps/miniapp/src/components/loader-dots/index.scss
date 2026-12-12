@@ -1,0 +1,57 @@
+/**
+ * 三点「颜色深度波」加载指示器。
+ *
+ * 点径 16px、间距 12px（设计 px，Taro pxtransform 构建时转成 rpx）。
+ * 颜色**走设计令牌**：默认 `--brand`（品牌蓝，见 `src/styles/_token-vars.scss`），
+ * 不写死任何色值。调用方用 `--loader-dots-color` 覆盖即可 —— 例如点在品牌色填充面上
+ * （主按钮内），把它设成 `var(--surface)`（白点）；点在浅底上保持默认品牌蓝。
+ *
+ * 三个点挂同一条 `opacity` 关键帧、`animation-delay` 依次 +0.2s：
+ * 视觉上是一道从左到右扫过的「变深 → 回浅」，即「三点之间变化颜色深度」。
+ * 用 opacity 而不是缩放/位移，是因为底色一变，点的深浅就会跟着变，最贴近设计稿观感。
+ */
+.loader-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  /* 默认品牌蓝令牌；调用方可用 --loader-dots-color 覆盖（如品牌填充面用 --surface 白点） */
+  color: var(--loader-dots-color, var(--brand));
+
+  &__dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.32;
+    will-change: opacity;
+    animation: loader-dots-wave 1.2s infinite ease-in-out;
+  }
+
+  &__dot--1 {
+    animation-delay: 0s;
+  }
+
+  &__dot--2 {
+    animation-delay: 0.2s;
+  }
+
+  &__dot--3 {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes loader-dots-wave {
+  0%,
+  100% {
+    opacity: 0.32;
+  }
+
+  33% {
+    opacity: 1;
+  }
+
+  66% {
+    opacity: 0.6;
+  }
+}
