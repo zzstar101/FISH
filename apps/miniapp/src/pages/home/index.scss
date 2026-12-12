@@ -967,3 +967,33 @@ $home-catnav-height: 96px;
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+
+/**
+ * 原生下拉刷新进行中的可视化加载态（三点深度波）。
+ *
+ * 定位在顶部安全区下方一点点：微信原生下拉会把整页（含 fixed 顶栏）往下拉出空档，
+ * 这层就落在被拉出来的那条空档里。未刷新时 `opacity: 0` 且不接收事件，不挡点击。
+ */
+.home__loading {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.home__loading.is-on {
+  opacity: 1;
+}
