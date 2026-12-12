@@ -87,7 +87,7 @@ export function createAiPolishRouter(options: AiPolishRouterOptions) {
   })
 
   router.post(AI_ROUTES.listingDraft, options.requireAuth, options.guard.write, async (c) => {
-    // 只收 objectKeys（1~3），价格/成色等字段不在请求里：客户端没有“让模型写价格”的入口。
+    // 收 objectKeys（1~3）+ 选填 originalPriceCents（用户原价，仅作模型估价上限参考）。
     const parsed = AiListingDraftRequestSchema.safeParse(await readJson(c))
     if (!parsed.success) {
       return c.json(

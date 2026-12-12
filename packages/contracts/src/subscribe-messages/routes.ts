@@ -15,4 +15,6 @@ export const SUBSCRIBE_MESSAGE_ROUTES = {
    * 剩余次数。挂在 `/me` 下：它是本人记账的唯一读口，与 `/me/favorites` 同一挂法。
    */
   grants: '/me/subscribe-messages/grants',
+  /** GET 本人各 kind 的剩余次数（+ 能力是否开通），用于 AI 助手提醒/设置页展示。 */
+  remaining: '/me/subscribe-messages/remaining',
 } as const

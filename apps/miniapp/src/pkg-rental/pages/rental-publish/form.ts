@@ -5,6 +5,7 @@
  * 网络调用在 `features/rental/api.ts`。这样「本地校验」「服务端字段级错误落位」两件事
  * 都能被单测覆盖，不必读 1500 行的组件。
  */
+import type { AiListingDraftFields } from '@fish/contracts/ai/schema'
 import type { ListingCondition } from '@fish/contracts/listings/schema'
 import { RENTAL_MAX_DAYS, RENTAL_MIN_DAYS } from '@fish/contracts/rentals/schema'
 
@@ -143,3 +144,33 @@ export const RENTAL_FORM_DEFAULTS = {
   maxDays: '7',
   condition: 'GOOD' as ListingCondition,
 } as const
+
+/** 出租「AI 识别」回填的三项（出租没有分类；日租价不参与，避免模型/规则乱定租价）。 */
+export type RentalDraftState = { title: string; description: string; condition: ListingCondition }
+export type RentalDraftField = 'title' | 'description' | 'condition'
+
+/**
+ * 出租页 AI 识别结果回填：**只填空白字段**（与出物页口径一致）。
+ * 成色有默认值，用 `conditionTouched` 判断用户是否手动选过，未选过才覆盖。
+ */
+export function applyRentalDraft(
+  state: RentalDraftState,
+  fields: AiListingDraftFields,
+  options?: { conditionTouched?: boolean },
+): { state: RentalDraftState; filled: RentalDraftField[] } {
+  const next: RentalDraftState = { ...state }
+  const filled: RentalDraftField[] = []
+  if (fields.title !== undefined && state.title.trim() === '') {
+    next.title = fields.title
+    filled.push('title')
+  }
+  if (fields.description !== undefined && state.description.trim() === '') {
+    next.description = fields.description
+    filled.push('description')
+  }
+  if (fields.condition !== undefined && options?.conditionTouched !== true) {
+    next.condition = fields.condition
+    filled.push('condition')
+  }
+  return { state: next, filled }
+}

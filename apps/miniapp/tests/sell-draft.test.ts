@@ -2,54 +2,81 @@ import { describe, expect, test } from 'bun:test'
 import { AiListingDraftResponseSchema } from '@fish/contracts/ai/schema'
 import {
   applyDraft,
+  decideModelPrice,
   draftButtonState,
   draftFailureMessage,
   mergeAiFields,
 } from '../src/pages/sell/draft'
 
-describe('自动识别回填（#735）', () => {
-  test('四个字段直接覆盖；价格与 0 元送不在回填模型里', () => {
-    const state = {
-      title: '旧标题',
-      description: '旧描述',
-      category: 'BOOKS' as const,
-      condition: 'GOOD' as const,
-    }
-
-    const applied = applyDraft(state, {
-      title: '罗技 K380 无线键盘 白色 九成新',
-      description: '【物品】无线键盘\n【状态】外观如图\n【规格】白色\n【备注】瑕疵与配件以实拍为准',
-      category: 'DIGITAL',
-      condition: 'LIKE_NEW',
-    })
+describe('自动识别回填（#735 / 只填空字段）', () => {
+  test('空表单：四个字段都填并标出 AI 生成', () => {
+    const applied = applyDraft(
+      { title: '', description: '', category: null, condition: 'LIKE_NEW' },
+      {
+        title: '罗技 K380 无线键盘',
+        description: '九成新，配件齐全',
+        category: 'DIGITAL',
+        condition: 'LIKE_NEW',
+      },
+    )
 
     expect(applied.state).toEqual({
-      title: '罗技 K380 无线键盘 白色 九成新',
-      description: '【物品】无线键盘\n【状态】外观如图\n【规格】白色\n【备注】瑕疵与配件以实拍为准',
+      title: '罗技 K380 无线键盘',
+      description: '九成新，配件齐全',
       category: 'DIGITAL',
       condition: 'LIKE_NEW',
     })
     expect(applied.aiFields).toEqual(['title', 'description', 'category', 'condition'])
-    // 回填结果里没有 price / free —— 调用方即使想写也写不进去
-    expect(Object.keys(applied.state)).toEqual(['title', 'description', 'category', 'condition'])
   })
 
-  test('只覆盖响应里出现的字段：模型没给分类时不清空用户已选的分类', () => {
+  test('已有内容不覆盖：只填空字段', () => {
     const applied = applyDraft(
       { title: '旧标题', description: '旧描述', category: 'BOOKS', condition: 'GOOD' },
+      {
+        title: '新标题',
+        description: '新描述',
+        category: 'DIGITAL',
+        condition: 'LIKE_NEW',
+      },
+      { conditionTouched: true },
+    )
+
+    expect(applied.state).toEqual({
+      title: '旧标题',
+      description: '旧描述',
+      category: 'BOOKS',
+      condition: 'GOOD',
+    })
+    expect(applied.aiFields).toEqual([])
+  })
+
+  test('成色被用户手动选过后不覆盖（默认值不等于空白）', () => {
+    const applied = applyDraft(
+      { title: '', description: '', category: null, condition: 'FAIR' },
+      { condition: 'LIKE_NEW' },
+      { conditionTouched: true },
+    )
+
+    expect(applied.state.condition).toBe('FAIR')
+    expect(applied.aiFields).toEqual([])
+  })
+
+  test('只写回响应里出现的空白字段', () => {
+    const applied = applyDraft(
+      { title: '', description: '旧描述', category: null, condition: 'LIKE_NEW' },
       { title: '新标题' },
     )
 
     expect(applied.state).toEqual({
       title: '新标题',
       description: '旧描述',
-      category: 'BOOKS',
-      condition: 'GOOD',
+      category: null,
+      condition: 'LIKE_NEW',
     })
     expect(applied.aiFields).toEqual(['title'])
   })
 
-  test('响应里夹带 priceCents 也会被契约剥离（价格永远不写回）', () => {
+  test('响应里夹带 priceCents 也会被契约剥离（模型不直接定价格）', () => {
     const parsed = AiListingDraftResponseSchema.parse({
       provider: 'stub',
       fields: { title: '无线键盘', priceCents: 19900, free: true },
@@ -65,6 +92,30 @@ describe('自动识别回填（#735）', () => {
       'title',
     ])
     expect(mergeAiFields(['title'], ['title', 'condition'])).toEqual(['title', 'condition'])
+  })
+})
+
+describe('模型估价是否填入价格', () => {
+  test('价格为空、非免费送且有有效估价时填入', () => {
+    expect(decideModelPrice({ suggestedPriceCents: 12000, priceEmpty: true, free: false })).toBe(
+      12000,
+    )
+  })
+
+  test('免费送 / 价格已填 / 无有效估价 → 不填', () => {
+    expect(
+      decideModelPrice({ suggestedPriceCents: 12000, priceEmpty: true, free: true }),
+    ).toBeNull()
+    expect(
+      decideModelPrice({ suggestedPriceCents: 12000, priceEmpty: false, free: false }),
+    ).toBeNull()
+    expect(
+      decideModelPrice({ suggestedPriceCents: undefined, priceEmpty: true, free: false }),
+    ).toBeNull()
+    expect(decideModelPrice({ suggestedPriceCents: 0, priceEmpty: true, free: false })).toBeNull()
+    expect(
+      decideModelPrice({ suggestedPriceCents: Number.NaN, priceEmpty: true, free: false }),
+    ).toBeNull()
   })
 })
 

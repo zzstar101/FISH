@@ -91,6 +91,15 @@ export type SubscribeMessageGrantsResponse = z.infer<typeof subscribeMessageGran
 
 export type SubscribeMessageRemaining = SubscribeMessageGrantsResponse['remaining']
 
+/** `GET /me/subscribe-messages/remaining`：能力是否开通 + 各 kind 剩余次数。 */
+export const subscribeMessageRemainingResponseSchema = z.object({
+  enabled: z.boolean(),
+  remaining: countsByKind(),
+})
+export type SubscribeMessageRemainingResponse = z.infer<
+  typeof subscribeMessageRemainingResponseSchema
+>
+
 /**
  * 本 domain 新增的错误码。其余复用 system 的 `VALIDATION_FAILED`（422）与 auth 的
  * `UNAUTHENTICATED`（401）。

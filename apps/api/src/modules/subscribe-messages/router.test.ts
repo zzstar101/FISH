@@ -23,6 +23,9 @@ function fakeService(overrides: Partial<SubscribeMessageService> = {}): Subscrib
     async reportGrants() {
       return { remaining: { CHAT: 1, TX: 0, REVIEW: 2 } }
     },
+    async remaining() {
+      return { enabled: true, remaining: { CHAT: 1, TX: 0, REVIEW: 2 } }
+    },
     ...overrides,
   }
 }
@@ -58,6 +61,7 @@ function buildApp(
 
 const GRANTS_PATH = '/me/subscribe-messages/grants'
 const CONFIG_PATH = '/subscribe-messages/config'
+const REMAINING_PATH = '/me/subscribe-messages/remaining'
 
 describe('GET /subscribe-messages/config', () => {
   test('匿名可读，原样返回三个 kind 的模板 ID 或 null', async () => {
@@ -65,6 +69,30 @@ describe('GET /subscribe-messages/config', () => {
     const res = await app.request(CONFIG_PATH)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual(enabledConfig)
+  })
+})
+
+describe('GET /me/subscribe-messages/remaining', () => {
+  test('未登录 → 401', async () => {
+    const app = buildApp(fakeService(), { authed: false })
+    const res = await app.request(REMAINING_PATH)
+    expect(res.status).toBe(401)
+  })
+
+  test('登录 → 200 返回 enabled 与各 kind 剩余（按本人 userId）', async () => {
+    const seen: string[] = []
+    const app = buildApp(
+      fakeService({
+        async remaining(userId) {
+          seen.push(userId)
+          return { enabled: true, remaining: { CHAT: 2, TX: 0, REVIEW: 1 } }
+        },
+      }),
+    )
+    const res = await app.request(REMAINING_PATH)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ enabled: true, remaining: { CHAT: 2, TX: 0, REVIEW: 1 } })
+    expect(seen).toEqual([VIEWER])
   })
 })
 

@@ -213,3 +213,35 @@
   @include rental.native-button;
   width: 100%;
 }
+
+/* AI 识别（默认关闭；flag 打开后才渲染） */
+.rp__ai {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin: 8rpx 0 4rpx;
+}
+
+.rp__ai-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--btn-h-md);
+  padding: 0 28rpx;
+  background: var(--accent-weak);
+  border-radius: 999rpx;
+}
+
+.rp__ai-btn.is-off {
+  opacity: 0.45;
+}
+
+.rp__ai-btn-text {
+  font-size: var(--fs-sm);
+  color: var(--brand-deep-2);
+}
+
+.rp__ai-note {
+  flex: 1;
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+}

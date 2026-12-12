@@ -1,0 +1,46 @@
+.assistant-avatar {
+  position: relative;
+  flex: none;
+  transition: width 0.25s ease, height 0.25s ease;
+}
+
+/* 圆形徽章舞台：白圆盘 + 柔影，内容在圆盘里，圆外不露 */
+.assistant-avatar__stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 10rpx 28rpx rgba(31, 78, 160, 0.16), inset 0 0 0 2rpx rgba(31, 78, 160, 0.08);
+}
+
+.assistant-avatar__img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 帧条逐帧播放：整条帧图宽 = 20 帧 × 舞台宽（内联样式给定），
+   位移 -100% 正好是整条宽度，steps(20) 让每一步正好挪一帧，
+   2 秒一圈（10fps），无限循环；与具体尺寸无关，size 任意可调。 */
+.assistant-avatar__strip {
+  display: block;
+  transition: width 0.25s ease, height 0.25s ease;
+  animation: assistant-strip-play 2s steps(20) infinite;
+}
+
+@keyframes assistant-strip-play {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-avatar__strip {
+    animation: none;
+  }
+}

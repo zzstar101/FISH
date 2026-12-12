@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { AI_LISTING_DRAFT_PRICE_MAX_CENTS } from '@fish/contracts/ai/schema'
 import { MAX_IMAGE_BYTES } from '@fish/contracts/listings/schema'
 import type { AiPolishEnv } from '@fish/shared/env'
 import type { ModerationResult } from '../moderation/types'
@@ -145,13 +146,105 @@ describe('自动识别草稿（#735）', () => {
       kind: 'DRAFT',
       imageCount: 1,
       inputChars: 0,
-      promptVersion: '2026-11-27-v1',
+      promptVersion: '2026-12-06-v4',
     })
     expect(harness.finishes[0]).toMatchObject({
       outcome: 'OK',
       candidateCount: 4,
       filteredCount: 0,
     })
+  })
+
+  test('模型估价：接受 suggestedPriceCents + 一句话理由', async () => {
+    const harness = createHarness({
+      content: JSON.stringify({
+        title: '无线键盘',
+        suggestedPriceCents: 12000,
+        suggestedPriceReason: '九成新、配件齐全，参考同款二手行情',
+      }),
+    })
+    const response = await harness.service.draft({
+      userId: USER_ID,
+      objectKeys: ['listings/u1/a.jpg'],
+      originalPriceCents: 20000,
+    })
+    expect(response.fields).toEqual({
+      title: '无线键盘',
+      suggestedPriceCents: 12000,
+      suggestedPriceReason: '九成新、配件齐全，参考同款二手行情',
+    })
+  })
+
+  test('模型估价超过原价 → 夹到原价（不得高于用户原价）', async () => {
+    const harness = createHarness({
+      content: JSON.stringify({
+        title: '无线键盘',
+        suggestedPriceCents: 30000,
+        suggestedPriceReason: '参考同款',
+      }),
+    })
+    const response = await harness.service.draft({
+      userId: USER_ID,
+      objectKeys: ['listings/u1/a.jpg'],
+      originalPriceCents: 20000,
+    })
+    expect(response.fields.suggestedPriceCents).toBe(20000)
+  })
+
+  test('没有价格时理由无意义 → 理由被丢弃', async () => {
+    const harness = createHarness({
+      content: JSON.stringify({ title: '无线键盘', suggestedPriceReason: '参考同款' }),
+    })
+    const response = await harness.service.draft({
+      userId: USER_ID,
+      objectKeys: ['listings/u1/a.jpg'],
+    })
+    expect(response.fields).toEqual({ title: '无线键盘' })
+  })
+
+  test('非法估价被丢弃：非整数 / ≤0 / 超上限', async () => {
+    for (const bad of [12000.5, 0, -1, AI_LISTING_DRAFT_PRICE_MAX_CENTS + 1]) {
+      const harness = createHarness({
+        content: JSON.stringify({
+          title: '无线键盘',
+          suggestedPriceCents: bad,
+          suggestedPriceReason: '参考同款',
+        }),
+      })
+      const response = await harness.service.draft({
+        userId: USER_ID,
+        objectKeys: ['listings/u1/a.jpg'],
+      })
+      expect(response.fields).toEqual({ title: '无线键盘' })
+    }
+  })
+
+  test('理由过长或含联系方式 → 丢理由、保留估价', async () => {
+    for (const reason of ['长'.repeat(61), '加微信 abc12345']) {
+      const harness = createHarness({
+        content: JSON.stringify({
+          title: '无线键盘',
+          suggestedPriceCents: 12000,
+          suggestedPriceReason: reason,
+        }),
+      })
+      const response = await harness.service.draft({
+        userId: USER_ID,
+        objectKeys: ['listings/u1/a.jpg'],
+      })
+      expect(response.fields).toEqual({ title: '无线键盘', suggestedPriceCents: 12000 })
+    }
+  })
+
+  test('有价无理由：接受价格、不带理由', async () => {
+    const harness = createHarness({
+      content: JSON.stringify({ title: '无线键盘', suggestedPriceCents: 12000 }),
+    })
+    const response = await harness.service.draft({
+      userId: USER_ID,
+      objectKeys: ['listings/u1/a.jpg'],
+    })
+    expect(response.fields).toEqual({ title: '无线键盘', suggestedPriceCents: 12000 })
   })
 
   test('他人的图 / 不存在的图 / 已判 BLOCK 的图：同一个 422，不泄漏存在性，也不扣额度', async () => {

@@ -55,6 +55,15 @@ export function createSubscribeMessagesRouter({
    */
   router.get(SUBSCRIBE_MESSAGE_ROUTES.config, (c) => c.json(service.config(), 200))
 
+  /** 读本人各 kind 剩余次数（AI 助手提醒 / 设置页用）。只读、需登录。 */
+  router.get(SUBSCRIBE_MESSAGE_ROUTES.remaining, requireAuth, async (c) => {
+    try {
+      return c.json(await service.remaining(c.get('userId')), 200)
+    } catch (error) {
+      return toErrorResponse(c, error)
+    }
+  })
+
   /**
    * 上报 `wx.requestSubscribeMessage` 的结果。写路径，所以两道中间件都挂：
    * `requireAuth`（401）→ `guard.write`（被封禁/限制时 403）。

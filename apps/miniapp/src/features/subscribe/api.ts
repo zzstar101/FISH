@@ -16,8 +16,10 @@ import {
   type SubscribeMessageConfig,
   type SubscribeMessageGrantReport,
   type SubscribeMessageGrantsResponse,
+  type SubscribeMessageRemainingResponse,
   subscribeMessageConfigSchema,
   subscribeMessageGrantsResponseSchema,
+  subscribeMessageRemainingResponseSchema,
 } from '@fish/contracts/subscribe-messages/schema'
 import { apiRequest } from '@/lib/request'
 
@@ -79,4 +81,26 @@ export async function reportSubscribeGrants(
     console.warn('[miniapp] 订阅消息授权上报失败（不影响功能）', error)
     return null
   }
+}
+
+/**
+ * 读取本人各 kind 剩余次数（能力是否开通 + 剩余）。AI 助手“剩余少时提醒”用。
+ * 失败返回 null 且不抛：只影响提醒展示，不阻塞任何主流程。
+ * 并发去重：首页气泡与面板可能同时触发，这里合并成一次请求。
+ */
+let remainingInFlight: Promise<SubscribeMessageRemainingResponse | null> | null = null
+
+export async function loadSubscribeRemaining(): Promise<SubscribeMessageRemainingResponse | null> {
+  if (remainingInFlight === null) {
+    remainingInFlight = apiRequest(SUBSCRIBE_MESSAGE_ROUTES.remaining)
+      .then((payload) => subscribeMessageRemainingResponseSchema.parse(payload))
+      .catch((error: unknown) => {
+        console.warn('[miniapp] 订阅消息剩余次数获取失败（不影响功能）', error)
+        return null
+      })
+      .finally(() => {
+        remainingInFlight = null
+      })
+  }
+  return remainingInFlight
 }

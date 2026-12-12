@@ -1,0 +1,51 @@
+.assistant-entry {
+  position: fixed;
+  left: 24rpx;
+  right: auto;
+  /* 比 TabBar 顶边再低 16rpx：视觉更低，压边被底栏层级盖住 */
+  bottom: 138rpx;
+  z-index: 60;
+  animation: assistant-entry-float 3.2s ease-in-out infinite;
+  /* 尺寸档切换时已拖位置会被重新夹回屏内，left/top 带过渡与宽高同步，不跳位 */
+  transition: left 0.25s ease, top 0.25s ease, opacity 2.2s ease;
+}
+
+/* 空闲许久后缓慢变为半透明；一有触摸/点击立即淡回不透明（缓慢渐变，不突兀） */
+.assistant-entry--dimmed {
+  opacity: 0.4;
+}
+
+/* 内层：打开聊天界面时以中心为轴小幅度放大（外层在做漂浮 translateY，缩放必须放内层） */
+.assistant-entry__inner {
+  display: block;
+  transform-origin: center center;
+  transition: transform 0.22s ease;
+}
+
+/* 面板打开时抬到遮罩（200）之上、与面板（201）同层之外：她留在面板下方保持清晰 */
+.assistant-entry--elevated {
+  z-index: 202;
+}
+
+/* 长按拖动中：停掉漂浮动画与位置过渡（跟手不能有延迟），微微放大，给「抓住了」的反馈 */
+.assistant-entry--dragging {
+  animation: none;
+  transition: none;
+  transform: scale(1.06);
+}
+
+@keyframes assistant-entry-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8rpx);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-entry {
+    animation: none;
+  }
+}

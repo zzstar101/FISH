@@ -1,0 +1,387 @@
+/* 悬浮面板：遮罩只压暗不全黑，页面在背后隐约可见；面板只占上半部，
+   顶部让开状态栏与自绘导航，底部收在悬浮窗上方，圆形悬浮窗留在面板外。 */
+.assistant-panel__mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  /* 只拦截点击/滚动，不压暗页面（首页与 TabBar 保持原样） */
+  background: transparent;
+  animation: assistant-panel-fade 0.18s ease-out;
+}
+
+.assistant-panel {
+  position: fixed;
+  left: 20rpx;
+  right: 20rpx;
+  top: calc(120rpx + env(safe-area-inset-top));
+  bottom: 560rpx;
+  z-index: 201;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* 展开态：半透明毛玻璃 + 高斯模糊（backdrop-filter），透出背后页面并被模糊处理；
+     用品牌玻璃令牌（--glass-bg 72% 白）作不透明兜底，部分 Android 不支持 blur 时仍可读 */
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(32px) saturate(1.6);
+  backdrop-filter: blur(32px) saturate(1.6);
+  border-radius: 32rpx;
+  box-shadow: 0 24rpx 64rpx rgba(16, 42, 86, 0.28);
+  animation: assistant-panel-in 0.22s ease-out;
+}
+
+@keyframes assistant-panel-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes assistant-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(24rpx) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.assistant-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 24rpx 28rpx 12rpx;
+}
+
+.assistant-panel__name {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.assistant-panel__badge {
+  padding: 2rpx 12rpx;
+  font-size: var(--fs-2xs);
+  color: var(--warn-ink);
+  background: var(--warn-weak);
+  border-radius: 999rpx;
+}
+
+.assistant-panel__close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 88rpx;
+  height: 88rpx;
+  margin-left: auto;
+  font-size: var(--fs-body);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+}
+
+/* 微信提醒余额不足提醒条：文字左、按钮右（同一行，不占纵向空间） */
+.assistant-panel__reminder {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin: 0 24rpx 8rpx;
+  padding: 14rpx 18rpx;
+  background: var(--accent-weak);
+  border-radius: 16rpx;
+}
+
+.assistant-panel__reminder-text {
+  flex: 1;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--brand-deep-2);
+}
+
+.assistant-panel__reminder-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--btn-h-md);
+  padding: 0 26rpx;
+  background: var(--brand-deep);
+  border-radius: 999rpx;
+}
+
+.assistant-panel__reminder-btn-text {
+  font-size: var(--fs-sm);
+  color: var(--surface);
+}
+
+.assistant-panel__scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 8rpx 24rpx 0;
+  box-sizing: border-box;
+}
+
+.assistant-panel__welcome {
+  padding-top: 12rpx;
+}
+
+.assistant-panel__guess-label {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.assistant-panel__chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.assistant-panel__chip {
+  display: flex;
+  align-items: center;
+  min-height: 80rpx;
+  padding: 0 26rpx;
+  font-size: var(--fs-body);
+  color: var(--brand-deep);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1rpx solid rgba(31, 78, 160, 0.25);
+  border-radius: 999rpx;
+}
+
+.assistant-panel__row {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 22rpx;
+}
+
+.assistant-panel__row--user {
+  align-items: flex-end;
+}
+
+.assistant-panel__row--assistant {
+  align-items: flex-start;
+}
+
+.assistant-panel__bubble {
+  max-width: 82%;
+  padding: 18rpx 22rpx;
+  border-radius: 24rpx;
+  font-size: var(--fs-lead);
+  line-height: 1.55;
+}
+
+.assistant-panel__bubble--user {
+  color: var(--surface);
+  background: var(--brand);
+  border-bottom-right-radius: 8rpx;
+}
+
+.assistant-panel__bubble--assistant {
+  color: var(--body-soft);
+  background: var(--surface);
+  border-bottom-left-radius: 8rpx;
+  box-shadow: 0 4rpx 16rpx rgba(31, 78, 160, 0.08);
+}
+
+.assistant-panel__content {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* 助手消息用 rich-text 渲染（支持 **加粗** 等）。rich-text 子节点不继承外层字号，
+   显式给字号/行高/颜色，保证与用户气泡一致。 */
+.assistant-panel__rich {
+  font-size: var(--fs-lead);
+  line-height: 1.55;
+  color: var(--body-soft);
+  word-break: break-all;
+}
+
+.assistant-panel__retry {
+  display: block;
+  margin-top: 8rpx;
+  font-size: var(--fs-sm);
+  color: var(--warn-weak);
+  text-decoration: underline;
+}
+
+.assistant-panel__typing {
+  color: var(--muted-2);
+}
+
+.assistant-panel__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  width: 82%;
+  margin-top: 12rpx;
+}
+
+.assistant-panel__card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  min-height: 88rpx;
+  padding: 16rpx 20rpx;
+  background: var(--surface);
+  border: 1rpx solid rgba(31, 78, 160, 0.14);
+  border-radius: 20rpx;
+  box-sizing: border-box;
+}
+
+.assistant-panel__card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.assistant-panel__card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+.assistant-panel__card-badge {
+  flex: none;
+  padding: 2rpx 10rpx;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--brand);
+  background: rgba(47, 107, 216, 0.1);
+  border-radius: 8rpx;
+}
+
+.assistant-panel__card-title {
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  color: var(--body-soft);
+}
+
+.assistant-panel__card-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+}
+
+.assistant-panel__card-price {
+  flex: none;
+  font-size: var(--fs-lead);
+  font-weight: 700;
+  color: var(--price-hot);
+}
+
+.assistant-panel__action {
+  width: 82%;
+  margin-top: 12rpx;
+  padding: 18rpx 20rpx;
+  background: rgba(47, 107, 216, 0.06);
+  border: 1rpx dashed rgba(47, 107, 216, 0.35);
+  border-radius: 20rpx;
+  box-sizing: border-box;
+}
+
+.assistant-panel__action-text {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--body-soft);
+}
+
+.assistant-panel__action-btns {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 14rpx;
+}
+
+.assistant-panel__action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 80rpx;
+  padding: 0 28rpx;
+  font-size: var(--fs-body);
+  color: var(--brand);
+  background: var(--surface);
+  border: 1rpx solid rgba(47, 107, 216, 0.4);
+  border-radius: 999rpx;
+}
+
+.assistant-panel__action-btn--primary {
+  color: var(--surface);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.assistant-panel__action-done {
+  margin-top: 10rpx;
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+}
+
+.assistant-panel__bottom-pad {
+  height: 16rpx;
+}
+
+.assistant-panel__bar {
+  padding: 14rpx 20rpx;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+}
+
+/* 输入是一条长胶囊：输入框占满，发送钮是胶囊右端内嵌的小圆钮（草图定版） */
+.assistant-panel__pill {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 6rpx;
+  background: var(--ice);
+  border-radius: 999rpx;
+}
+
+.assistant-panel__input {
+  flex: 1;
+  height: 88rpx;
+  padding: 0 20rpx;
+  font-size: var(--fs-lead);
+  background: transparent;
+}
+
+.assistant-panel__send {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 88rpx;
+  height: 88rpx;
+  background: var(--brand);
+  border-radius: 50%;
+}
+
+.assistant-panel__send-icon {
+  width: 40rpx;
+  height: 40rpx;
+  display: block;
+}
+
+.assistant-panel__send--disabled {
+  background: var(--accent-mid);
+}
+
+.assistant-panel__send--disabled .assistant-panel__send-icon {
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-panel,
+  .assistant-panel__mask {
+    animation: none;
+  }
+}

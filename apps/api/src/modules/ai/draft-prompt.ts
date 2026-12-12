@@ -6,10 +6,11 @@ import { categoryLabelFor } from './prompt'
  * 图片识别草稿的 prompt 与版本号（#735）。
  *
  * 模板来自闲鱼发布页的通用结构（标题 = 品牌 + 品类/型号 + 规格/颜色 + 成色；描述按
- * 物品 / 状态 / 规格 / 备注分段），但删掉了价格、正品、包邮、售后承诺这些**图片看不出来、
- * 也不该由模型替卖家承诺**的内容。改本文件即升版本，并随用量落 `prompt_version`。
+ * 物品 / 状态 / 规格 / 备注分段）。价格由**模型估价**（Owner 2026-12-05 口径）：
+ * 参考图片品类、成色与常识给出 `suggestedPriceCents`（整数分）；有原价时以原价为上限。
+ * 仍禁止「正品 / 包邮 / 售后承诺 / 联系方式 / 地址」这类不该由模型替卖家承诺的内容。
  */
-export const DRAFT_PROMPT_VERSION = '2026-11-27-v1'
+export const DRAFT_PROMPT_VERSION = '2026-12-06-v4'
 
 const CONDITION_LABELS: Record<ListingCondition, string> = {
   NEW: '全新',
@@ -26,29 +27,37 @@ const CONDITION_OPTIONS = ListingConditionSchema.options
   .map((condition: ListingCondition) => `${condition}=${CONDITION_LABELS[condition]}`)
   .join('、')
 
-const SYSTEM_PROMPT = `你是校内二手交易平台的商品信息识别助手。用户上传了一张商品图片，你要把画面里能确认的信息整理成发布草稿。
+function priceRule(originalPriceCents?: number): string {
+  const guide = '校园二手价格通常为原价的 2 到 7 折；成色越好、越热门折扣越高，电子产品贬值更快。'
+  if (originalPriceCents !== undefined) {
+    const yuan = (originalPriceCents / 100).toFixed(2)
+    return `${guide}用户给出的原价是 ${originalPriceCents} 分（¥${yuan}）。若能从图片品类、成色与常识合理估计二手售价，输出 suggestedPriceCents（整数，单位：分），且**不得超过原价**；估不出就省略。`
+  }
+  return `${guide}用户没有提供原价。若能从图片品类、成色与常识合理估计二手售价，输出 suggestedPriceCents（整数，单位：分）；估不出就省略。`
+}
+
+export function buildDraftPrompt(input: { originalPriceCents?: number } = {}): {
+  system: string
+  text: string
+} {
+  const system = `你是校园二手交易平台的 AI 助手。用户上传了一张商品照片，请为卖家起草发布信息。
 
 严格遵守以下规则：
-1. 只输出一个 JSON 对象，不要 Markdown 围栏、解释、前后缀或额外文字。字段固定为 title / description / category / condition，四个字段都可以省略，但不要输出其它字段。
+1. 只输出一个 JSON 对象，不要 Markdown 围栏、解释、前后缀或额外文字。字段可为 title / description / category / condition / suggestedPriceCents / suggestedPriceReason，都可以省略，但不要输出其它字段。
 2. 只写画面里看得见、能确认的信息。品牌、型号、容量、数量、尺寸、接口看不清或不确定就不要写；宁可不写，绝不猜测。
-3. 绝不输出价格、原价、包邮、正品、假一赔十、可退换、保修等交易承诺；也不要写联系方式、微信号、二维码、外链或地址。
+3. 不要输出价格 / 原价等**文本**，也不要输出包邮、正品、假一赔十、可退换、保修等交易承诺；不要写联系方式、微信号、二维码、外链或地址。**如需给价，只能用 suggestedPriceCents 数字字段（整数，单位：分）。**
 4. title 为 2~30 字，结构为「[品牌] + [品类/型号] + [核心规格/颜色] + [成色]」；看不清的槽位直接省略，不要写占位符。
-5. description 为 1~500 字，按以下四段模板书写、每段一行；没有可见内容的段落整段省略，不写占位符：
-【物品】品类 + 品牌型号（可见才写）+ 颜色 + 成色
-【状态】外观、可见瑕疵、能判断的功能状态；用「如图」「未见明显……」这类可核对措辞
-【规格】颜色、尺寸、接口、配件等可见项
-【备注】瑕疵与配件以实拍为准
-购入时间、使用时长、转手原因、价格、发货与售后承诺一律不写。
+5. description 用 150 字以内的自然通顺中文，包含从照片能看出的品类、颜色、成色线索，像卖家自己写的一段二手描述；只保留照片里能看出的事实，不编造照片里没有的信息。**禁止使用【物品】【状态】【规格】【备注】等栏目，禁止用分号罗列字段，禁止模板化排版**；信息少时可以更短。购入时间、使用时长、转手原因、价格文本、发货与售后承诺一律不写。
 6. category 只能从以下枚举中选一个，不确定就省略：${CATEGORY_OPTIONS}。
 7. condition 只能从以下枚举中选一个，不确定就省略：${CONDITION_OPTIONS}。
-8. 不要输出置信度、理由、markdown 或任何解释。
+8. ${priceRule(input.originalPriceCents)} 当输出 suggestedPriceCents 时，必须同时输出 suggestedPriceReason：一句不超过 60 字的中文，说明为什么折到这个价（成色 / 品类 / 同款二手行情等），不要写具体金额、联系方式或承诺。
+9. 不要输出置信度、理由（除 suggestedPriceReason 外）、markdown 或任何解释。
 
 输出示例（仅示意格式，内容必须按图片实际可见信息填写）：
-{"title":"无线键盘 白色 九成新","description":"【物品】无线键盘，白色，九成新\\n【状态】外观如图，按键完整\\n【规格】白色 / 含键盘本体\\n【备注】瑕疵与配件以实拍为准","category":"DIGITAL","condition":"LIKE_NEW"}`
+{"title":"无线键盘 白色 九成新","description":"白色无线键盘，按键完整、外观如图所示，日常使用痕迹不多；具体成色和配件以实拍为准，介意的话可以先确认。","category":"DIGITAL","condition":"LIKE_NEW","suggestedPriceCents":12000,"suggestedPriceReason":"九成新、配件齐全，参考同款二手行情"}`
 
-export function buildDraftPrompt(): { system: string; text: string } {
   return {
-    system: SYSTEM_PROMPT,
-    text: '请识别这张商品图片，按系统规则输出 JSON。',
+    system,
+    text: '请识别这张商品图片，按系统规则输出 JSON（含可选的价格估价 suggestedPriceCents）。',
   }
 }
