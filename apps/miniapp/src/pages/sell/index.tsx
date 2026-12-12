@@ -1694,8 +1694,7 @@ export default function Sell() {
 
       <PhoneBindSheet
         open={phoneSheetOpen}
-        binding={phoneBind.binding}
-        onGetPhoneNumber={phoneBind.onGetPhoneNumber}
+        phoneBind={phoneBind}
         onClose={() => setPhoneSheetOpen(false)}
       />
     </View>

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import AppVersion from '@/components/app-version'
 import NavBar from '@/components/nav-bar'
+import { PhonePrivacySheet } from '@/components/phone-bind-sheet'
 import UserAvatar from '@/components/user-avatar'
 import { useAuthGuard } from '@/features/auth/guard'
 import { clearLocalSession, revokeServerSession, useAuth } from '@/features/auth/store'
@@ -119,10 +120,11 @@ export default function Settings() {
   const toast = (title: string) => void Taro.showToast({ title, icon: 'none' })
 
   /**
-   * 手机号绑定（#204）：防连点、页面存活 / 可见性、会话票据与提示都收在 `usePhoneBind`
-   * （#514 出物页 / 许愿页成为第二、三个调用方后抽出，行为与原内联实现一致）。
+   * 手机号绑定（#204）：防连点、页面存活 / 可见性、隐私同意弹层、会话票据与提示都收在
+   * `usePhoneBind`（#514 出物页 / 许愿页成为第二、三个调用方后抽出）。
    */
-  const { binding, onGetPhoneNumber } = usePhoneBind()
+  const phoneBind = usePhoneBind({ confirmStepAfterPrivacy: true })
+  const { binding, needPrivacyAuth, openPrivacyConsent, onGetPhoneNumber } = phoneBind
   const phoneBound = user?.phoneBound === true
   const maskedPhone = user?.maskedPhone ?? null
   const phoneValue = phoneBound ? (maskedPhone ?? '已绑定') : '未绑定'
@@ -240,8 +242,18 @@ export default function Settings() {
             </View>
             <Text className="st__rlabel">手机号</Text>
             <Text className="st__rvalue">{phoneValue}</Text>
-            {phoneBound ? null : (
+            {phoneBound ? null : needPrivacyAuth ? (
               <Button
+                key="phone-privacy-gate"
+                className={`st__bind${binding ? ' is-off' : ''}`}
+                disabled={binding}
+                onClick={openPrivacyConsent}
+              >
+                {bindLabel}
+              </Button>
+            ) : (
+              <Button
+                key="phone-auth"
                 className={`st__bind${binding ? ' is-off' : ''}`}
                 openType="getPhoneNumber"
                 disabled={binding}
@@ -475,6 +487,8 @@ export default function Settings() {
           </View>
         </>
       ) : null}
+
+      <PhonePrivacySheet phoneBind={phoneBind} />
     </View>
   )
 }
