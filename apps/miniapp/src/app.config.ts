@@ -22,13 +22,18 @@ export default defineAppConfig({
     },
     'pages/profile/index': {
       network: 'all',
-      packages: ['pkg-trade', 'pkg-auth'],
+      packages: ['pkg-trade', 'pkg-auth', 'pkg-growth'],
     },
   },
   subPackages: [
     {
       root: 'pkg-growth',
-      pages: ['pages/center/index', 'pages/ledger/index', 'pages/cosmetics/index'],
+      pages: [
+        'pages/center/index',
+        'pages/ledger/index',
+        'pages/cosmetics/index',
+        'pages/invite/index',
+      ],
     },
     {
       root: 'pkg-browse',

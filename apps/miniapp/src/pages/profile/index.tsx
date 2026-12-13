@@ -21,6 +21,7 @@ import { reconcileSavedSignature } from '@/features/profile/signature-cache'
 import { signatureFirstLine } from '@/features/profile/signature-text'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
 import { cancellable } from '@/lib/cancellable'
+import { INVITE_PAGE } from '@/lib/invite'
 import { readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError } from '@/lib/request'
 import { useTabTransition } from '@/lib/use-tab-transition'
@@ -580,6 +581,14 @@ export default function Profile() {
                 </View>
               </>
             ) : null}
+            <View
+              className="profile__row-item"
+              aria-role="button"
+              onClick={() => go('邀请好友', INVITE_PAGE)}
+            >
+              <Text className="profile__row-title">邀请好友</Text>
+              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+            </View>
             <View
               className="profile__row-item"
               onClick={() => go('设置', '/pkg-auth/pages/settings/index')}
