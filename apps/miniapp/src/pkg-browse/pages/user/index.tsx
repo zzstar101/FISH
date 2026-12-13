@@ -1217,7 +1217,10 @@ export default function UserHome() {
                   </View>
                   <View className="uhome__pass uhome__pass--skel">
                     <View className="uhome__skel-bar" style={{ width: '38%' }} />
-                    <View className="uhome__skel-bar uhome__skel-bar--sm" style={{ width: '30%' }} />
+                    <View
+                      className="uhome__skel-bar uhome__skel-bar--sm"
+                      style={{ width: '30%' }}
+                    />
                   </View>
                 </View>
                 {isDemoUser ? (
