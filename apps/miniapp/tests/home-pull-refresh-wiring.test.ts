@@ -91,4 +91,22 @@ describe('首页自管下拉刷新接线', () => {
     expect(scss).toContain('.home__pull')
     expect(scss).toContain('--loader-dots-color')
   })
+
+  test('吸顶分类栏不受内容层 transform 影响', async () => {
+    const scss = await source('../src/pages/home/index.scss')
+    // `.home__sheet` 一旦带 transform / will-change: transform，就会成为 fixed 后代的
+    // 包含块；吸顶分类栏 `.home__catnav` 是 fixed，会跟着页面滚走（下滑不吸顶、回顶闪一下）
+    const sheetAt = scss.indexOf('.home__sheet {')
+    expect(sheetAt).toBeGreaterThan(-1)
+    const sheetBlock = scss.slice(sheetAt, scss.indexOf('}', sheetAt) + 1)
+    expect(sheetBlock).not.toContain('will-change')
+    expect(sheetBlock).not.toContain('transform')
+
+    const tsx = await source('../src/pages/home/index.tsx')
+    // 分类栏必须渲染在内容层之外：grid 在 sheet 内，它的位置要早于 catnav
+    const gridAt = tsx.indexOf('className={`home__grid')
+    const catnavAt = tsx.indexOf('className={`home__catnav')
+    expect(gridAt).toBeGreaterThan(-1)
+    expect(catnavAt).toBeGreaterThan(gridAt)
+  })
 })
