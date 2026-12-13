@@ -6,6 +6,7 @@ import {
   inviteErrorMessage,
   inviteStatusLabel,
   normalizeInviteParam,
+  sanitizeInviteCodeInput,
 } from '../src/lib/invite'
 
 describe('normalizeInviteParam', () => {
@@ -32,6 +33,19 @@ describe('inviteCodeDisplay', () => {
 
   test('非八位原样返回，方便空态展示占位', () => {
     expect(inviteCodeDisplay('—')).toBe('—')
+  })
+})
+
+describe('sanitizeInviteCodeInput', () => {
+  test('转大写、去空格与标点，并截断到 8 位', () => {
+    expect(sanitizeInviteCodeInput(' k7m3 9qx2 ')).toBe('K7M39QX2')
+    expect(sanitizeInviteCodeInput('K7M3-9QX2!')).toBe('K7M39QX2')
+    expect(sanitizeInviteCodeInput('K7M39QX2EXTRA')).toBe('K7M39QX2')
+  })
+
+  test('剔除契约不接受的 0/O/1/I/L', () => {
+    expect(sanitizeInviteCodeInput('K7M30QX2')).toBe('K7M3QX2')
+    expect(sanitizeInviteCodeInput('O1IL')).toBe('')
   })
 })
 

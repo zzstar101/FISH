@@ -9,10 +9,10 @@ import {
 } from '@fish/contracts/invitations/schema'
 import { DEMO_AUTH_ENABLED } from '@/features/auth/demo'
 import {
-  DEMO_INVITE_SUMMARY,
   demoAcceptInvite,
   demoInviteRecords,
   demoResolveInvite,
+  getDemoInviteSummary,
 } from './invite-demo'
 import { apiRequest } from './request'
 
@@ -25,7 +25,7 @@ export async function resolveInvite(code: string) {
 
 /** 我的邀请码 / 分享链接 / 统计 / 谁邀请了我 */
 export async function fetchMyInvite() {
-  if (DEMO_AUTH_ENABLED) return MyInviteSummaryResponseSchema.parse(DEMO_INVITE_SUMMARY)
+  if (DEMO_AUTH_ENABLED) return MyInviteSummaryResponseSchema.parse(getDemoInviteSummary())
   const data = await apiRequest(INVITATION_ROUTES.mySummary)
   return MyInviteSummaryResponseSchema.parse(data)
 }
@@ -47,7 +47,7 @@ export async function fetchMyInviteRecords(
 
 /** 接受邀请；`channel` 区分手填邀请码与分享链接 */
 export async function acceptInvite(code: string, channel: InvitationChannel = 'CODE') {
-  if (DEMO_AUTH_ENABLED) return InviteAcceptResponseSchema.parse(demoAcceptInvite())
+  if (DEMO_AUTH_ENABLED) return InviteAcceptResponseSchema.parse(demoAcceptInvite(channel))
   const data = await apiRequest(INVITATION_ROUTES.accept, {
     method: 'POST',
     body: { code, channel },

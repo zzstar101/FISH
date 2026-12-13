@@ -1,5 +1,7 @@
-﻿import type {
+import type {
+  InvitationChannel,
   InviteAcceptResponse,
+  InvitedBySummary,
   InviteRecordItem,
   InviteResolveResponse,
   InviteUserSummary,
@@ -38,20 +40,29 @@ const INVITEE_MAN: InviteUserSummary = {
 
 export const DEMO_INVITE_CODE = 'K7M39QX2'
 
+export const DEMO_INVITED_BY: InvitedBySummary = {
+  id: 'inv_01jc000000e008000000001qg5',
+  inviter: INVITER,
+  channel: 'LINK',
+  status: 'QUALIFIED',
+  createdAt: '2026-12-12T06:20:00.000Z',
+  qualifiedAt: '2026-12-12T06:30:00.000Z',
+}
+
 export const DEMO_INVITE_SUMMARY: MyInviteSummaryResponse = {
   canInvite: true,
   code: DEMO_INVITE_CODE,
   sharePath: `/pages/home/index?inv=${DEMO_INVITE_CODE}`,
   shareUrl: `https://fish.example.com/pc/login?inv=${DEMO_INVITE_CODE}`,
   stats: { totalCount: 12, qualifiedCount: 8 },
-  invitedBy: {
-    id: 'inv_01jc000000e008000000001qg5',
-    inviter: INVITER,
-    channel: 'LINK',
-    status: 'QUALIFIED',
-    createdAt: '2026-12-12T06:20:00.000Z',
-    qualifiedAt: '2026-12-12T06:30:00.000Z',
-  },
+  invitedBy: null,
+}
+
+/** 演示「手动填邀请码」：初始没有引荐人，演示接受后 summary 会回填引荐人。 */
+let demoBound = false
+
+export function getDemoInviteSummary(): MyInviteSummaryResponse {
+  return { ...DEMO_INVITE_SUMMARY, invitedBy: demoBound ? DEMO_INVITED_BY : null }
 }
 
 export const DEMO_INVITE_RECORDS: InviteRecordItem[] = [
@@ -89,13 +100,14 @@ export function demoInviteRecords(): MyInviteRecordsResponse {
   return { items: DEMO_INVITE_RECORDS, nextCursor: null }
 }
 
-export function demoAcceptInvite(): InviteAcceptResponse {
+export function demoAcceptInvite(channel: InvitationChannel = 'CODE'): InviteAcceptResponse {
+  demoBound = true
   return {
     created: true,
     invitation: {
       id: 'inv_01jc000000e008000000001qg6',
       inviter: INVITER,
-      channel: 'LINK',
+      channel,
       status: 'BOUND',
       createdAt: '2026-12-13T02:00:00.000Z',
       qualifiedAt: null,

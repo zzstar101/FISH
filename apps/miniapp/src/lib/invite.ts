@@ -30,6 +30,20 @@ export function inviteCodeDisplay(code: string): string {
   return normalized.length === 8 ? `${normalized.slice(0, 4)} ${normalized.slice(4)}` : normalized
 }
 
+/**
+ * 手动输入框的实时清洗：转大写、去掉空白/标点，并剔除契约不接受的 0/O/1/I/L。
+ *
+ * 不直接复用 `normalizeInviteParam`：输入过程中只允许合法字符，避免用户先看到非法字符
+ * 再在提交时被一次性拒绝；长度上限固定 8 位。
+ */
+export function sanitizeInviteCodeInput(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, '')
+    .replace(/[01OIL]/g, '')
+    .slice(0, 8)
+}
+
 /** 邀请记录时间：`2026-12-12T14:20:00.000Z` → `12-12 14:20`（本地时区） */
 export function formatInviteTime(iso: string | null | undefined): string {
   if (!iso) return ''

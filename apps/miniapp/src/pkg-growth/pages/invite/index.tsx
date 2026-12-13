@@ -3,7 +3,7 @@ import type {
   InviteRecordItem,
   MyInviteSummaryResponse,
 } from '@fish/contracts/invitations/schema'
-import { Button, Image, Text, View } from '@tarojs/components'
+import { Button, Image, Input, Text, View } from '@tarojs/components'
 import Taro, { usePullDownRefresh, useShareAppMessage } from '@tarojs/taro'
 import { useCallback, useEffect, useState } from 'react'
 import { BADGE } from '@/assets/badge'
@@ -17,8 +17,10 @@ import {
   inviteCodeDisplay,
   inviteErrorMessage,
   inviteStatusLabel,
+  normalizeInviteParam,
+  sanitizeInviteCodeInput,
 } from '@/lib/invite'
-import { fetchMyInvite, fetchMyInviteRecords } from '@/lib/invite-api'
+import { acceptInvite, fetchMyInvite, fetchMyInviteRecords } from '@/lib/invite-api'
 import { GrowthPageShell, GrowthReadState } from '../../page-shell'
 import './index.scss'
 
@@ -51,6 +53,9 @@ export default function InvitePage() {
   const [recordsError, setRecordsError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [manualCode, setManualCode] = useState('')
+  const [binding, setBinding] = useState(false)
+  const [bindError, setBindError] = useState<string | null>(null)
 
   const verified = user?.authStatus === 'VERIFIED'
 
@@ -128,6 +133,59 @@ export default function InvitePage() {
 
   const openVerify = () => {
     void Taro.navigateTo({ url: '/pkg-auth/pages/verify/index' })
+  }
+
+  const bindManualCode = async () => {
+    const code = normalizeInviteParam(manualCode)
+    if (!code) {
+      void Taro.showToast({ title: '请输入 8 位邀请码', icon: 'none' })
+      return
+    }
+    if (binding) return
+    setBinding(true)
+    setBindError(null)
+    try {
+      await acceptInvite(code, 'CODE')
+      setManualCode('')
+      await load()
+      void Taro.showToast({ title: '绑定成功', icon: 'success' })
+    } catch (cause) {
+      setBindError(inviteErrorMessage(cause))
+    } finally {
+      setBinding(false)
+    }
+  }
+
+  const renderManualBind = (data: MyInviteSummaryResponse) => {
+    if (data.invitedBy) return null
+    return (
+      <View className="invite-manual">
+        <View className="invite-manual__head">
+          <Text className="invite-manual__title">有同学邀请你？</Text>
+          <Text className="invite-manual__hint">输入对方分享的 8 位邀请码，直接绑定邀请人</Text>
+        </View>
+        <View className="invite-manual__field">
+          <Input
+            className="invite-manual__input"
+            value={manualCode}
+            maxlength={8}
+            placeholder="例如 K7M3 9QX2"
+            confirmType="done"
+            onInput={(event) => setManualCode(sanitizeInviteCodeInput(event.detail.value))}
+            onConfirm={() => void bindManualCode()}
+          />
+          <Button
+            className="invite-manual__button"
+            loading={binding}
+            disabled={binding || manualCode.length !== 8}
+            onClick={() => void bindManualCode()}
+          >
+            {binding ? '绑定中…' : '绑定'}
+          </Button>
+        </View>
+        {bindError ? <Text className="invite-manual__error">{bindError}</Text> : null}
+      </View>
+    )
   }
 
   const renderReferrer = (invitedBy: InvitedBySummary) => (
@@ -288,6 +346,8 @@ export default function InvitePage() {
         已接受 = 通过你的邀请码绑定；已认证 = 其中完成校园认证
       </Text>
 
+      {renderManualBind(data)}
+
       <View className="invite-records">
         <View className="invite-records__head">
           <Text className="invite-records__title">谁拿了通行证</Text>
@@ -336,6 +396,8 @@ export default function InvitePage() {
         </Button>
         <Text className="invite-pass__note">仅需完成校园认证，即可生成邀请码</Text>
       </View>
+
+      {renderManualBind(data)}
 
       <View className="invite-benefits">
         <Text className="invite-benefits__title">认证后可以</Text>
