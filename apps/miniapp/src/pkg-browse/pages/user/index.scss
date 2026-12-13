@@ -812,16 +812,31 @@
 .uhome__pass {
   @include surface-glass;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  /* 页头分块：整条独立成行，左「等级」右「信用」两端对拉 */
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
   width: 100%;
   box-sizing: border-box;
-  padding: 16px 20px;
-  margin-top: 14px;
+  padding: 20px 28px;
+  margin-top: 22px;
   color: var(--ink);
   font-size: var(--fs-2xs);
   line-height: 1.5;
+}
+
+.uhome__pass-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.uhome__pass-meta {
+  flex: 0 0 auto;
+  font-size: var(--fs-xs);
+  opacity: 0.88;
+  white-space: nowrap;
 }
 
 .uhome__pass--lv3 {
@@ -852,6 +867,7 @@
 
 .uhome__pass-title {
   font-weight: 700;
+  font-size: 28px;
 }
 
 .uhome__pass--lv3 .uhome__pass-title {
@@ -865,7 +881,7 @@
 }
 
 .uhome__featured {
-  align-self: flex-start;
+  align-self: center;
   padding: 0 12px;
   border: 2px solid var(--gold-border);
   border-radius: var(--r-pill);

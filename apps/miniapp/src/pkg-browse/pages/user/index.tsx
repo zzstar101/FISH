@@ -980,25 +980,6 @@ export default function UserHome() {
                         「多久没上线」由 `presenceView` 折算成「12 分钟前活跃」这类相对时间。
                         「现在」由组件自己订阅；拿不到在线态时它整块不渲染（不画一个假的「离线」）。 */}
                     <PresenceBadge presence={profile.presence} className="uhome__presence" />
-                    {profile.pass ? (
-                      <View
-                        className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
-                      >
-                        <Text className="uhome__pass-title">
-                          LV.{profile.pass.tier}{' '}
-                          {COSMETIC_CATALOG.find((item) => item.code === profile.pass?.title)?.name}
-                        </Text>
-                        <Text>
-                          {creditLabel[profile.pass.creditLevel]}
-                          {profile.pass.fulfillmentRate === null
-                            ? ''
-                            : ` · 履约 ${profile.pass.fulfillmentRate}%`}
-                        </Text>
-                        {profile.pass.featuredSeller ? (
-                          <Text className="uhome__featured">名仕严选</Text>
-                        ) : null}
-                      </View>
-                    ) : null}
                   </View>
                   {/* 关注按钮（稿 `.btn-follow`）：**头像行内第三格**，昵称块右侧 ——
                       稿的 `.profile` 是 `头像 | 昵称块 | 关注钮` 三格 flex，签名不在这一行里。
@@ -1044,6 +1025,35 @@ export default function UserHome() {
                     <View className="uhome__follow-skel" />
                   ) : null}
                 </View>
+
+                {/* 等级 / 信用条：从昵称列（`.uhome__pinfo`）里拿出来，独占一整行、全宽 ——
+                    原先它挂在昵称列里，宽度吃的是「昵称列剩余的横向空间」：本人态被拉成一条
+                    从名字右侧横到页面右缘的长条，他人态又被最右侧的关注钮挤成左侧一小块，
+                    两边留白不对称，整个页头看起来像自动布局硬撑出来的空框。挪成与统计卡
+                    同宽（同 `--r-card` 圆角）的独立区块后，头像行 / 等级条 / 统计卡三条
+                    左缘都落在同一根竖线上，内部改成「左等级 + 右信用」的横向对拉，不再
+                    有一段被稀释的空区。 */}
+                {profile.pass ? (
+                  <View
+                    className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
+                  >
+                    <View className="uhome__pass-main">
+                      <Text className="uhome__pass-title">
+                        LV.{profile.pass.tier}{' '}
+                        {COSMETIC_CATALOG.find((item) => item.code === profile.pass?.title)?.name}
+                      </Text>
+                      {profile.pass.featuredSeller ? (
+                        <Text className="uhome__featured">名仕严选</Text>
+                      ) : null}
+                    </View>
+                    <Text className="uhome__pass-meta">
+                      {creditLabel[profile.pass.creditLevel]}
+                      {profile.pass.fulfillmentRate === null
+                        ? ''
+                        : ` · 履约 ${profile.pass.fulfillmentRate}%`}
+                    </Text>
+                  </View>
+                ) : null}
 
                 {/* 本人态提示（#578）：本人访问自己的公开主页时，页头给一句
                     「这是你的公开主页」+ 回「我的」的出口。没有这一行，这一屏与他人主页
