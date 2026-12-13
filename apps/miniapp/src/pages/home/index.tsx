@@ -307,7 +307,7 @@ export default function Home() {
    */
   const load = async (
     next: ListingCategory | 'ALL',
-  ): Promise<{ failed: boolean; held: boolean }> => {
+  ): Promise<{ failed: boolean; held: boolean; discarded?: boolean }> => {
     const seq = reqSeq.current + 1
     reqSeq.current = seq
     /*
@@ -342,7 +342,7 @@ export default function Home() {
     const result =
       next === 'ALL' ? await loadHomeFeed('ALL') : await loadCategoryListings(next, '综合')
     // 期间又切过分类：这次结果已经过期，丢弃（否则会把新分类的商品覆盖成旧分类的）
-    if (seq !== reqSeq.current) return { failed: false, held: false }
+    if (seq !== reqSeq.current) return { failed: false, held: false, discarded: true }
     /*
       身份那道闸（#652）：这次请求是**上一个身份**发出去的（`viewerAtRequest` 记的就是它），
       而落地时本地已经是另一个人了 —— 这份数据一个字节都不许上屏，也不许落快照。
@@ -351,7 +351,8 @@ export default function Home() {
       把 `reqSeq` 推上去，旧响应回来时序号必然过期。但 `reqSeq` 是「又发了一次请求」的意思，
       不是「换了个人」的意思 —— 这条按身份本身判，不依赖重建有没有跑起来。
     */
-    if (viewerAtRequest !== homeFeedCache.viewer()) return { failed: false, held: false }
+    if (viewerAtRequest !== homeFeedCache.viewer())
+      return { failed: false, held: false, discarded: true }
     /*
       本地隐藏名单在这里过滤（R1 没有服务端隐藏接口，见 `recommendation/hidden`）。
       过滤发生在**取数之后、上屏之前**：`positions` 仍按服务端那份 feed 的原始下标算，
@@ -762,6 +763,8 @@ export default function Home() {
   const refreshingRef = useRef(false)
   /** 本次下拉的起始 clientY；非空表示正在接管这次手势 */
   const pullStartRef = useRef<number | null>(null)
+  /** 本次下拉的起始 clientX；用于方向锁（顶部横滑时不接管） */
+  const pullStartXRef = useRef<number | null>(null)
   /** 本次手势手指的**原始**位移（未阻尼）—— 阈值按它判，避免阻尼把「拉了却没触发」 */
   const pullRawRef = useRef(0)
   /** 页面是否在顶部（下拉只允许在此刻接管） */
@@ -786,25 +789,58 @@ export default function Home() {
    * 用 `<= 0` 严格判会导致「明明在顶部却完全不接管下拉」——正是用户反馈的「下拉没刷新」。
    */
   const PULL_AT_TOP_TOLERANCE = 8
+  /**
+   * 收起内容层时要**短暂保留** transform，让 0.36s 的回弹过渡真的播放：
+   * 若收起时和 `pullDistance=0` 在同一次渲染里把行内 style 整个摘掉，`transform` 与
+   * `transition` 会一起消失，内容层直接跳回原位、没有回弹（代码评审指出的问题）。
+   * 动画结束（约 0.4s）后再摘掉，避免 `.home__sheet` 长期成为 fixed 后代的包含块
+   * （吸顶分类栏会因此滚走，见样式表里的注释）。
+   */
+  const [sheetClosing, setSheetClosing] = useState(false)
+  const sheetClosingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** `pullDistance` 的渲染镜像：收起前据此判断「之前是否真的被拉开过」 */
+  const pullDistanceRef = useRef(0)
+  pullDistanceRef.current = pullDistance
+  const collapseSheet = () => {
+    const hadOffset = pullDistanceRef.current > 0
+    setPullDistance(0)
+    if (!hadOffset) return
+    setSheetClosing(true)
+    if (sheetClosingTimer.current) clearTimeout(sheetClosingTimer.current)
+    sheetClosingTimer.current = setTimeout(() => setSheetClosing(false), 400)
+  }
+  useEffect(
+    () => () => {
+      if (sheetClosingTimer.current) clearTimeout(sheetClosingTimer.current)
+    },
+    [],
+  )
 
   const runHomeRefresh = async () => {
     refreshingRef.current = true
     const startedAt = Date.now()
-    let refreshedOk = true
+    let refreshedOk = false
     try {
       if (channel === 'RENTAL') {
-        await rental.reload({ silent: true })
+        // `reload` 自己吞异常（失败时可能已弹过「刷新失败」并保留旧列表），
+        // 必须读它返回的 `ok`，否则租赁频道失败也会走到下面的「已刷新」。
+        const rentalOutcome = await rental.reload({ silent: true })
+        refreshedOk = rentalOutcome.ok
       } else {
         // 下拉刷新只可能在顶部触发，这里没有「用户在深处」这回事：
         // 把已挂出的批量收回首屏，正是 #595 要的首屏开销。
         setMountedCount(INITIAL_MOUNT_COUNT)
         const outcome = await load(category)
-        refreshedOk = !outcome.failed
-        // 失败但旧数据留住了（held）：列表不动，看不出「刷了个寂寞」，补一句提示；
-        // 没有旧数据时屏幕已是带重试的错误块，再叠 toast 就是重复告知。
-        if (outcome.held) {
+        if (outcome.discarded) {
+          // 这次结果被更新的一次加载 / 身份切换作废，什么都没上屏：不能报「已刷新」
           refreshedOk = false
-          Taro.showToast({ title: '刷新失败，请稍后再试', icon: 'none' })
+        } else if (outcome.failed) {
+          refreshedOk = false
+          // 失败但旧数据留住了（held）：列表不动，看不出「刷了个寂寞」，补一句提示；
+          // 没有旧数据时屏幕已是带重试的错误块，再叠 toast 就是重复告知。
+          if (outcome.held) Taro.showToast({ title: '刷新失败，请稍后再试', icon: 'none' })
+        } else {
+          refreshedOk = true
         }
       }
     } catch (error) {
@@ -816,19 +852,23 @@ export default function Home() {
       if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest))
       refreshingRef.current = false
       setPullActive(false)
-      setPullDistance(0)
+      // 走 collapseSheet：保留 transform 播放 0.36s 回弹，而不是直接跳回
+      collapseSheet()
     }
     if (refreshedOk) Taro.showToast({ title: '已刷新', icon: 'none', duration: 1000 })
   }
 
   const onHomeTouchStart = (event: unknown) => {
     pullRawRef.current = 0
+    pullStartXRef.current = null
     if (refreshingRef.current || !atTopRef.current) {
       pullStartRef.current = null
       return
     }
-    const touch = (event as { touches?: Array<{ clientY?: number }> } | null)?.touches?.[0]
+    const touch = (event as { touches?: Array<{ clientY?: number; clientX?: number }> } | null)
+      ?.touches?.[0]
     pullStartRef.current = typeof touch?.clientY === 'number' ? touch.clientY : null
+    pullStartXRef.current = typeof touch?.clientX === 'number' ? touch.clientX : null
     if (pullStartRef.current !== null) setPullActive(true)
   }
 
@@ -837,27 +877,42 @@ export default function Home() {
     // 滚动一旦离开顶部（例如这次手势其实是往上滚列表）就立刻放弃接管，避免误位移
     if (!atTopRef.current) {
       pullStartRef.current = null
+      pullStartXRef.current = null
       setPullActive(false)
-      setPullDistance(0)
+      collapseSheet()
       return
     }
-    const touch = (event as { touches?: Array<{ clientY?: number }> } | null)?.touches?.[0]
+    const touch = (event as { touches?: Array<{ clientY?: number; clientX?: number }> } | null)
+      ?.touches?.[0]
     if (!touch || typeof touch.clientY !== 'number') return
-    const delta = touch.clientY - pullStartRef.current
-    if (delta <= 0) {
+    const deltaY = touch.clientY - pullStartRef.current
+    const deltaX =
+      typeof touch.clientX === 'number' && pullStartXRef.current !== null
+        ? touch.clientX - pullStartXRef.current
+        : 0
+    // 方向锁：横向分量更大时（顶部横滑 banner / 分类栏）整段放弃接管，别误触发下拉刷新
+    if (Math.abs(deltaX) > Math.abs(deltaY)) {
+      pullStartRef.current = null
+      pullStartXRef.current = null
+      setPullActive(false)
+      collapseSheet()
+      return
+    }
+    if (deltaY <= 0) {
       // 手指回到起点上方：只收视觉，不清「峰值」—— 真机上松手前常有 1–2px 回抖，
       // 清掉峰值会让一次明明拉够了的手势变成没触发（正是「拉了却不刷新」的来源之一）。
-      setPullDistance(0)
+      collapseSheet()
       return
     }
-    pullRawRef.current = Math.max(pullRawRef.current, delta)
+    pullRawRef.current = Math.max(pullRawRef.current, deltaY)
     // 取整再写：位移是 px，小数位只会白多渲染几帧（页面很重，掉帧会显得「卡且硬」）
-    setPullDistance(Math.round(rubberBand(delta)))
+    setPullDistance(Math.round(rubberBand(deltaY)))
     // 越过阈值立即触发（与微信原生在下拉过程中就触发一致）——不依赖松手的 touchend：
     // 模拟器/部分机型松手不一定派发 touchend，只有 move 是可靠的。
     // 这里**不回写位移**：抢行把高度改成固定值会「往回跳一下」，正是生硬感的来源之一。
     if (!refreshingRef.current && pullRawRef.current >= PULL_TRIGGER_RAW) {
       pullStartRef.current = null
+      pullStartXRef.current = null
       setPullActive(false)
       void runHomeRefresh()
     }
@@ -867,6 +922,7 @@ export default function Home() {
     if (pullStartRef.current === null) return
     const startY = pullStartRef.current
     pullStartRef.current = null
+    pullStartXRef.current = null
     setPullActive(false)
     // 以 touchend 的落点（changedTouches）为准再算一次原始位移；拿不到就退回移动过程中的峰值
     const endTouch =
@@ -884,7 +940,8 @@ export default function Home() {
       // 就地停在当前高度等刷新结束（不再拉到固定高度再弹），回弹交给 CSS transition
       void runHomeRefresh()
     } else {
-      setPullDistance(0)
+      // 走 collapseSheet：保留 transform 播放 0.36s 回弹，而不是直接跳回
+      collapseSheet()
     }
     pullRawRef.current = 0
   }
@@ -1172,7 +1229,7 @@ export default function Home() {
       <View
         className="home__sheet"
         style={
-          pullDistance > 0
+          pullDistance > 0 || sheetClosing
             ? {
                 transform: `translateY(${pullDistance}px)`,
                 transition: pullActive ? 'none' : 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)',

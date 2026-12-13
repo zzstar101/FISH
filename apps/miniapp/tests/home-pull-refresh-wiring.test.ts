@@ -109,4 +109,22 @@ describe('首页自管下拉刷新接线', () => {
     expect(gridAt).toBeGreaterThan(-1)
     expect(catnavAt).toBeGreaterThan(gridAt)
   })
+
+  test('评审回归：租赁成败可判、回弹过渡保留、横向手势不接管、被作废的加载不报成功', async () => {
+    const tsx = await source('../src/pages/home/index.tsx')
+    // 租赁 reload 现在返回 ok，页面据此决定是否弹「已刷新」
+    const rental = await source('../src/pages/home/use-home-rental.ts')
+    expect(rental).toContain('Promise<{ ok: boolean }>')
+    expect(rental).toContain('return { ok: true }')
+    expect(rental).toContain('return { ok: false }')
+    expect(tsx).toContain('rentalOutcome.ok')
+    // 收起时短暂保留 transform，0.36s 回弹才真的播放（否则 transform/transition 一起消失直接跳回）
+    expect(tsx).toContain('sheetClosing')
+    expect(tsx).toContain('collapseSheet')
+    // 方向锁：横向位移更大时放弃接管，避免横滑 banner / 分类栏误触发刷新
+    expect(tsx).toContain('pullStartXRef')
+    expect(tsx).toContain('Math.abs(deltaX) > Math.abs(deltaY)')
+    // 结果被作废（切分类 / 身份变化提前返回）时不能报「已刷新」
+    expect(tsx).toContain('discarded')
+  })
 })

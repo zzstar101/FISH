@@ -72,7 +72,7 @@ export function useHomeRental(options: { active: boolean }) {
     failed,
   }
 
-  const load = useCallback(async (overrides: LoadOverrides = {}) => {
+  const load = useCallback(async (overrides: LoadOverrides = {}): Promise<{ ok: boolean }> => {
     const nextKeyword = (overrides.keyword ?? queryStateRef.current.keyword).trim()
     const nextSort = overrides.sort ?? queryStateRef.current.sort
     const nextDays = overrides.hasDays ? overrides.days : queryStateRef.current.days
@@ -112,7 +112,7 @@ export function useHomeRental(options: { active: boolean }) {
         },
         batches,
       )
-      if (seq !== requestSeq.current) return
+      if (seq !== requestSeq.current) return { ok: false }
       loadedOnceRef.current = true
       staleRef.current = false
       loadedQueryRef.current = nextQuery
@@ -121,13 +121,15 @@ export function useHomeRental(options: { active: boolean }) {
       setItems(page.items)
       setNextCursor(page.nextCursor)
       setFailed(false)
+      return { ok: true }
     } catch {
-      if (seq !== requestSeq.current) return
+      if (seq !== requestSeq.current) return { ok: false }
       if (keepList) {
         void Taro.showToast({ title: '刷新失败，请稍后再试', icon: 'none' })
       } else {
         setFailed(true)
       }
+      return { ok: false }
     } finally {
       if (seq === requestSeq.current) {
         loadingRef.current = false

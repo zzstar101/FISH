@@ -2,10 +2,10 @@
  * 三点「颜色深度波」加载指示器（纯 UI，自绘）。
  *
  * 为什么自绘：微信原生下拉刷新只会画它自己的转菊花，样式不可控；要做出稿里
- * 「三颗点轮流变深、一道波从左扫到右」的效果，就得用 `ScrollView` 的 `refresher`
- * 自绘（`refresherDefaultStyle="none"`）把指示器塞进 refresher 插槽。
+ * 「三颗点轮流变深、一道波从左扫到右」的效果，就在首页**页面自管下拉**
+ * （`pages/home` 用触摸手势接管顶栏下方内容层的 `translateY`）时把本组件放进下拉区域自行显隐。
  * 本组件只负责三点的视觉与动画，**不管下拉手势与显隐时机**——什么时候出现、什么时候
- * 收起，由页面自己的 `refresherTriggered` / loading 状态控制（与 `back-top` 同一套
+ * 收起，由页面自己的下拉状态（`pullDistance` / `refreshing`）控制（与 `back-top` 同一套
  * 「纯 UI、页面持有滚动机制」的约定，见 `components/back-top/index.tsx`）。
  *
  * 动画：三颗圆点共用一条 `opacity` 深度波（0.32 → 1 → 0.6），靠依次递增的
