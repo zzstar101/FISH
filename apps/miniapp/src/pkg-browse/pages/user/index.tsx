@@ -944,116 +944,122 @@ export default function UserHome() {
           <View className="uhome__headblock">
             {profile ? (
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__profile" id="uhome-profile">
-                  {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
+                <View className="uhome__card" id="uhome-profile">
+                  <View className="uhome__profile">
+                    {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
                       有图就渲染真图；没有图渲统一默认头像（#618），不再拿昵称首字顶替。 */}
-                  <UserAvatar
-                    className="uhome__avatar"
-                    src={profile.avatarUrl}
-                    frame={profile.pass?.avatarFrame}
-                    frameSize="full"
-                  />
-                  <View className="uhome__pinfo">
-                    <View className="uhome__nameRow">
-                      <Text className="uhome__pname">{profile.nickname}</Text>
-                      {/* 徽章只在 VERIFIED 时渲染：未认证不占位、不留白。
+                    <UserAvatar
+                      className="uhome__avatar"
+                      src={profile.avatarUrl}
+                      frame={profile.pass?.avatarFrame}
+                      frameSize="full"
+                    />
+                    <View className="uhome__pinfo">
+                      <View className="uhome__nameRow">
+                        <Text className="uhome__pname">{profile.nickname}</Text>
+                        {/* 徽章只在 VERIFIED 时渲染：未认证不占位、不留白。
                           #563 起这里只放横向整图（BADGE.verified，61×24）—— 原先的「浅强调胶囊 +
                           小勾 + 「已认证」文案」外壳撤掉了，因为整图自带「认证」字样，再套胶囊底
                           与描边就是两层装饰。别补回外壳类名或文案（契约测试有否定断言）。 */}
-                      {verified ? (
-                        <Image className="uhome__badge-ic" src={BADGE.verified} mode="aspectFit" />
-                      ) : null}
-                    </View>
-                    {/* UID（#703）：昵称 / 认证徽章行的**下一行**，格式严格
+                        {verified ? (
+                          <Image
+                            className="uhome__badge-ic"
+                            src={BADGE.verified}
+                            mode="aspectFit"
+                          />
+                        ) : null}
+                      </View>
+                      {/* UID（#703）：昵称 / 认证徽章行的**下一行**，格式严格
                         `UID 1234567890`（前缀 + 一个空格 + 10 位、不分组），整行可点复制。
                         位置与「我的」页同一层级：昵称（含徽章）之后、在线态 / 签名等其它
                         次级信息之前；`PublicUserProfile.uid` 在公开 DTO 里，匿名访客也看得见。 */}
-                    <View
-                      className="uhome__uid"
-                      aria-role="button"
-                      aria-label={`UID ${profile.uid}，点击复制`}
-                      onClick={() => void copyUid(profile.uid)}
-                    >
-                      <Text className="uhome__uid-tx">UID {profile.uid}</Text>
-                    </View>
-                    {/* 在线态（#359 第五点）：头像右边这一列、昵称 / UID 之后的下一行。绿点 + 文案；
+                      <View
+                        className="uhome__uid"
+                        aria-role="button"
+                        aria-label={`UID ${profile.uid}，点击复制`}
+                        onClick={() => void copyUid(profile.uid)}
+                      >
+                        <Text className="uhome__uid-tx">UID {profile.uid}</Text>
+                      </View>
+                      {/* 在线态（#359 第五点）：头像右边这一列、昵称 / UID 之后的下一行。绿点 + 文案；
                         「多久没上线」由 `presenceView` 折算成「12 分钟前活跃」这类相对时间。
                         「现在」由组件自己订阅；拿不到在线态时它整块不渲染（不画一个假的「离线」）。 */}
-                    <PresenceBadge presence={profile.presence} className="uhome__presence" />
-                  </View>
-                  {/* 关注按钮（稿 `.btn-follow`）：**头像行内第三格**，昵称块右侧 ——
+                      <PresenceBadge presence={profile.presence} className="uhome__presence" />
+                    </View>
+                    {/* 关注按钮（稿 `.btn-follow`）：**头像行内第三格**，昵称块右侧 ——
                       稿的 `.profile` 是 `头像 | 昵称块 | 关注钮` 三格 flex，签名不在这一行里。
                       见上方 `follow` 注释：真实三态，未关注（品牌渐变 + plus）/ 写入中
                       （转圈 + 禁用）/ 已关注（浅底 + check）。
                       已登录且非本人主页、但状态还没读到时，用同宽占位顶住这一格（不横跳）。 */}
-                  {followVisible ? (
-                    <View
-                      className={`uhome__follow${followOn ? ' uhome__follow--on' : ''}${
-                        followBusyView ? ' uhome__follow--busy' : ''
-                      }`}
-                      onClick={toggleFollow}
-                    >
-                      {followOn ? (
-                        <>
-                          <Image
-                            className="uhome__follow-ic"
-                            src={ICONS.checkBrand}
-                            mode="aspectFit"
-                          />
-                          <Text>已关注</Text>
-                        </>
-                      ) : followBusyView ? (
-                        <>
-                          <View className="uhome__follow-spin" />
-                          <Text>关注中</Text>
-                        </>
-                      ) : (
-                        <>
-                          {/* 稿 `.btn-follow` 的图标是 `currentColor` = `--surface`（白），
+                    {followVisible ? (
+                      <View
+                        className={`uhome__follow${followOn ? ' uhome__follow--on' : ''}${
+                          followBusyView ? ' uhome__follow--busy' : ''
+                        }`}
+                        onClick={toggleFollow}
+                      >
+                        {followOn ? (
+                          <>
+                            <Image
+                              className="uhome__follow-ic"
+                              src={ICONS.checkBrand}
+                              mode="aspectFit"
+                            />
+                            <Text>已关注</Text>
+                          </>
+                        ) : followBusyView ? (
+                          <>
+                            <View className="uhome__follow-spin" />
+                            <Text>关注中</Text>
+                          </>
+                        ) : (
+                          <>
+                            {/* 稿 `.btn-follow` 的图标是 `currentColor` = `--surface`（白），
                               压在品牌渐变底上。别用 `userAddBrand`：那颗是品牌蓝（`#4285ff`），
                               蓝压蓝几乎看不见。`plusWhite` 才是白色那颗（sell 页主按钮同款）。 */}
-                          <Image
-                            className="uhome__follow-ic"
-                            src={ICONS.plusWhite}
-                            mode="aspectFit"
-                          />
-                          <Text>关注</Text>
-                        </>
-                      )}
-                    </View>
-                  ) : canFollow ? (
-                    <View className="uhome__follow-skel" />
-                  ) : null}
-                </View>
+                            <Image
+                              className="uhome__follow-ic"
+                              src={ICONS.plusWhite}
+                              mode="aspectFit"
+                            />
+                            <Text>关注</Text>
+                          </>
+                        )}
+                      </View>
+                    ) : canFollow ? (
+                      <View className="uhome__follow-skel" />
+                    ) : null}
+                  </View>
 
-                {/* 等级 / 信用条：从昵称列（`.uhome__pinfo`）里拿出来，独占一整行、全宽 ——
+                  {/* 等级 / 信用条：从昵称列（`.uhome__pinfo`）里拿出来，独占一整行、全宽 ——
                     原先它挂在昵称列里，宽度吃的是「昵称列剩余的横向空间」：本人态被拉成一条
                     从名字右侧横到页面右缘的长条，他人态又被最右侧的关注钮挤成左侧一小块，
                     两边留白不对称，整个页头看起来像自动布局硬撑出来的空框。挪成与统计卡
                     同宽（同 `--r-card` 圆角）的独立区块后，头像行 / 等级条 / 统计卡三条
                     左缘都落在同一根竖线上，内部改成「左等级 + 右信用」的横向对拉，不再
                     有一段被稀释的空区。 */}
-                {profile.pass ? (
-                  <View
-                    className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
-                  >
-                    <View className="uhome__pass-main">
-                      <Text className="uhome__pass-title">
-                        LV.{profile.pass.tier}{' '}
-                        {COSMETIC_CATALOG.find((item) => item.code === profile.pass?.title)?.name}
+                  {profile.pass ? (
+                    <View
+                      className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
+                    >
+                      <View className="uhome__pass-main">
+                        <Text className="uhome__pass-title">
+                          LV.{profile.pass.tier}{' '}
+                          {COSMETIC_CATALOG.find((item) => item.code === profile.pass?.title)?.name}
+                        </Text>
+                        {profile.pass.featuredSeller ? (
+                          <Text className="uhome__featured">名仕严选</Text>
+                        ) : null}
+                      </View>
+                      <Text className="uhome__pass-meta">
+                        {creditLabel[profile.pass.creditLevel]}
+                        {profile.pass.fulfillmentRate === null
+                          ? ''
+                          : ` · 履约 ${profile.pass.fulfillmentRate}%`}
                       </Text>
-                      {profile.pass.featuredSeller ? (
-                        <Text className="uhome__featured">名仕严选</Text>
-                      ) : null}
                     </View>
-                    <Text className="uhome__pass-meta">
-                      {creditLabel[profile.pass.creditLevel]}
-                      {profile.pass.fulfillmentRate === null
-                        ? ''
-                        : ` · 履约 ${profile.pass.fulfillmentRate}%`}
-                    </Text>
-                  </View>
-                ) : null}
+                  ) : null}
+                </View>
 
                 {/* 本人态提示（#578）：本人访问自己的公开主页时，页头给一句
                     「这是你的公开主页」+ 回「我的」的出口。没有这一行，这一屏与他人主页

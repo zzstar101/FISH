@@ -58,6 +58,19 @@
   /* 背板底色去掉后这圈空投影只剩盒边，一并去掉 */
 }
 
+/* 页头名片卡：身份行 + 等级 / 信用条收进同一张卡。
+   两张分离的玻璃条会让页头读成「一堆浮块」；合并后头像、昵称、UID、在线态与
+   等级 / 信用是同一张卡的两个分区，页头左缘只剩一条竖线。 */
+.uhome__card {
+  padding: 28px;
+  border-radius: var(--r-card);
+  background: rgba(255, 255, 255, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  box-shadow: var(--shadow-card);
+  /* 等级条左右下贴边（负 margin 吃掉卡片内边距），圆角交给这里裁 */
+  overflow: hidden;
+}
+
 .uhome__profile {
   display: flex;
   align-items: center;
@@ -810,16 +823,16 @@
 }
 
 .uhome__pass {
-  @include surface-glass;
   display: flex;
-  /* 页头分块：整条独立成行，左「等级」右「信用」两端对拉 */
+  /* 卡片下沿整条：左「等级」右「信用」两端对拉 */
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  width: 100%;
   box-sizing: border-box;
+  margin: 24px -28px -28px;
   padding: 20px 28px;
-  margin-top: 22px;
+  border-top: 2px solid rgba(23, 35, 61, 0.06);
+  background: rgba(37, 99, 235, 0.05);
   color: var(--ink);
   font-size: var(--fs-2xs);
   line-height: 1.5;
