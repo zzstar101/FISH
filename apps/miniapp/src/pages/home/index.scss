@@ -968,32 +968,80 @@ $home-catnav-height: 96px;
   color: var(--muted);
 }
 
-/**
- * 原生下拉刷新进行中的可视化加载态（三点深度波）。
+/*
+ * 自管下拉刷新（#803 视觉 + #804 接管重做）。
  *
- * 定位在顶部安全区下方一点点：微信原生下拉会把整页（含 fixed 顶栏）往下拉出空档，
- * 这层就落在被拉出来的那条空档里。未刷新时 `opacity: 0` 且不接收事件，不挡点击。
+ * `.home__sheet` 是「顶栏以下的所有内容」：下拉时整层 translateY 跟手下移，
+ * 顶栏（`.topbar`，fixed）留在原地 —— 这正是用户要的「只固定顶栏、其余整页跟手」。
+ *
+ * `.home__pull-bg` 是下拉时从**屏幕顶**铺下来的同色背板（Owner 2026-12-12 拍板，
+ * 对齐闲鱼：下拉后顶部是一整块连续的色，logo 与搜索栏钉在色块里）。
+ * 之前刷新带只从顶栏下沿开始、且用 `--home-sky` 这个偏浅的蓝，与页头色块
+ * `#dbeafe` 之间有一条亮线，观感上就是「顶栏下面冒出一块白」。
+ *
+ * 关键在层级：背板 `z-index: 34` 压在顶栏（40）**下面**，于是磨砂顶栏是「隔着玻璃看
+ * 同一块蓝」而不是「盖在页面渐变上」—— 玻璃底色与下方背板同源，接缝自然消失。
  */
-.home__loading {
+.home__sheet {
+  will-change: transform;
+}
+
+.home__pull-bg {
   position: fixed;
-  left: 50%;
-  top: calc(env(safe-area-inset-top) + 8px);
-  z-index: 60;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 34;
+  /* 与 `.home__head` 顶部同色：色块从状态栏一路连到内容，中间不断色 */
+  background: rgba(219, 234, 254, 0.95);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+
+  &.is-visible {
+    opacity: 1;
+  }
+}
+
+/* 三点刷新带：贴在顶栏下沿，高度随手指变化，只负责居中的三点（底色交给背板） */
+.home__pull {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 35;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 88px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  transform: translateX(-50%);
-  opacity: 0;
+  overflow: hidden;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+
+  &.is-visible {
+    opacity: 1;
+  }
 }
 
-.home__loading.is-on {
-  opacity: 1;
+/*
+ * 下拉期间顶栏要读成色块的一部分（闲鱼那样），做法是**让顶栏没有独立底色**：
+ * ① 背景转透明 —— 顶栏背后就是 `.home__pull-bg` 那块蓝，于是状态栏、顶栏、刷新带、
+ *    内容层顶部是同一块连续的颜色，中间没有任何分界；
+ * ② 去掉那条 `inset` 底描边 —— 它在静止态是顶栏与内容的分界，下拉时正好横在色块中间。
+ *
+ * 不能只把顶栏背景改成同一个蓝：`.topbar--glass` 是 `rgba(238,244,255,.82)` 的半透明
+ * 磨砂，压在 `#dbeafe` 上混合出来仍是偏白一档，眼睛立刻看出「上浅下深」——
+ * 那正是用户在图二里说的「出现白色区域」。透明才是真的同源。
+ */
+.home .topbar--glass {
+  /* 与背板的 0.16s 淡出同步，避免松手回弹时顶栏「先白一下」 */
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.home.is-pulling .topbar--glass {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.home__pull-dots {
+  --loader-dots-color: var(--brand);
 }
