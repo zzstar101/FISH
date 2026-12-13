@@ -138,39 +138,61 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 16px;
 }
 
+/**
+ * 顶栏动作钮：扫码（圆钮）与「广应科校园名片」（胶囊入口）。
+ *
+ * 材质抄顶栏返回钮 / 公开主页举报钮那一套（白玻璃 + 细白描边 + 淡投影），
+ * 目的只有一个：让它们**看起来是能点的**，而不是一行和页标题同款的字。
+ * 高度 64rpx = 原生胶囊的高（32pt），整行落在胶囊栅格里，不额外撑高顶栏。
+ */
 .profile__header-action {
   box-sizing: border-box;
   display: inline-flex;
-  min-width: 48px;
-  height: 56px;
-  padding: 0 6px;
+  height: 64px;
   align-items: center;
   justify-content: center;
-  background: transparent;
+  background: var(--glass-strong);
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 24px -16px rgba(23, 45, 90, 0.55);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: transform 0.16s ease;
 
   &:active {
-    opacity: 0.7;
+    transform: scale(0.94);
   }
 }
 
-.profile__header-action--title {
-  padding: 0 4px;
+.profile__header-action--scan {
+  width: 64px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.profile__header-action--entry {
+  gap: 4px;
+  padding: 0 14px 0 22px;
+  border-radius: var(--r-pill);
 }
 
 .profile__header-title {
   font-size: var(--fs-body);
   font-weight: 600;
-  color: var(--fg);
+  color: var(--fg-2);
   white-space: nowrap;
 }
 
 .profile__header-action-ic {
   width: 32px;
   height: 32px;
-  filter: brightness(0) opacity(0.76);
+}
+
+.profile__header-chev {
+  width: 24px;
+  height: 24px;
 }
 
 .profile__body {

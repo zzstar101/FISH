@@ -419,16 +419,22 @@ export default function Profile() {
     void Taro.navigateTo({ url: `/pkg-browse/pages/user/index?id=${encodeURIComponent(uid)}` })
   }
 
+  /**
+   * 顶栏动作区：扫码钮 + 「广应科校园名片」入口。
+   *
+   * 两者都是**入口而不是标题**，所以用与顶栏返回钮 / 举报钮同款的白玻璃材质包起来
+   * （圆钮 + 胶囊 + 右箭头），不再用与页标题同款的黑字直接铺在渐变上 —— 那样看起来
+   * 就是「我的」被替换成了一行标题，没有可点的暗示。
+   *
+   * 尺寸全部走 rpx（SCSS 里的 px 字面量），不掺设备 px：只有纵向位置要对齐原生胶囊栅格。
+   */
   const profileActions = user ? (
     <View
       className="profile__header-actions"
-      style={{
-        top: `${nav.statusBarHeight + nav.capsuleGap}px`,
-        height: `${nav.capsuleHeight}px`,
-      }}
+      style={{ top: `${nav.statusBarHeight + nav.capsuleGap}px` }}
     >
       <View
-        className="profile__header-action"
+        className="profile__header-action profile__header-action--scan"
         aria-role="button"
         aria-label="打开扫码"
         onClick={() => void Taro.navigateTo({ url: scanPageUrl('scan') })}
@@ -436,12 +442,13 @@ export default function Profile() {
         <Image className="profile__header-action-ic" src={ICONS.scanBrand} mode="aspectFit" />
       </View>
       <View
-        className="profile__header-action profile__header-action--title"
+        className="profile__header-action profile__header-action--entry"
         aria-role="button"
         aria-label="打开我的主页"
         onClick={openMyProfile}
       >
         <Text className="profile__header-title">广应科校园名片</Text>
+        <Image className="profile__header-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
       </View>
     </View>
   ) : null

@@ -264,6 +264,30 @@ export const Canvas = (props: BaseProps) => {
   return createElement('div', { className, 'data-canvas': '', style: normalizeStyle(style) })
 }
 
+/**
+ * PageContainer：真机上的「假页」容器（半屏弹层），预览里只做显隐 ——
+ * `show` 为真时把 children 渲染成全屏浮层，为假时渲染 null。
+ * 预览不做转场动画，也不处理返回键拦截（那是小程序容器行为，浏览器没有对应物）。
+ */
+export const PageContainer = (props: BaseProps) => {
+  const { children, show, className, style, zIndex } = props
+  if (!show) return null
+  return createElement(
+    'div',
+    {
+      className: className ? `pc ${className}` : 'pc',
+      'data-page-container': '',
+      style: {
+        position: 'absolute',
+        inset: 0,
+        zIndex: typeof zIndex === 'number' ? zIndex : 100,
+        ...normalizeStyle(style),
+      },
+    },
+    children as ReactNode,
+  )
+}
+
 /* --------------------------------------------------------------- Taro API */
 
 type Router = { path: string; params: Record<string, string> }
