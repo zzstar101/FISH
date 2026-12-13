@@ -11,6 +11,38 @@ export const INVITE_PAGE = '/pkg-growth/pages/invite/index'
 /** 首页分享卡片落地参数名：`pages/home/index?inv=XXXXXXXX` */
 export const INVITE_QUERY_KEY = 'inv'
 
+/** 一次「进入参数」里的邀请入口；`raw` 原样保留，作为去重键 */
+export interface InviteEntry {
+  raw: string
+  /** 规范化后的邀请码；非法时为 `null`（调用方负责提示一次） */
+  code: string | null
+}
+
+/**
+ * 从进入参数里取邀请入口，并按原始值去重。
+ *
+ * 首页是 tab 页：冷启动走 `useLoad`、热启动只走 `useDidShow`，两条路都会把 `inv`
+ * 交进来；而且 `useDidShow` 每次切回首页都会再读一次 `getEnterOptionsSync()`，
+ * 拿到的仍是上一次热启动的参数。`lastRaw` 由调用方持有，与当前值相同就返回
+ * `null`，保证同一次进入只处理一次（弹层不重复弹、无效码不重复 toast）。
+ */
+export function pickInviteEntry(raw: unknown, lastRaw: string | null): InviteEntry | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  if (raw === lastRaw) return null
+  return { raw, code: normalizeInviteParam(raw) }
+}
+
+/**
+ * 回到邀请页时是否需要重拉。
+ *
+ * 校园认证成功后 `applyVerification` 会就地更新 auth store，但页面里的
+ * `summary` 还是认证前拉的 —— 两个口径不一致就重拉一次；一致时不动，
+ * 避免每次从别的页面返回都多打一轮请求。
+ */
+export function needsInviteReload(canInvite: boolean, verified: boolean): boolean {
+  return canInvite !== verified
+}
+
 /**
  * 把 URL / 剪贴板里的原始值收成合法邀请码。
  *

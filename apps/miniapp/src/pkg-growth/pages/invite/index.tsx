@@ -4,7 +4,7 @@ import type {
   MyInviteSummaryResponse,
 } from '@fish/contracts/invitations/schema'
 import { Button, Image, Input, Text, View } from '@tarojs/components'
-import Taro, { usePullDownRefresh, useShareAppMessage } from '@tarojs/taro'
+import Taro, { useDidShow, usePullDownRefresh, useShareAppMessage } from '@tarojs/taro'
 import { useCallback, useEffect, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import { BRAND } from '@/assets/brand'
@@ -17,6 +17,7 @@ import {
   inviteCodeDisplay,
   inviteErrorMessage,
   inviteStatusLabel,
+  needsInviteReload,
   normalizeInviteParam,
   sanitizeInviteCodeInput,
 } from '@/lib/invite'
@@ -90,6 +91,16 @@ export default function InvitePage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  /*
+    从校园认证页返回：`applyVerification` 已经把 store 的 `authStatus` 改成 VERIFIED，
+    但本页的 `summary` 还是认证前拉的。两个口径不一致就重拉一次；一致时不动，
+    避免每次从别的页面返回都多打一轮请求。
+  */
+  useDidShow(() => {
+    if (!summary) return
+    if (needsInviteReload(summary.canInvite, verified)) void load()
+  })
 
   usePullDownRefresh(() => {
     void load().finally(() => Taro.stopPullDownRefresh())
@@ -165,10 +176,14 @@ export default function InvitePage() {
           <Text className="invite-manual__hint">输入对方分享的 8 位邀请码，直接绑定邀请人</Text>
         </View>
         <View className="invite-manual__field">
+          {/*
+            上限放宽到 16：粘贴「K7M3 9QX2」时不能先被 maxlength 截成 7 位；
+            真正的 8 位上限由 `sanitizeInviteCodeInput` 在 onInput 里兜底。
+          */}
           <Input
             className="invite-manual__input"
             value={manualCode}
-            maxlength={8}
+            maxlength={16}
             placeholder="例如 K7M3 9QX2"
             confirmType="done"
             onInput={(event) => setManualCode(sanitizeInviteCodeInput(event.detail.value))}

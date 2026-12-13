@@ -32,7 +32,7 @@ import {
   useFeedImpressions,
 } from '@/features/recommendation/use-impressions'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
-import { INVITE_QUERY_KEY, normalizeInviteParam } from '@/lib/invite'
+import { INVITE_QUERY_KEY, pickInviteEntry } from '@/lib/invite'
 import { clearPendingInvite, peekPendingInvite } from '@/lib/invite-pending'
 import { categoryLabel, conditionLabel, HOME_CATEGORIES } from '@/lib/listing-labels'
 import { formatYuan } from '@/lib/money'
@@ -101,6 +101,8 @@ export default function Home() {
   const [inviteCode, setInviteCode] = useState('')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [pendingInvite, setPendingInvite] = useState<string | null>(() => peekPendingInvite())
+  /** 上一次已处理的原始 `inv`：冷启动（useLoad）与热启动（useDidShow）两条路共用 */
+  const lastInviteEntryRef = useRef<string | null>(null)
   const [items, setItems] = useState<MockListing[]>([])
   const [heroListings, setHeroListings] = useState<readonly MockListing[]>([])
   /**
@@ -516,15 +518,15 @@ export default function Home() {
 
   const handleInviteEntry = useCallback(
     (raw: unknown) => {
-      const code = normalizeInviteParam(raw)
-      if (!code) {
-        if (typeof raw === 'string' && raw.trim()) {
-          void Taro.showToast({ title: '邀请码无效', icon: 'none' })
-        }
+      const entry = pickInviteEntry(raw, lastInviteEntryRef.current)
+      if (!entry) return
+      lastInviteEntryRef.current = entry.raw
+      if (!entry.code) {
+        void Taro.showToast({ title: '邀请码无效', icon: 'none' })
         return
       }
       // 匿名也先看邀请人：弹层里的「收下通行证」才要求登录（由弹层自己把码暂存）
-      openInvite(code)
+      openInvite(entry.code)
     },
     [openInvite],
   )
@@ -561,11 +563,19 @@ export default function Home() {
     unsubscribeSessionRef.current = onSessionChanged(() => resetRef.current())
     // `load()` 会先把 `next` 的快照上屏（#631），网络回来再原地替换；没有快照就是骨架屏
     void load('ALL')
-    // 冷启动/热启动都可能带着邀请参数进首页；tab 页的 useLoad 只在首次挂载时跑一次
+    // 冷启动带着邀请参数进首页；热启动不会再走 useLoad，由下面的 useDidShow 补读
     handleInviteEntry(options?.[INVITE_QUERY_KEY])
   })
 
   useDidShow(() => {
+    /*
+      热启动补读：App 在后台时点分享卡片 `/pages/home/index?inv=CODE` 进来，tab 页的
+      `onLoad` 不会再触发，只有 `onShow`。`getEnterOptionsSync()` 返回的是本次启动 /
+      进入的参数，热启动时就是分享卡片那一份。
+      与 `useLoad` 共用 `lastInviteEntryRef`：切 Tab 回首页时读到的是同一份参数，
+      不会重复弹层 / 重复 toast。
+    */
+    handleInviteEntry(Taro.getEnterOptionsSync().query?.[INVITE_QUERY_KEY])
     // 登录回来时接着上次的邀请：pending 在登录页跳转前已落盘
     const storedInvite = peekPendingInvite()
     if (storedInvite) setPendingInvite(storedInvite)
