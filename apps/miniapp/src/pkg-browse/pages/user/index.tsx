@@ -398,7 +398,7 @@ export default function UserHome() {
    * 位置。不补偿就会漏掉「先在骨架屏上滚了一段、数据随后才到」这一档：那时视口坐标比
    * 内容坐标小一整个 `scrollTop`，算出的阈值偏小，标题会在昵称还看得见时就冒出来。
    *
-   * **量的节点是身份区里最低的那一行**：签名行 `#uhome-psign` / 头像行 `#uhome-profile` /
+   * **量的节点是身份区里最低的那一行**：名片卡 `#uhome-idcard`（身份行 + 下沿等级 / 信用条都在卡内，卡底边就是最低边）/ 签名行 `#uhome-psign` /
    * 本人态提示行 `#uhome-selfnote`（#578，只在 `isSelf` 渲染），三者 rect 底边取 max。
    * 与稿 `syncNav` 同一口径（`p = $('psign'); if (!p || !p.offsetHeight) p = $('profile')`），
    * 只是稿里没有提示行这一档 —— 稿的判据是「身份块整行滚干净才补标题」，所以谁最低就量谁
@@ -406,7 +406,7 @@ export default function UserHome() {
    *
    * 量不到（节点未上屏 / 选择器失效）时兜底 `IDENTITY_FALLBACK`：与 home 页的 `pinAt`
    * 兜底同理 —— 不给兜底会变成「标题永远不出现」，给个偏大的估计值最多让标题晚一点
-   * 淡入（页头真实高度 ≈ 导航条 91 + 身份区上边距 152 + 头像行 83 + 签名行 ≈ 40，
+   * 淡入（页头真实高度 ≈ 导航条 91 + 身份区上边距 152 + 名片卡 ≈ 120 + 签名行 ≈ 40，
    * 按设备 px 约 320+）。
    *
    * 量完**就地重算标题态**：长签名展开 / 收起会改变身份区高度（实测折叠 20px → 展开
@@ -419,7 +419,7 @@ export default function UserHome() {
       Taro.createSelectorQuery()
         .select('#uhome-psign')
         .boundingClientRect()
-        .select('#uhome-profile')
+        .select('#uhome-idcard')
         .boundingClientRect()
         .select('#uhome-selfnote')
         .boundingClientRect()
@@ -432,10 +432,10 @@ export default function UserHome() {
               return undefined
             return { top, height }
           }
-          // 三个节点里取**最低**那行的底边：签名行缺失时退回头像行，但本人态多出来的
-          // 提示行（#578）比头像行还低 —— 只退到头像行会让阈值少 22（行距）+ 88（行高）
+          // 三个节点里取**最低**那行的底边：签名行缺失时退回名片卡底边，但本人态多出来的
+          // 提示行（#578）比卡片还低 —— 只退到卡片会让阈值少 22（行距）+ 88（行高）
           // = 110 设计 px，提示行还在屏上时居中标题就淡入了。他人主页没有提示行，
-          // `pick(2)` 自然是 undefined，max 退化成稿里的「签名行 ?? 头像行」。
+          // `pick(2)` 自然是 undefined，max 退化成稿里的「签名行 ?? 名片卡」。
           const bottoms = [pick(0), pick(1), pick(2)]
             .filter((r): r is { top: number; height: number } => r !== undefined)
             .map((r) => r.top + r.height)
@@ -944,8 +944,8 @@ export default function UserHome() {
           <View className="uhome__headblock">
             {profile ? (
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__idcard">
-                  <View className="uhome__profile" id="uhome-profile">
+                <View className="uhome__idcard" id="uhome-idcard">
+                  <View className="uhome__profile">
                     {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
                       有图就渲染真图；没有图渲统一默认头像（#618），不再拿昵称首字顶替。 */}
                     <UserAvatar
@@ -1074,7 +1074,7 @@ export default function UserHome() {
                     一眼先读到结论。
                     整行可点（88px = 44pt 触摸高度，见 scss），不做成 tiny 链接。
                     `id` 参与滚动联动的身份区测量：无签名时它是身份区最低的一行，
-                    `measureIdentity()` 取三行底边的 max（见该函数注释）。 */}
+                    `measureIdentity()` 取名片卡 / 签名行 / 提示行三处底边的 max（见该函数注释）。 */}
                 {isSelf ? (
                   <View
                     id="uhome-selfnote"
@@ -1202,8 +1202,8 @@ export default function UserHome() {
                 {/* 骨架也套同一张名片卡（`.uhome__idcard` + 28px 内边距 + 下沿等级条占位）：
                   数据态的头像行坐在这张卡里，骨架若不套卡，数据一到头像会往下挪 28px、
                   下面的签名 / 统计卡整块跳一次。等级条占位同高同底色，避免它插进来时再跳。 */}
-                <View className="uhome__idcard">
-                  <View className="uhome__profile" id="uhome-profile">
+                <View className="uhome__idcard" id="uhome-idcard">
+                  <View className="uhome__profile">
                     <View className="uhome__skel-disc" />
                     <View className="uhome__skel-col">
                       <View className="uhome__skel-bar" style={{ width: '60%' }} />
