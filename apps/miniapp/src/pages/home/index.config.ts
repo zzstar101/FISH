@@ -2,9 +2,8 @@ export default definePageConfig({
   navigationStyle: 'custom',
   navigationBarTitleText: '首页',
   backgroundColor: '#F7FAFF',
-  enablePullDownRefresh: true,
-  // 页面底色是近白的 #F7FAFF：'light' 会把原生加载点画成白色 → 看起来像「没有刷新」，
-  // 必须用深色才可见。
-  backgroundTextStyle: 'dark',
+  // 下拉由页面自管的「内容层跟手下移 + 三点波动」接管（见 index.tsx onHomeTouch*），
+  // 关掉原生下拉，避免整页（含 fixed 顶栏）被系统一起拖走、与自定义视觉打架。
+  enablePullDownRefresh: false,
   enableShareAppMessage: true,
 })
