@@ -766,17 +766,19 @@ export default function Home() {
   const pullRawRef = useRef(0)
   /** 页面是否在顶部（下拉只允许在此刻接管） */
   const atTopRef = useRef(true)
-  /** 刷新时刷新带的固定高度（px），也是回弹起点 */
-  const PULL_TRIGGER = 48
   /**
-   * 触发刷新的**手指原始位移**阈值（px）。视觉位移经过 0.5 阻尼，若也拿阻尼后的值判，
-   * 用户得把手指拉 110px+ 才触发（原生大约 50–60px），会出现「看到三点但没刷新」。
+   * 触发刷新的**手指原始位移**阈值（px）。按手指原始位移判，阻尼只影响观感。
+   * 44 对齐微信原生（约 45px）—— 原来的 60 要拉得更用力才触发，手感偏「紧」。
    */
-  const PULL_TRIGGER_RAW = 60
-  /** 下拉位移上限（px），阻尼后不会无限拉长 */
-  const PULL_MAX = 96
-  /** 阻尼：手指位移按比例映射到内容位移，手感更有「阻力」 */
-  const PULL_RESISTANCE = 0.5
+  const PULL_TRIGGER_RAW = 44
+  /** 下拉位移上限（px）：橡胶带曲线的渐近线，越拉越沉但不是硬截断 */
+  const PULL_MAX = 140
+  /**
+   * 橡胶带曲线：内容位移 = PULL_MAX × (1 − e^(−raw / PULL_MAX))。
+   * 起手约 0.85:1 跟手（比线性 0.5 阻尼轻近一半），越往后阻尼越大、自然收住。
+   * 原来的线性阻尼是「一直等比例费劲」，这正是用户说的「像弹簧绷着、很难下拉」。
+   */
+  const rubberBand = (raw: number) => PULL_MAX * (1 - Math.exp(-raw / PULL_MAX))
   /** 刷新态最短展示时长（ms）：请求再快也让三点转够一会儿，避免「闪一下什么都没有」 */
   const REFRESH_MIN_MS = 450
   /**
@@ -849,13 +851,14 @@ export default function Home() {
       return
     }
     pullRawRef.current = Math.max(pullRawRef.current, delta)
-    setPullDistance(Math.min(delta * PULL_RESISTANCE, PULL_MAX))
+    // 取整再写：位移是 px，小数位只会白多渲染几帧（页面很重，掉帧会显得「卡且硬」）
+    setPullDistance(Math.round(rubberBand(delta)))
     // 越过阈值立即触发（与微信原生在下拉过程中就触发一致）——不依赖松手的 touchend：
     // 模拟器/部分机型松手不一定派发 touchend，只有 move 是可靠的。
+    // 这里**不回写位移**：抢行把高度改成固定值会「往回跳一下」，正是生硬感的来源之一。
     if (!refreshingRef.current && pullRawRef.current >= PULL_TRIGGER_RAW) {
       pullStartRef.current = null
       setPullActive(false)
-      setPullDistance(PULL_TRIGGER)
       void runHomeRefresh()
     }
   }
@@ -878,8 +881,7 @@ export default function Home() {
     const raw = Math.max(pullRawRef.current, endRaw)
     // 阈值按**手指原始位移**判：阻尼只影响观感，不该把触发门槛一起翻倍
     if (raw >= PULL_TRIGGER_RAW) {
-      // 停在固定高度等刷新结束，视觉上「先挡住、再回落」
-      setPullDistance(PULL_TRIGGER)
+      // 就地停在当前高度等刷新结束（不再拉到固定高度再弹），回弹交给 CSS transition
       void runHomeRefresh()
     } else {
       setPullDistance(0)
@@ -1173,7 +1175,7 @@ export default function Home() {
           pullDistance > 0
             ? {
                 transform: `translateY(${pullDistance}px)`,
-                transition: pullActive ? 'none' : 'transform 0.28s cubic-bezier(0.33, 1, 0.68, 1)',
+                transition: pullActive ? 'none' : 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)',
               }
             : undefined
         }

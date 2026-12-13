@@ -32,10 +32,13 @@ describe('首页自管下拉刷新接线', () => {
     expect(tsx).toContain('className="home__sheet"')
     expect(tsx).toContain('translateY(')
     expect(tsx).toContain('pullDistance')
-    // 松手阈值 / 上限 / 阻尼三件套
+    // 阈值 / 上限 / 手感曲线三件套
     expect(tsx).toContain('PULL_TRIGGER')
     expect(tsx).toContain('PULL_MAX')
-    expect(tsx).toContain('PULL_RESISTANCE')
+    // 手感走橡胶带曲线（起手跟手、越拉越沉），不是等比例线性阻尼
+    expect(tsx).toContain('rubberBand')
+    expect(tsx).toContain('Math.exp(-raw / PULL_MAX)')
+    expect(tsx).not.toContain('PULL_RESISTANCE')
     // 阈值必须按手指原始位移判（阻尼会把观感位移砍半，不能拿来卡触发）
     expect(tsx).toContain('PULL_TRIGGER_RAW')
     expect(tsx).toContain('pullRawRef')
