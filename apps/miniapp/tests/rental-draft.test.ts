@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { applyRentalDraft } from '../src/pkg-rental/pages/rental-publish/form'
+import { applyRentalDraft } from '../src/features/rental/publish/form'
 
 describe('出租页 AI 识别回填（只填空字段）', () => {
   test('空表单：标题/描述/成色都填', () => {
