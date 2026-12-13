@@ -1307,23 +1307,6 @@ export default function Home() {
           ) : null}
         </View>
 
-        {/* 流内分类栏滚出视口后，由同一套分类的吸顶条接管。 */}
-        <View
-          className={`home__catnav${catsPinned ? ' is-pinned' : ''}`}
-          style={{ top: `${navHeight}px` }}
-        >
-          <ScrollView
-            className="home__catnav-scroll"
-            scrollX
-            enableFlex
-            scrollIntoView={catsPinned ? undefined : `home__catnav-item-${categoryAnchor}`}
-          >
-            <View className="home__catnav-inner">
-              {renderCategoryItems('home__catnav-item', 'home__catnav-label')}
-            </View>
-          </ScrollView>
-        </View>
-
         <View className={`home__grid ${tabContentClass}`}>
           {channel === 'RENTAL' ? (
             <RentalGridSection rental={rental} />
@@ -1375,6 +1358,28 @@ export default function Home() {
             </View>
           )}
         </View>
+      </View>
+
+      {/*
+        流内分类栏滚出视口后，由同一套分类的吸顶条接管。
+        **必须留在 `.home__sheet` 之外**：它是 `position: fixed`，而 sheet 在下拉时会挂
+        `transform`。transform 祖先会把 fixed 后代的包含块改成自己 —— 分类栏就跟着内容滚走，
+        表现正是「下滑到底本该吸顶的分类栏不出现、回顶时闪一下」。
+      */}
+      <View
+        className={`home__catnav${catsPinned ? ' is-pinned' : ''}`}
+        style={{ top: `${navHeight}px` }}
+      >
+        <ScrollView
+          className="home__catnav-scroll"
+          scrollX
+          enableFlex
+          scrollIntoView={catsPinned ? undefined : `home__catnav-item-${categoryAnchor}`}
+        >
+          <View className="home__catnav-inner">
+            {renderCategoryItems('home__catnav-item', 'home__catnav-label')}
+          </View>
+        </ScrollView>
       </View>
 
       {/* 回到顶部：Tab 页抬到底栏上方 */}

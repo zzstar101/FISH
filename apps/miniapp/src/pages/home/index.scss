@@ -981,9 +981,16 @@ $home-catnav-height: 96px;
  *
  * 关键在层级：背板 `z-index: 34` 压在顶栏（40）**下面**，于是磨砂顶栏是「隔着玻璃看
  * 同一块蓝」而不是「盖在页面渐变上」—— 玻璃底色与下方背板同源，接缝自然消失。
+ *
+ * 这里**只能放一个空壳、不能写 `will-change: transform`**：任何 `transform` /
+ * `will-change: transform` 都会让这个元素成为 `position: fixed` 后代的包含块。
+ * 吸顶分类栏 `.home__catnav` 就是 fixed，一旦被罩进来，它的 `top` 变成相对本层算、
+ * 随页面一起滚走——表现就是「下滑到下面，本该吸顶的分类栏不出现，回顶时闪一下」。
+ * 位移只在 `pullDistance > 0` 时由行内 style 挂上，拉的时候分类栏本就不该显示
+ * （下拉只在 scrollTop≈0 时接管），所以不需要预置任何 transform 相关的属性。
  */
 .home__sheet {
-  will-change: transform;
+  /* 故意留空：见上面的注释，这里不能有任何会让本层成为包含块的声明 */
 }
 
 .home__pull-bg {
