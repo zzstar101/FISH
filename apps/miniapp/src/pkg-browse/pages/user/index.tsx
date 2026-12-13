@@ -944,8 +944,8 @@ export default function UserHome() {
           <View className="uhome__headblock">
             {profile ? (
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__card" id="uhome-profile">
-                  <View className="uhome__profile">
+                <View className="uhome__idcard">
+                  <View className="uhome__profile" id="uhome-profile">
                     {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
                       有图就渲染真图；没有图渲统一默认头像（#618），不再拿昵称首字顶替。 */}
                     <UserAvatar
@@ -1031,13 +1031,13 @@ export default function UserHome() {
                     ) : null}
                   </View>
 
-                  {/* 等级 / 信用条：从昵称列（`.uhome__pinfo`）里拿出来，独占一整行、全宽 ——
-                    原先它挂在昵称列里，宽度吃的是「昵称列剩余的横向空间」：本人态被拉成一条
-                    从名字右侧横到页面右缘的长条，他人态又被最右侧的关注钮挤成左侧一小块，
-                    两边留白不对称，整个页头看起来像自动布局硬撑出来的空框。挪成与统计卡
-                    同宽（同 `--r-card` 圆角）的独立区块后，头像行 / 等级条 / 统计卡三条
-                    左缘都落在同一根竖线上，内部改成「左等级 + 右信用」的横向对拉，不再
-                    有一段被稀释的空区。 */}
+                  {/* 等级 / 信用条：名片卡的**下沿整条**，不再是页头里另起的一块。
+                    原先它挂在昵称列（`.uhome__pinfo`）里，宽度吃的是「昵称列剩余的横向
+                    空间」：本人态被拉成一条从名字右侧横到页面右缘的长条，他人态又被最右侧
+                    的关注钮挤成左侧一小块，两边留白不对称，页头读起来像自动布局硬撑出来的
+                    空框。现在它与身份行同属 `.uhome__idcard` 这张卡：靠 `margin: 24px -28px
+                    -28px` 吃掉卡片内边距贴到左 / 右 / 下三边，圆角交给卡片 `overflow:hidden`
+                    裁，内部仍是「左等级 + 右信用」两端对拉。 */}
                   {profile.pass ? (
                     <View
                       className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
@@ -1199,17 +1199,26 @@ export default function UserHome() {
                   （见 `signatureText` 的说明）。
                   id 与数据态同一套：loading 期也要参与「身份块滚干净了没」的测量。 */
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__profile" id="uhome-profile">
-                  <View className="uhome__skel-disc" />
-                  <View className="uhome__skel-col">
-                    <View className="uhome__skel-bar" style={{ width: '60%' }} />
-                    <View
-                      className="uhome__skel-bar uhome__skel-bar--sm"
-                      style={{ width: '42%' }}
-                    />
+                {/* 骨架也套同一张名片卡（`.uhome__idcard` + 28px 内边距 + 下沿等级条占位）：
+                  数据态的头像行坐在这张卡里，骨架若不套卡，数据一到头像会往下挪 28px、
+                  下面的签名 / 统计卡整块跳一次。等级条占位同高同底色，避免它插进来时再跳。 */}
+                <View className="uhome__idcard">
+                  <View className="uhome__profile" id="uhome-profile">
+                    <View className="uhome__skel-disc" />
+                    <View className="uhome__skel-col">
+                      <View className="uhome__skel-bar" style={{ width: '60%' }} />
+                      <View
+                        className="uhome__skel-bar uhome__skel-bar--sm"
+                        style={{ width: '42%' }}
+                      />
+                    </View>
+                    {/* 关注钮占位：与 `.uhome__follow` 同高、同圆角，宽度取「已关注 + check」那一档 */}
+                    {canFollow ? <View className="uhome__follow-skel" /> : null}
                   </View>
-                  {/* 关注钮占位：与 `.uhome__follow` 同高、同圆角，宽度取「已关注 + check」那一档 */}
-                  {canFollow ? <View className="uhome__follow-skel" /> : null}
+                  <View className="uhome__pass uhome__pass--skel">
+                    <View className="uhome__skel-bar" style={{ width: '38%' }} />
+                    <View className="uhome__skel-bar uhome__skel-bar--sm" style={{ width: '30%' }} />
+                  </View>
                 </View>
                 {isDemoUser ? (
                   <View className="uhome__psign" id="uhome-psign">
