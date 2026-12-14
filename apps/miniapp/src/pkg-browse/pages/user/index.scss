@@ -58,6 +58,22 @@
   /* 背板底色去掉后这圈空投影只剩盒边，一并去掉 */
 }
 
+/* 页头名片卡：身份行 + 等级 / 信用条收进同一张卡。
+   两张分离的玻璃条会让页头读成「一堆浮块」；合并后头像、昵称、UID、在线态与
+   等级 / 信用是同一张卡的两个分区，页头左缘只剩一条竖线。
+   类名刻意不叫 `.uhome__card`：那是本页「商品卡」的类名（见下方 `商品卡` 分节，
+   `@include card(36px)`），同名会让商品卡吃到这里的 28px 内边距、也会让这里的
+   玻璃底与白描边被商品卡的 `--surface` / `--border` 覆盖。 */
+.uhome__idcard {
+  padding: 28px;
+  border-radius: var(--r-card);
+  background: rgba(255, 255, 255, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  box-shadow: var(--shadow-card);
+  /* 等级条左右下贴边（负 margin 吃掉卡片内边距），圆角交给这里裁 */
+  overflow: hidden;
+}
+
 .uhome__profile {
   display: flex;
   align-items: center;
@@ -328,6 +344,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+  /* 每格 88px（44pt）是这一行的高度基准：
+     · 数据态给「在售 / 卖出」两格撑出触控高度（整格就是入口）；
+     · 「好评率」那格内容只有 40+8+22≈70px，靠 `align-items: stretch` 拉到同高；
+     · 骨架态没有文字可撑，只有两条 24/20px 的 skel-bar，不写在这里统计卡就比
+       数据态矮 38rpx（实测骨架 108rpx vs 数据 144rpx），数据一到整块往下长一截。 */
+  min-height: 88px;
 }
 
 /* 分隔线画在中间两项的左侧，避免给每项加边框导致首尾多一条 */
@@ -347,11 +369,9 @@
   color: var(--muted-2);
 }
 
-/* 可点的两格（#581）：整格就是入口，触控高度按 44pt 换算成设计值 88px
-   （同一句换算见 `components/legal-doc/index.scss`）；内容由基类居中 */
-.uhome__stat--link {
-  min-height: 88px;
-}
+/* 可点的两格（#581）：整格就是入口。触控高度 88px（44pt）来自上面的基类
+   （同一句换算见 `components/legal-doc/index.scss`）；这里只留语义标记，
+   测试按这个类名找可点格，样式不重复写。 */
 
 /* 按压反馈（`hoverClass`）：只挂在可点的两格上，「好评率」那格没有 */
 .uhome__stat--tap {
@@ -810,18 +830,41 @@
 }
 
 .uhome__pass {
-  @include surface-glass;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  width: 100%;
+  /* 卡片下沿整条：左「等级」右「信用」两端对拉 */
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
   box-sizing: border-box;
-  padding: 16px 20px;
-  margin-top: 14px;
+  margin: 24px -28px -28px;
+  padding: 20px 28px;
+  border-top: 2px solid rgba(23, 35, 61, 0.06);
+  background: rgba(37, 99, 235, 0.05);
   color: var(--ink);
   font-size: var(--fs-2xs);
   line-height: 1.5;
+}
+
+.uhome__pass-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.uhome__pass-meta {
+  flex: 0 0 auto;
+  font-size: var(--fs-xs);
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+/* 加载态的下沿条占位：与真实等级条**等高**（devtools 实测数据态 41.7px ≈ 84rpx = 正文
+   20rpx × 1.5 行高 + 上下各 20rpx 内边距 + 2rpx 上边框）；骨架里只有两条 skel-bar
+   撑不到这么高，所以钉在 84px。数据到达时占位换成真条、高度不变，下面的签名 /
+   统计卡不会再跳一次。改真条字号或内边距时这里要跟着改，验收口径就是 41.7px。 */
+.uhome__pass--skel {
+  min-height: 84px;
 }
 
 .uhome__pass--lv3 {
@@ -852,6 +895,7 @@
 
 .uhome__pass-title {
   font-weight: 700;
+  font-size: 28px;
 }
 
 .uhome__pass--lv3 .uhome__pass-title {
@@ -865,7 +909,7 @@
 }
 
 .uhome__featured {
-  align-self: flex-start;
+  align-self: center;
   padding: 0 12px;
   border: 2px solid var(--gold-border);
   border-radius: var(--r-pill);

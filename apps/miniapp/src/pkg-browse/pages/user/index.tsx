@@ -398,7 +398,7 @@ export default function UserHome() {
    * 位置。不补偿就会漏掉「先在骨架屏上滚了一段、数据随后才到」这一档：那时视口坐标比
    * 内容坐标小一整个 `scrollTop`，算出的阈值偏小，标题会在昵称还看得见时就冒出来。
    *
-   * **量的节点是身份区里最低的那一行**：签名行 `#uhome-psign` / 头像行 `#uhome-profile` /
+   * **量的节点是身份区里最低的那一行**：名片卡 `#uhome-idcard`（身份行 + 下沿等级 / 信用条都在卡内，卡底边就是最低边）/ 签名行 `#uhome-psign` /
    * 本人态提示行 `#uhome-selfnote`（#578，只在 `isSelf` 渲染），三者 rect 底边取 max。
    * 与稿 `syncNav` 同一口径（`p = $('psign'); if (!p || !p.offsetHeight) p = $('profile')`），
    * 只是稿里没有提示行这一档 —— 稿的判据是「身份块整行滚干净才补标题」，所以谁最低就量谁
@@ -406,7 +406,7 @@ export default function UserHome() {
    *
    * 量不到（节点未上屏 / 选择器失效）时兜底 `IDENTITY_FALLBACK`：与 home 页的 `pinAt`
    * 兜底同理 —— 不给兜底会变成「标题永远不出现」，给个偏大的估计值最多让标题晚一点
-   * 淡入（页头真实高度 ≈ 导航条 91 + 身份区上边距 152 + 头像行 83 + 签名行 ≈ 40，
+   * 淡入（页头真实高度 ≈ 导航条 91 + 身份区上边距 152 + 名片卡 ≈ 120 + 签名行 ≈ 40，
    * 按设备 px 约 320+）。
    *
    * 量完**就地重算标题态**：长签名展开 / 收起会改变身份区高度（实测折叠 20px → 展开
@@ -419,7 +419,7 @@ export default function UserHome() {
       Taro.createSelectorQuery()
         .select('#uhome-psign')
         .boundingClientRect()
-        .select('#uhome-profile')
+        .select('#uhome-idcard')
         .boundingClientRect()
         .select('#uhome-selfnote')
         .boundingClientRect()
@@ -432,10 +432,10 @@ export default function UserHome() {
               return undefined
             return { top, height }
           }
-          // 三个节点里取**最低**那行的底边：签名行缺失时退回头像行，但本人态多出来的
-          // 提示行（#578）比头像行还低 —— 只退到头像行会让阈值少 22（行距）+ 88（行高）
+          // 三个节点里取**最低**那行的底边：签名行缺失时退回名片卡底边，但本人态多出来的
+          // 提示行（#578）比卡片还低 —— 只退到卡片会让阈值少 22（行距）+ 88（行高）
           // = 110 设计 px，提示行还在屏上时居中标题就淡入了。他人主页没有提示行，
-          // `pick(2)` 自然是 undefined，max 退化成稿里的「签名行 ?? 头像行」。
+          // `pick(2)` 自然是 undefined，max 退化成稿里的「签名行 ?? 名片卡」。
           const bottoms = [pick(0), pick(1), pick(2)]
             .filter((r): r is { top: number; height: number } => r !== undefined)
             .map((r) => r.top + r.height)
@@ -944,104 +944,120 @@ export default function UserHome() {
           <View className="uhome__headblock">
             {profile ? (
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__profile" id="uhome-profile">
-                  {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
+                <View className="uhome__idcard" id="uhome-idcard">
+                  <View className="uhome__profile">
+                    {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
                       有图就渲染真图；没有图渲统一默认头像（#618），不再拿昵称首字顶替。 */}
-                  <UserAvatar
-                    className="uhome__avatar"
-                    src={profile.avatarUrl}
-                    frame={profile.pass?.avatarFrame}
-                    frameSize="full"
-                  />
-                  <View className="uhome__pinfo">
-                    <View className="uhome__nameRow">
-                      <Text className="uhome__pname">{profile.nickname}</Text>
-                      {/* 徽章只在 VERIFIED 时渲染：未认证不占位、不留白。
+                    <UserAvatar
+                      className="uhome__avatar"
+                      src={profile.avatarUrl}
+                      frame={profile.pass?.avatarFrame}
+                      frameSize="full"
+                    />
+                    <View className="uhome__pinfo">
+                      <View className="uhome__nameRow">
+                        <Text className="uhome__pname">{profile.nickname}</Text>
+                        {/* 徽章只在 VERIFIED 时渲染：未认证不占位、不留白。
                           #563 起这里只放横向整图（BADGE.verified，61×24）—— 原先的「浅强调胶囊 +
                           小勾 + 「已认证」文案」外壳撤掉了，因为整图自带「认证」字样，再套胶囊底
                           与描边就是两层装饰。别补回外壳类名或文案（契约测试有否定断言）。 */}
-                      {verified ? (
-                        <Image className="uhome__badge-ic" src={BADGE.verified} mode="aspectFit" />
-                      ) : null}
-                    </View>
-                    {/* UID（#703）：昵称 / 认证徽章行的**下一行**，格式严格
+                        {verified ? (
+                          <Image
+                            className="uhome__badge-ic"
+                            src={BADGE.verified}
+                            mode="aspectFit"
+                          />
+                        ) : null}
+                      </View>
+                      {/* UID（#703）：昵称 / 认证徽章行的**下一行**，格式严格
                         `UID 1234567890`（前缀 + 一个空格 + 10 位、不分组），整行可点复制。
                         位置与「我的」页同一层级：昵称（含徽章）之后、在线态 / 签名等其它
                         次级信息之前；`PublicUserProfile.uid` 在公开 DTO 里，匿名访客也看得见。 */}
-                    <View
-                      className="uhome__uid"
-                      aria-role="button"
-                      aria-label={`UID ${profile.uid}，点击复制`}
-                      onClick={() => void copyUid(profile.uid)}
-                    >
-                      <Text className="uhome__uid-tx">UID {profile.uid}</Text>
-                    </View>
-                    {/* 在线态（#359 第五点）：头像右边这一列、昵称 / UID 之后的下一行。绿点 + 文案；
+                      <View
+                        className="uhome__uid"
+                        aria-role="button"
+                        aria-label={`UID ${profile.uid}，点击复制`}
+                        onClick={() => void copyUid(profile.uid)}
+                      >
+                        <Text className="uhome__uid-tx">UID {profile.uid}</Text>
+                      </View>
+                      {/* 在线态（#359 第五点）：头像右边这一列、昵称 / UID 之后的下一行。绿点 + 文案；
                         「多久没上线」由 `presenceView` 折算成「12 分钟前活跃」这类相对时间。
                         「现在」由组件自己订阅；拿不到在线态时它整块不渲染（不画一个假的「离线」）。 */}
-                    <PresenceBadge presence={profile.presence} className="uhome__presence" />
-                    {profile.pass ? (
+                      <PresenceBadge presence={profile.presence} className="uhome__presence" />
+                    </View>
+                    {/* 关注按钮（稿 `.btn-follow`）：**头像行内第三格**，昵称块右侧 ——
+                      稿的 `.profile` 是 `头像 | 昵称块 | 关注钮` 三格 flex，签名不在这一行里。
+                      见上方 `follow` 注释：真实三态，未关注（品牌渐变 + plus）/ 写入中
+                      （转圈 + 禁用）/ 已关注（浅底 + check）。
+                      已登录且非本人主页、但状态还没读到时，用同宽占位顶住这一格（不横跳）。 */}
+                    {followVisible ? (
                       <View
-                        className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
+                        className={`uhome__follow${followOn ? ' uhome__follow--on' : ''}${
+                          followBusyView ? ' uhome__follow--busy' : ''
+                        }`}
+                        onClick={toggleFollow}
                       >
+                        {followOn ? (
+                          <>
+                            <Image
+                              className="uhome__follow-ic"
+                              src={ICONS.checkBrand}
+                              mode="aspectFit"
+                            />
+                            <Text>已关注</Text>
+                          </>
+                        ) : followBusyView ? (
+                          <>
+                            <View className="uhome__follow-spin" />
+                            <Text>关注中</Text>
+                          </>
+                        ) : (
+                          <>
+                            {/* 稿 `.btn-follow` 的图标是 `currentColor` = `--surface`（白），
+                              压在品牌渐变底上。别用 `userAddBrand`：那颗是品牌蓝（`#4285ff`），
+                              蓝压蓝几乎看不见。`plusWhite` 才是白色那颗（sell 页主按钮同款）。 */}
+                            <Image
+                              className="uhome__follow-ic"
+                              src={ICONS.plusWhite}
+                              mode="aspectFit"
+                            />
+                            <Text>关注</Text>
+                          </>
+                        )}
+                      </View>
+                    ) : canFollow ? (
+                      <View className="uhome__follow-skel" />
+                    ) : null}
+                  </View>
+
+                  {/* 等级 / 信用条：名片卡的**下沿整条**，不再是页头里另起的一块。
+                    原先它挂在昵称列（`.uhome__pinfo`）里，宽度吃的是「昵称列剩余的横向
+                    空间」：本人态被拉成一条从名字右侧横到页面右缘的长条，他人态又被最右侧
+                    的关注钮挤成左侧一小块，两边留白不对称，页头读起来像自动布局硬撑出来的
+                    空框。现在它与身份行同属 `.uhome__idcard` 这张卡：靠 `margin: 24px -28px
+                    -28px` 吃掉卡片内边距贴到左 / 右 / 下三边，圆角交给卡片 `overflow:hidden`
+                    裁，内部仍是「左等级 + 右信用」两端对拉。 */}
+                  {profile.pass ? (
+                    <View
+                      className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
+                    >
+                      <View className="uhome__pass-main">
                         <Text className="uhome__pass-title">
                           LV.{profile.pass.tier}{' '}
                           {COSMETIC_CATALOG.find((item) => item.code === profile.pass?.title)?.name}
-                        </Text>
-                        <Text>
-                          {creditLabel[profile.pass.creditLevel]}
-                          {profile.pass.fulfillmentRate === null
-                            ? ''
-                            : ` · 履约 ${profile.pass.fulfillmentRate}%`}
                         </Text>
                         {profile.pass.featuredSeller ? (
                           <Text className="uhome__featured">名仕严选</Text>
                         ) : null}
                       </View>
-                    ) : null}
-                  </View>
-                  {/* 关注按钮（稿 `.btn-follow`）：**头像行内第三格**，昵称块右侧 ——
-                      稿的 `.profile` 是 `头像 | 昵称块 | 关注钮` 三格 flex，签名不在这一行里。
-                      见上方 `follow` 注释：真实三态，未关注（品牌渐变 + plus）/ 写入中
-                      （转圈 + 禁用）/ 已关注（浅底 + check）。
-                      已登录且非本人主页、但状态还没读到时，用同宽占位顶住这一格（不横跳）。 */}
-                  {followVisible ? (
-                    <View
-                      className={`uhome__follow${followOn ? ' uhome__follow--on' : ''}${
-                        followBusyView ? ' uhome__follow--busy' : ''
-                      }`}
-                      onClick={toggleFollow}
-                    >
-                      {followOn ? (
-                        <>
-                          <Image
-                            className="uhome__follow-ic"
-                            src={ICONS.checkBrand}
-                            mode="aspectFit"
-                          />
-                          <Text>已关注</Text>
-                        </>
-                      ) : followBusyView ? (
-                        <>
-                          <View className="uhome__follow-spin" />
-                          <Text>关注中</Text>
-                        </>
-                      ) : (
-                        <>
-                          {/* 稿 `.btn-follow` 的图标是 `currentColor` = `--surface`（白），
-                              压在品牌渐变底上。别用 `userAddBrand`：那颗是品牌蓝（`#4285ff`），
-                              蓝压蓝几乎看不见。`plusWhite` 才是白色那颗（sell 页主按钮同款）。 */}
-                          <Image
-                            className="uhome__follow-ic"
-                            src={ICONS.plusWhite}
-                            mode="aspectFit"
-                          />
-                          <Text>关注</Text>
-                        </>
-                      )}
+                      <Text className="uhome__pass-meta">
+                        {creditLabel[profile.pass.creditLevel]}
+                        {profile.pass.fulfillmentRate === null
+                          ? ''
+                          : ` · 履约 ${profile.pass.fulfillmentRate}%`}
+                      </Text>
                     </View>
-                  ) : canFollow ? (
-                    <View className="uhome__follow-skel" />
                   ) : null}
                 </View>
 
@@ -1058,7 +1074,7 @@ export default function UserHome() {
                     一眼先读到结论。
                     整行可点（88px = 44pt 触摸高度，见 scss），不做成 tiny 链接。
                     `id` 参与滚动联动的身份区测量：无签名时它是身份区最低的一行，
-                    `measureIdentity()` 取三行底边的 max（见该函数注释）。 */}
+                    `measureIdentity()` 取名片卡 / 签名行 / 提示行三处底边的 max（见该函数注释）。 */}
                 {isSelf ? (
                   <View
                     id="uhome-selfnote"
@@ -1183,17 +1199,29 @@ export default function UserHome() {
                   （见 `signatureText` 的说明）。
                   id 与数据态同一套：loading 期也要参与「身份块滚干净了没」的测量。 */
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__profile" id="uhome-profile">
-                  <View className="uhome__skel-disc" />
-                  <View className="uhome__skel-col">
-                    <View className="uhome__skel-bar" style={{ width: '60%' }} />
+                {/* 骨架也套同一张名片卡（`.uhome__idcard` + 28px 内边距 + 下沿等级条占位）：
+                  数据态的头像行坐在这张卡里，骨架若不套卡，数据一到头像会往下挪 28px、
+                  下面的签名 / 统计卡整块跳一次。等级条占位同高同底色，避免它插进来时再跳。 */}
+                <View className="uhome__idcard" id="uhome-idcard">
+                  <View className="uhome__profile">
+                    <View className="uhome__skel-disc" />
+                    <View className="uhome__skel-col">
+                      <View className="uhome__skel-bar" style={{ width: '60%' }} />
+                      <View
+                        className="uhome__skel-bar uhome__skel-bar--sm"
+                        style={{ width: '42%' }}
+                      />
+                    </View>
+                    {/* 关注钮占位：与 `.uhome__follow` 同高、同圆角，宽度取「已关注 + check」那一档 */}
+                    {canFollow ? <View className="uhome__follow-skel" /> : null}
+                  </View>
+                  <View className="uhome__pass uhome__pass--skel">
+                    <View className="uhome__skel-bar" style={{ width: '38%' }} />
                     <View
                       className="uhome__skel-bar uhome__skel-bar--sm"
-                      style={{ width: '42%' }}
+                      style={{ width: '30%' }}
                     />
                   </View>
-                  {/* 关注钮占位：与 `.uhome__follow` 同高、同圆角，宽度取「已关注 + check」那一档 */}
-                  {canFollow ? <View className="uhome__follow-skel" /> : null}
                 </View>
                 {isDemoUser ? (
                   <View className="uhome__psign" id="uhome-psign">
