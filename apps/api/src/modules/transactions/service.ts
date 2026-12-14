@@ -514,12 +514,18 @@ export function createTransactionService({
 
       // content 由本层序列化（契约的唯一出口 systemEventContent），但 transactionId 只有
       // 插入后才存在，因此以回调交给 store，在**同一个事务**里连同交易行一起写入（#40-3）。
-      const result = await store.accept(brief, input.amountCents, (transactionId) =>
-        systemEventContent({
-          type: 'tx.accepted',
-          transactionId: encodePublicId(PUBLIC_ID_PREFIX.transaction, transactionId),
-          amountCents: input.amountCents,
-        }),
+      const result = await store.accept(
+        brief,
+        input.amountCents,
+        (transactionId) =>
+          systemEventContent({
+            type: 'tx.accepted',
+            transactionId: encodePublicId(PUBLIC_ID_PREFIX.transaction, transactionId),
+            amountCents: input.amountCents,
+          }),
+        // #813：同一商品其余待确认会话的收尾消息。买家 A 与买家 B 先后申请时，卖家同意 B
+        // 的这一刻 A 就得到确定答复 —— 不必等卖家再跑一趟拒绝，也不会看到一笔自己赢不了的单。
+        systemEventContent({ type: 'tx.closed' }),
       )
       if (result.kind === 'listing-not-active') {
         // 契约冻结语义：并发输给另一买家 / 商品已非 ACTIVE。重试恢复口径见 routes 注释。
@@ -537,6 +543,10 @@ export function createTransactionService({
 
       // 消息已随交易落库，这里只负责推给在线端（落库失败则根本走不到这一步）。
       onSystemMessage?.({ buyerId: brief.buyerId, sellerId: brief.sellerId }, result.message)
+      // 输掉的买家也在线：各自会话里的 `tx.closed` 同样实时推送，聊天气泡当场变灰。
+      for (const closed of result.closedProposals) {
+        onSystemMessage?.({ buyerId: closed.buyerId, sellerId: brief.sellerId }, closed.message)
+      }
       notify?.({
         userId: brief.buyerId,
         event: 'ACCEPTED',

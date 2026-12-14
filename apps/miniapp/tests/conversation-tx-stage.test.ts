@@ -140,6 +140,29 @@ describe('txStageView —— ② 被拒绝：交给灰胶囊，这块不出', ()
   })
 })
 
+describe('txStageView —— #813 商品被别的买家买走：给一块没有按钮的收尾气泡', () => {
+  test('买家：以前整块不渲染（永远停在「待对方同意」），现在说清「已被别人买下」', () => {
+    const view = txStageView(input({ lastEvent: { type: 'tx.closed' } }))
+    expect(view?.capsule).toBeNull()
+    expect(view?.bubble?.title).toBe('这件商品已被其他买家买下')
+    expect(view?.bubble?.detail).toBe('卖家已与其他买家成交，本次交易关闭')
+    // 没有任何能点的东西：本会话没有交易行，成交的那笔属于别人
+    expect(view?.bubble?.actions).toEqual([])
+  })
+
+  test('卖家：同一句说明，标题改成「已与另一位买家成交」', () => {
+    const view = txStageView(input({ role: 'seller', lastEvent: { type: 'tx.closed' } }))
+    expect(view?.bubble?.title).toBe('已与另一位买家成交')
+  })
+
+  test('已取消的历史交易行不盖住 tx.closed：气泡仍按「被别人买下」陈述', () => {
+    const view = txStageView(
+      input({ tx: tx({ status: 'CANCELLED' }), lastEvent: { type: 'tx.closed' } }),
+    )
+    expect(view?.bubble?.title).toBe('这件商品已被其他买家买下')
+  })
+})
+
 describe('txStageView —— ③ 已接受、待面交', () => {
   test('显示商品已锁定与双方确认进度，查看交易在左，角色主操作在右', () => {
     const seller = txStageView(

@@ -88,15 +88,26 @@ function rows(result: unknown): Record<string, unknown>[] {
 const acceptSystemContent = (transactionId: string) =>
   JSON.stringify({ type: 'tx.accepted', transactionId, amountCents: 1 })
 
+/** #813：accept 还会给同一商品其余待确认会话各写一条 `tx.closed`（正文由调用方给）。 */
+const closedSystemContent = JSON.stringify({ type: 'tx.closed' })
+
 describe('transactions store (integration)', () => {
   test('two concurrent accepts for the same listing: exactly one wins', async () => {
     const [a1, a2] = await Promise.all([
       store
         .findConversation(conversationA, buyer1)
-        .then((l) => (l.kind === 'ok' ? store.accept(l.brief, 15000, acceptSystemContent) : null)),
+        .then((l) =>
+          l.kind === 'ok'
+            ? store.accept(l.brief, 15000, acceptSystemContent, closedSystemContent)
+            : null,
+        ),
       store
         .findConversation(conversationA2, buyer2)
-        .then((l) => (l.kind === 'ok' ? store.accept(l.brief, 12000, acceptSystemContent) : null)),
+        .then((l) =>
+          l.kind === 'ok'
+            ? store.accept(l.brief, 12000, acceptSystemContent, closedSystemContent)
+            : null,
+        ),
     ])
     const outcomes = [a1, a2].map((r) => r?.kind)
     expect(outcomes.filter((kind) => kind === 'created')).toHaveLength(1)
@@ -122,7 +133,7 @@ describe('transactions store (integration)', () => {
     // `amountCents !== listingPriceCents` 恒真 ⇒ 线上所有提案恒 422，而内存 store 的
     // 单测仍全绿 —— 所以这条 SQL 读路径必须用真库钉住（listingB 挂价 16000）。
     expect(brief.brief.listingPriceCents).toBe(16000)
-    const accepted = await store.accept(brief.brief, 9000, acceptSystemContent)
+    const accepted = await store.accept(brief.brief, 9000, acceptSystemContent, closedSystemContent)
     if (accepted.kind !== 'created') throw new Error('unreachable')
     const txId = accepted.row.id
 
@@ -177,7 +188,12 @@ describe('transactions store (integration)', () => {
     // 再次接受现在应该成功（listing 已回 ACTIVE）——取消恢复可用性
     const reBrief = await store.findConversation(conversationA, buyer1)
     if (reBrief.kind !== 'ok') throw new Error('unreachable')
-    const reAccepted = await store.accept(reBrief.brief, 15000, acceptSystemContent)
+    const reAccepted = await store.accept(
+      reBrief.brief,
+      15000,
+      acceptSystemContent,
+      closedSystemContent,
+    )
     expect(reAccepted.kind).toBe('created')
   })
 
@@ -234,7 +250,7 @@ describe('transactions store (integration)', () => {
     const brief = await store.findConversation(conversationA, buyer1)
     if (brief.kind !== 'ok') throw new Error('unreachable')
     // 修复前：这里会原样抛 DrizzleQueryError → 500；修复后：映射为 listing-not-active
-    const result = await store.accept(brief.brief, 1, acceptSystemContent)
+    const result = await store.accept(brief.brief, 1, acceptSystemContent, closedSystemContent)
     expect(result.kind).toBe('listing-not-active')
 
     // 现场还原：listing 回 RESERVED，测试相互独立
@@ -250,7 +266,12 @@ describe('transactions store (integration)', () => {
 
     const lookup = await store.findConversation(conversationC, buyer1)
     if (lookup.kind !== 'ok') throw new Error('unreachable')
-    const accepted = await store.accept(lookup.brief, 11000, acceptSystemContent)
+    const accepted = await store.accept(
+      lookup.brief,
+      11000,
+      acceptSystemContent,
+      closedSystemContent,
+    )
     if (accepted.kind !== 'created') throw new Error('unreachable')
     const txId = accepted.row.id
 
@@ -286,7 +307,9 @@ describe('transactions store (integration)', () => {
       id: '01990000-0000-7000-8000-0000000000ff',
       listingId: listingD,
     }
-    await expect(store.accept(bogusBrief, 5000, acceptSystemContent)).rejects.toThrow()
+    await expect(
+      store.accept(bogusBrief, 5000, acceptSystemContent, closedSystemContent),
+    ).rejects.toThrow()
 
     // 消息与交易同一事务：交易行与 listing 的 RESERVED 锁定都必须一并回滚，
     // 否则就回到 #40-3 的部分成功——交易已创建、确认消息永久缺失。
@@ -340,7 +363,7 @@ describe('transactions store (integration)', () => {
     await Bun.sleep(50) // 等锁真的被拿到
 
     try {
-      const accepting = store.accept(lookup.brief, 7000, acceptSystemContent)
+      const accepting = store.accept(lookup.brief, 7000, acceptSystemContent, closedSystemContent)
       await Bun.sleep(150) // 让 accept 阻塞在 listing 锁上
       const text = await messages.insertText(conversationF, buyer1, '在吗') // 先提交
       release()
@@ -430,7 +453,7 @@ describe('#322 M4：状态流转补投 EMBED_LISTING（向量版本跟上实体�
 
     const brief = await store.findConversation(conversationC, buyer1)
     if (brief.kind !== 'ok') throw new Error('unreachable')
-    const accepted = await store.accept(brief.brief, 1000, acceptSystemContent)
+    const accepted = await store.accept(brief.brief, 1000, acceptSystemContent, closedSystemContent)
     if (accepted.kind !== 'created') throw new Error('unreachable')
     expect(await listingStatus(listingC)).toBe('RESERVED')
     // 状态不是 embedding 文本的输入，但它让实体版本前进：不补投就会让这条商品掉出
@@ -450,7 +473,7 @@ describe('#322 M4：状态流转补投 EMBED_LISTING（向量版本跟上实体�
     await seedConversation(conversationD, listingD, buyer2)
     const brief = await store.findConversation(conversationD, buyer2)
     if (brief.kind !== 'ok') throw new Error('unreachable')
-    const accepted = await store.accept(brief.brief, 1000, acceptSystemContent)
+    const accepted = await store.accept(brief.brief, 1000, acceptSystemContent, closedSystemContent)
     if (accepted.kind !== 'created') throw new Error('unreachable')
 
     expect((await store.confirm(accepted.row.id, buyer2, 'buyer')).kind).toBe('ok')
@@ -542,7 +565,12 @@ describe('meetup token store (integration, #70)', () => {
     await seedConversation(scenario.conversation, scenario.listing, buyer1)
     const lookup = await store.findConversation(scenario.conversation, buyer1)
     if (lookup.kind !== 'ok') throw new Error('unreachable')
-    const accepted = await store.accept(lookup.brief, 16000, acceptSystemContent)
+    const accepted = await store.accept(
+      lookup.brief,
+      16000,
+      acceptSystemContent,
+      closedSystemContent,
+    )
     if (accepted.kind !== 'created') throw new Error('unreachable')
     return accepted.row.id
   }
@@ -1098,9 +1126,9 @@ describe('meetup token store (integration, #70)', () => {
     // 会话摘要如实带出类型：service 的前置校验靠它，SELECT 拼错时这里会先红。
     expect(lookup.brief.listingType).toBe('RENTAL')
 
-    expect((await store.accept(lookup.brief, 500, acceptSystemContent)).kind).toBe(
-      'listing-not-active',
-    )
+    expect(
+      (await store.accept(lookup.brief, 500, acceptSystemContent, closedSystemContent)).kind,
+    ).toBe('listing-not-active')
 
     const listing = rows(
       await db.execute(
@@ -1141,5 +1169,61 @@ describe('meetup token store (integration, #70)', () => {
       ),
     )[0] as { n: number }
     expect(systemMessages.n).toBe(0)
+  })
+
+  /**
+   * #813：一个商品只能卖一次，但可以有好几个买家先后点了「我想要」。
+   *
+   * 卖家的同意只落在**一个**会话里，其余会话如果没人告诉买家结果，他们的「待买家确认」
+   * 就永远挂着（买家页面上能看到，但没有任何东西会把它推进）。这里锁三件事：
+   *
+   * 1. 仍在等点头的会话各收到一条 `tx.closed`（谁没拿到商品，谁要知道）；
+   * 2. 已经被拒过的会话不重复通知（它自己那条 `tx.rejected` 才是结论）；
+   * 3. 赢下这一单的会话不收到 `tx.closed`（那条只发给「没拿到」的人）。
+   */
+  test('#813 卖家同意一位买家：同一商品其余还在等点头的会话各收到一条 tx.closed', async () => {
+    const listingC = newId()
+    const convWaiting = newId()
+    const convRejected = newId()
+    const convAccepted = newId()
+    // 同一商品同一买家只能有一条会话（unique(listing_id, buyer_id)），第三个买家临时造一个
+    const buyer3 = newId()
+    await db.execute(sql`INSERT INTO users (id, nickname) VALUES (${buyer3}, '交易测试 3')`)
+    const listingNo = await reserveTestListingNo(db, listingC)
+    await db.execute(sql`
+      INSERT INTO listings (id, listing_no, seller_id, title, description, price_cents, category, condition, status)
+      VALUES (${listingC}, ${listingNo}, ${seller}, '测试商品 C', '描述', 15000, 'DIGITAL', 'GOOD', 'ACTIVE')
+    `)
+    await seedConversation(convWaiting, listingC, buyer3)
+    await seedConversation(convRejected, listingC, buyer2)
+    await seedConversation(convAccepted, listingC, buyer1)
+
+    const proposalContent = (amountCents: number) =>
+      JSON.stringify({ type: 'tx.proposal', amountCents })
+    await messages.insertSystem(convWaiting, proposalContent(15000))
+    await messages.insertSystem(convRejected, proposalContent(15000))
+    await messages.insertSystem(convRejected, JSON.stringify({ type: 'tx.rejected' }))
+    await messages.insertSystem(convAccepted, proposalContent(15000))
+
+    const lookup = await store.findConversation(convAccepted, seller)
+    if (lookup.kind !== 'ok') throw new Error('unreachable')
+    const result = await store.accept(lookup.brief, 15000, acceptSystemContent, closedSystemContent)
+    if (result.kind !== 'created') throw new Error(`expected created, got ${result.kind}`)
+
+    expect(result.closedProposals.map((item) => item.conversationId)).toEqual([convWaiting])
+
+    const closedIn = async (conversationId: string) =>
+      rows(
+        await db.execute(
+          sql`SELECT content FROM messages
+              WHERE conversation_id = ${conversationId} AND type = 'SYSTEM'
+              ORDER BY created_at DESC, id DESC LIMIT 1`,
+        ),
+      )[0] as { content: string }
+
+    expect((await closedIn(convWaiting)).content).toBe(closedSystemContent)
+    // 赢家与「早被拒过」的会话都不该被再通知一次
+    expect((await closedIn(convAccepted)).content).toBe(acceptSystemContent(result.row.id))
+    expect((await closedIn(convRejected)).content).toBe(JSON.stringify({ type: 'tx.rejected' }))
   })
 })

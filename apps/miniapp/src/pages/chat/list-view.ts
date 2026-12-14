@@ -95,6 +95,7 @@ export function previewOf(item: ConversationDto, tx?: TransactionDto | null): st
     return tx ? txPreview(tx) : '交易已确认 · 约定面交中'
   }
   if (event?.type === 'tx.rejected') return '卖家已拒绝本次议价'
+  if (event?.type === 'tx.closed') return '卖家已与其他买家成交'
   return last.content
 }
 

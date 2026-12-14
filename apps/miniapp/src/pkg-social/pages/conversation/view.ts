@@ -4,7 +4,7 @@ import type {
   MessageDto,
   MessageVisibility,
 } from '@fish/contracts/chat/schema'
-import type { TransactionDto } from '@fish/contracts/transactions/schema'
+import { type TransactionDto, TX_CLOSED_TEXT } from '@fish/contracts/transactions/schema'
 import type { UserPresence } from '@fish/contracts/users/schema'
 import { currentTxOf } from '@/features/chat/capsule'
 import type { AllowedImageMime } from '@/features/upload/mime'
@@ -94,6 +94,8 @@ export function systemPillText(content: string, role: 'buyer' | 'seller'): strin
   }
   if (event.type === 'tx.accepted') return '已接受交易，待面交'
   if (event.type === 'tx.rejected') return '交易被拒绝'
+  // #813：卖家把商品卖给了别的买家 —— 这一侧的申请就此关闭（双方同一句，无需分角色）。
+  if (event.type === 'tx.closed') return TX_CLOSED_TEXT
   return content
 }
 
@@ -226,6 +228,21 @@ export function txBarView(input: {
       status: '交易状态待更新',
       label: '重新加载',
       action: { kind: 'retry' },
+    }
+  }
+
+  /**
+   * #813：卖家的同意落在别的买家的会话里时，本会话收到的是 `tx.closed`。它比「商品现在
+   * 什么状态」更准 —— 商品被卖家取消后回到 ACTIVE 时，照商品状态写「在售」会让输掉的
+   * 买家以为还能再申请；而已取消的旧交易行也不该继续占着顶部（那条「交易已取消」是
+   * 上一笔的事）。所以这一档放在 `currentTx` 之前，只陈述本会话的结论，动作退回查看。
+   */
+  if (lastEvent?.type === 'tx.closed') {
+    return {
+      tone: 'is-plain',
+      status: role === 'buyer' ? '已被其他买家买下' : '已与另一位买家成交',
+      label: '查看',
+      action: { kind: 'listing' },
     }
   }
 
@@ -443,6 +460,25 @@ export function txStageView(input: {
   /** 取消后买家又提了新案：判据见 `currentTxOf`（与 `txBarView` / 列表胶囊同一份，唯一一处） */
   const currentTx = currentTxOf(tx, lastEvent?.type)
   const goods = { listingTitle: listing.title, coverUrl: listing.coverUrl }
+
+  /**
+   * #813：本会话输给了另一位买家。以前这里返回 null（气泡整块不渲染），买家只看见自己那条
+   * 「待对方同意」的灰胶囊，永远等不到结果 —— 现在补一块没有按钮的收尾气泡。主句仍由那条
+   * `tx.closed` 的 SYSTEM 灰胶囊说（`systemPillText`），这里给标题。放在 `currentTx` 之前，
+   * 是因为本会话可能还留着上一笔已取消的交易行，那块「交易已取消」不该盖住「被别人买下」。
+   */
+  if (lastEvent?.type === 'tx.closed') {
+    return {
+      capsule: null,
+      bubble: {
+        title: role === 'buyer' ? '这件商品已被其他买家买下' : '已与另一位买家成交',
+        ...goods,
+        amountCents: null,
+        detail: TX_CLOSED_TEXT,
+        actions: [],
+      },
+    }
+  }
 
   if (!currentTx) {
     if (proposal) {

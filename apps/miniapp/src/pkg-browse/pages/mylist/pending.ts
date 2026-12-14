@@ -11,8 +11,12 @@
  * - 商品的读模型（`ListingCardSchema`）**没有任何提案信息** —— 有买家在等与没有，卡片长得一模一样；
  * - 契约也没有「按商品列提案」的端点，`GET /conversations` 只支持 `limit` / `cursor`。
  *
- * 因此这里用**卖家侧会话 + 会话内最后一个交易事件**来判：某商品的最新会话里，最后一个
- * `tx.*` 事件是 `tx.proposal`，就说明有买家在等卖家点头。
+ * 因此这里用**卖家侧会话 + 会话内最后一个交易事件**来判：某会话里最后一个 `tx.*` 事件
+ * 是 `tx.proposal`，就说明有买家在等卖家点头。
+ *
+ * **一件商品可以有多个买家在等**（#813）：以前这里每个商品只留一条（最新那条会话），
+ * 于是先后下单的两个人只剩最后一个人可见，卖家根本无法知道还有谁在等。现在按商品聚成
+ * 数组，`PendingProposal[]` 全部列出；谁赢了由卖家自己选。
  *
  * 取「最后一个事件」而不是「最后一条消息」：买家提案之后卖家可能先回了句话（TEXT），
  * 申请仍在等点头，只认最后一条消息会漏掉它。
@@ -57,8 +61,11 @@ export type PendingProposal = {
 }
 
 export type PendingIndex = {
-  /** 商品 id → 在等的提案（同一商品多条会话时取最新那条有提案的） */
-  proposals: Map<string, PendingProposal>
+  /**
+   * 商品 id → 在等的提案（**同一商品可有多条**，按会话时间倒序 = 最新的申请在前）。
+   * 每个买家一条：这就是「两个人先后下单、卖家只能同意一个」的选择界面。
+   */
+  proposals: Map<string, PendingProposal[]>
   /** 商品 id → 卖家侧最新的会话 id（「查看会话」精确跳转用） */
   conversationIds: Map<string, string>
   /** 推导**不完整**（会话翻页到上限 / 扫描到上限 / 游标没前进 / 个别会话读不到） */
@@ -171,7 +178,13 @@ export async function loadPendingIndex(
     if (!conversationIds.has(item.listingId)) conversationIds.set(item.listingId, item.id)
   }
 
-  const proposals = new Map<string, PendingProposal>()
+  const proposals = new Map<string, PendingProposal[]>()
+  /** 同一商品的多条提案往同一个数组里追加；顺序沿用会话列表（lastMessageAt 倒序） */
+  const push = (listingId: string, proposal: PendingProposal): void => {
+    const list = proposals.get(listingId)
+    if (list) list.push(proposal)
+    else proposals.set(listingId, [proposal])
+  }
 
   /*
    * 上限管的是**消息页请求数**，不是会话条数：命中 `lastMessage` 短路的会话零成本，
@@ -186,14 +199,11 @@ export async function loadPendingIndex(
       complete = false
       break
     }
-    // 同一商品已经有在等的提案就不再往下扫（已取最新那条会话）
-    if (proposals.has(item.listingId)) continue
-
     const shortcut = signalFromLastMessage(item)
     if (shortcut !== undefined) {
       // 最后一条消息就是交易事件：无需再拉消息页
       if (shortcut?.event.type === 'tx.proposal' && shortcut.event.amountCents !== undefined) {
-        proposals.set(item.listingId, {
+        push(item.listingId, {
           conversationId: item.id,
           buyerName: item.buyerName,
           amountCents: shortcut.event.amountCents,
@@ -213,7 +223,7 @@ export async function loadPendingIndex(
       continue
     }
     if (signal?.event.type !== 'tx.proposal' || signal.event.amountCents === undefined) continue
-    proposals.set(item.listingId, {
+    push(item.listingId, {
       conversationId: item.id,
       buyerName: item.buyerName,
       amountCents: signal.event.amountCents,

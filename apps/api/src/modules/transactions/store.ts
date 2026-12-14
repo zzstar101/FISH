@@ -62,8 +62,21 @@ export type ProposalWriteResult =
  * 接受的结果细分：条件更新失败 = 商品已非 ACTIVE（并发输掉或状态漂移）；
  * `buyer-account-inactive` = 买家账号在冷静期或已注销（#464，见 `accept` 的 ⓪ 步）。
  */
+/** 输给本次 accept 的另一个买家会话：`tx.closed` 已与交易同事务写入。 */
+export interface ClosedProposal {
+  conversationId: string
+  buyerId: string
+  message: MessageRow
+}
+
 export type AcceptResult =
-  | { kind: 'created'; row: TransactionRow; message: MessageRow }
+  | {
+      kind: 'created'
+      row: TransactionRow
+      message: MessageRow
+      /** 同一商品其余仍在等卖家点头的会话（#813）；成交一侧不包含在内。 */
+      closedProposals: ClosedProposal[]
+    }
   | { kind: 'listing-not-active' }
   | { kind: 'buyer-account-inactive' }
 
@@ -137,6 +150,12 @@ export interface TransactionStore {
     brief: TxBrief,
     amountCents: number,
     buildSystemContent: (transactionId: string) => string,
+    /**
+     * `tx.closed` 的正文（契约 `systemEventContent({ type: 'tx.closed' })`）：同一商品其余
+     * 「最后一个事件仍是 tx.proposal」的会话各写一条，让输掉的买家当场知道结果（#813）。
+     * 与交易行、`tx.accepted` 同一事务 —— 任一条写失败整笔回滚。
+     */
+    closedContent: string,
   ): Promise<AcceptResult>
   findById(id: string): Promise<TransactionRow | null>
   /** 我的交易页（DESC + limit+1 判底行；lastCreatedAtCursor 仅本查询填充）。 */
@@ -439,7 +458,7 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
       return map
     },
 
-    async accept(brief, amountCents, buildSystemContent) {
+    async accept(brief, amountCents, buildSystemContent, closedContent) {
       try {
         return await db.transaction(async (tx) => {
           // ⓪ #464：先锁**买家**行并确认账号可用。冷静期内买家不能再被卷进新交易 —— 否则
@@ -506,7 +525,38 @@ export function createSqlTransactionStore(db: Db): TransactionStore {
           const linkedRow = rowsOf(linked)[0]
           if (!linkedRow) throw new Error(`交易缺少对应会话：transaction=${transactionId}`)
           const message = await insertSystemWithin(tx, brief.id, buildSystemContent(transactionId))
-          return { kind: 'created', row: toRow(linkedRow), message }
+
+          // ④ #813：同一商品的其他待确认会话，各写一条 `tx.closed`。判据 = 该会话**最后一条
+          //    SYSTEM 消息仍是 `tx.proposal`**（与端上 `loadPendingIndex` 同一口径）：已经
+          //    被拒过、已经关过的会话不重复写，避免同一句「已成交他人」刷两遍。
+          //    写在交易事务里是刻意的：成交与「其余人该被拒」是同一个事实，不能只成一半。
+          const rivals = await tx.execute(sql`
+          WITH last_system AS (
+            SELECT DISTINCT ON (m.conversation_id) m.conversation_id, m.content
+            FROM messages m
+            JOIN conversations c ON c.id = m.conversation_id
+            WHERE c.listing_id = ${brief.listingId} AND c.buyer_id <> ${brief.buyerId}
+              AND m.type = 'SYSTEM'
+            ORDER BY m.conversation_id, m.created_at DESC, m.id DESC
+          )
+          SELECT c.id AS conversation_id, c.buyer_id
+          FROM conversations c
+          JOIN last_system ls ON ls.conversation_id = c.id
+          -- 不只认序列化顺序固定的前缀：老版本写下的提案（键序可能不同）同样要收到关闭
+          WHERE ls.content LIKE ${'%"type":"tx.proposal"%'}
+        `)
+          const closedProposals: ClosedProposal[] = []
+          for (const rival of rowsOf(rivals)) {
+            const conversationId = rival.conversation_id as string
+            const closedMessage = await insertSystemWithin(tx, conversationId, closedContent)
+            closedProposals.push({
+              conversationId,
+              buyerId: rival.buyer_id as string,
+              message: closedMessage,
+            })
+          }
+
+          return { kind: 'created', row: toRow(linkedRow), message, closedProposals }
         })
       } catch (error) {
         if (error instanceof LiveTransactionConflict) return { kind: 'listing-not-active' }

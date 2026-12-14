@@ -103,6 +103,12 @@ describe('systemPillText —— 灰胶囊文案（#613：灰胶囊即阶段胶�
       systemPillText(JSON.stringify({ type: 'tx.accepted', transactionId: 'txn_1' }), 'seller'),
     ).toBe('已接受交易，待面交')
   })
+
+  test('#813：tx.closed 说清「卖家跟别人成交了」，双方同一句', () => {
+    const closed = JSON.stringify({ type: 'tx.closed' })
+    expect(systemPillText(closed, 'buyer')).toBe('卖家已与其他买家成交，本次交易关闭')
+    expect(systemPillText(closed, 'seller')).toBe('卖家已与其他买家成交，本次交易关闭')
+  })
 })
 
 describe('parseTxEvent —— 交易 id 透传（#521）', () => {
@@ -409,6 +415,27 @@ describe('txBarView —— 页头商品交易状态条（#551）', () => {
       status: '买家已申请面交',
       action: { kind: 'confirm', amountCents: 9000 },
     })
+  })
+
+  test('#813：本会话被别人买走 —— 状态条只说「被别人买下」，不给交易码入口', () => {
+    // 商品可能已经被卖家取消回到 ACTIVE：照商品状态写「在售」会让输掉的买家以为还能再申请
+    expect(
+      txBarView(input({ lastEvent: { type: 'tx.closed' }, listingStatus: 'ACTIVE' })),
+    ).toMatchObject({
+      tone: 'is-plain',
+      status: '已被其他买家买下',
+      label: '查看',
+      action: { kind: 'listing' },
+    })
+    expect(txBarView(input({ role: 'seller', lastEvent: { type: 'tx.closed' } }))).toMatchObject({
+      status: '已与另一位买家成交',
+    })
+  })
+
+  test('#813：本会话留着上一笔已取消的交易行，也被 tx.closed 盖住（不显示「交易已取消」）', () => {
+    expect(
+      txBarView(input({ tx: tx({ status: 'CANCELLED' }), lastEvent: { type: 'tx.closed' } })),
+    ).toMatchObject({ status: '已被其他买家买下' })
   })
 
   test('查询失败：不信旧终态，一律「交易状态待更新」+ 就地重试', () => {

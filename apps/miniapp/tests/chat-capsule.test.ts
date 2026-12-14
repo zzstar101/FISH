@@ -196,6 +196,18 @@ describe('capsuleFor —— 提案阶段（不落 transactions 表）', () => {
     expect(capsuleFor(conversation, new Map())).toEqual({ label: '待同意', cls: 'is-pending' })
   })
 
+  test('#813：本会话被别人买走 → 胶囊升到「已售出」，不再停在待同意', () => {
+    const conversation = dto({
+      lastMessage: {
+        type: 'SYSTEM',
+        content: JSON.stringify({ type: 'tx.closed' }),
+        senderId: null,
+        createdAt: '2026-09-21T04:00:00.000Z',
+      },
+    })
+    expect(capsuleFor(conversation, new Map())).toEqual({ label: '已售出', cls: 'is-plain' })
+  })
+
   test('同一提议，卖家视角是待接受（蓝）', () => {
     const conversation = dto({
       role: 'seller',

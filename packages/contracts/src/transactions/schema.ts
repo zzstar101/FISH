@@ -98,9 +98,18 @@ export const transactionSystemEventSchema = z.discriminatedUnion('type', [
   }),
   /** 卖家拒绝。 */
   z.object({ type: z.literal('tx.rejected') }),
+  /**
+   * 卖家接受了**别的**买家的申请：这件商品对本会话已无交易可能（#813）。
+   *
+   * 由服务端在 accept 的同一事务里写给其余「最后一个事件仍是 tx.proposal」的会话，
+   * 因此输掉的买家不用等卖家主动拒绝 —— 打开聊天就能看见结果。不落表、不带 id：
+   * 本会话没有属于自己的交易行，成交的那笔交易属于另一位买家，不能给入口。
+   */
+  z.object({ type: z.literal('tx.closed') }),
 ])
-// 刻意只有三元：终态变化（COMPLETED / CANCELLED）不产生 SYSTEM 消息、也没有交易推送
+// 刻意只有四元：终态变化（COMPLETED / CANCELLED）不产生 SYSTEM 消息、也没有交易推送
 // ——前端以交易详情/列表为终态来源。这是 Freeze 需向前端显式确认的取舍，不是遗漏。
+// `tx.closed` 不是终态事件的例外：它陈述的是「本会话没戏了」，而不是那笔交易的终态。
 export type TransactionSystemEvent = z.infer<typeof transactionSystemEventSchema>
 
 /**
@@ -110,6 +119,13 @@ export type TransactionSystemEvent = z.infer<typeof transactionSystemEventSchema
  * `tx.proposal` 误当成最后一个交易事件（#538）。文案同时用于聊天页展示。
  */
 export const TX_ACCEPTED_UNRESOLVED_TEXT = '历史交易消息无法定位订单'
+
+/**
+ * `tx.closed` 的展示文案（双方同一句）：卖家已把商品卖给了别人，这次申请自动关闭。
+ *
+ * 端上与聊天页共用同一份拷贝，避免两处措辞漂移（PC 与小程序同时渲染同一条消息）。
+ */
+export const TX_CLOSED_TEXT = '卖家已与其他买家成交，本次交易关闭'
 
 // ---------------------------------------------------------------------------
 // 请求

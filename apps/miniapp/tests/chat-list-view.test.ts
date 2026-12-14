@@ -105,6 +105,8 @@ describe('previewOf —— 列表行预览文案', () => {
     expect(previewOf(sys(JSON.stringify({ type: 'tx.proposal' })))).toBe('买家发起交易确认，待确认')
     expect(previewOf(sys(JSON.stringify({ type: 'tx.accepted' })))).toBe('交易已确认 · 约定面交中')
     expect(previewOf(sys(JSON.stringify({ type: 'tx.rejected' })))).toBe('卖家已拒绝本次议价')
+    // #813：本会话输给另一位买家时，列表预览也要说清，不能停在「待确认」
+    expect(previewOf(sys(JSON.stringify({ type: 'tx.closed' })))).toBe('卖家已与其他买家成交')
   })
 
   test('认不出的 SYSTEM 内容按原文降级（JSON 与普通文本都不吞）', () => {

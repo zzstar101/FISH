@@ -1,5 +1,5 @@
 import type { MediaMessageDto, MessageDto, MessageVisibility } from '@fish/contracts/chat/schema'
-import { transactionSystemEventSchema } from '@fish/contracts/transactions/schema'
+import { TX_CLOSED_TEXT, transactionSystemEventSchema } from '@fish/contracts/transactions/schema'
 
 function parseSystemEvent(content: string): { type: string } | null {
   try {
@@ -18,6 +18,7 @@ export function systemMessageText(content: string): string {
   if (event.type === 'tx.proposal') return '交易确认待处理'
   if (event.type === 'tx.accepted') return '交易已接受，待面交'
   if (event.type === 'tx.rejected') return '卖家已拒绝这次交易'
+  if (event.type === 'tx.closed') return TX_CLOSED_TEXT
   return content
 }
 
