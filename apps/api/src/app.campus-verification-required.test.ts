@@ -56,6 +56,7 @@ const ALLOWED_UNVERIFIED_WRITE_ROUTES = new Set([
   'POST /auth/verification/verify',
   'POST /auth/phone/bind',
   'POST /auth/wechat/scan/ticket/:ticket/confirm',
+  'POST /invites/accept',
   'POST /me/account-deletion',
   'DELETE /me/account-deletion',
   'DELETE /me/view-history',

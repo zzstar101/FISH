@@ -18,6 +18,7 @@ describe('isUnverifiedBlockedWrite (#797)', () => {
       { method: 'POST', path: '/auth/verification/verify' },
       { method: 'POST', path: '/auth/phone/bind' },
       { method: 'POST', path: '/auth/wechat/scan/ticket/tkt_1/confirm' },
+      { method: 'POST', path: '/invites/accept' },
       { method: 'POST', path: '/me/account-deletion' },
       { method: 'DELETE', path: '/me/account-deletion' },
       { method: 'DELETE', path: '/me/view-history' },
