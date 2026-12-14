@@ -12,7 +12,7 @@
  * - backdrop-filter / 字体回退与真机不完全一致。
  */
 
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { createElement, useEffect, useRef, useState } from 'react'
 
 export type StyleLike = CSSProperties | string | undefined
@@ -262,6 +262,48 @@ export const Camera = (props: BaseProps) => {
 export const Canvas = (props: BaseProps) => {
   const { className, style } = props
   return createElement('div', { className, 'data-canvas': '', style: normalizeStyle(style) })
+}
+
+/**
+ * PageContainer：真机上的「假页」容器（半屏弹层），预览里只做显隐 ——
+ * `show` 为真时把 children 渲染成全屏浮层，为假时渲染 null。
+ * 预览不做转场动画，也不处理返回键拦截（那是小程序容器行为，浏览器没有对应物）。
+ *
+ * 遮罩点击要转发：真机里 PageContainer 自己铺一层遮罩，点遮罩触发 `onClickOverlay`；
+ * 预览把 children 直接铺满容器，没有独立的遮罩节点，所以「点到的就是容器本身」
+ * 等价于点遮罩 —— 此时转给 `onClickOverlay`，否则弹层在预览里点外面关不掉。
+ */
+
+/**
+ * 「点到了遮罩」的判定。真机有独立遮罩节点，预览没有，只能看事件目标：
+ * 目标就是容器本身 = 点的是容器空白处（即遮罩），落到子节点上 = 点的是弹层内容。
+ * 抽成纯函数是为了在没有 DOM 的 bun 测试里钉住这条规则（本仓无 jsdom）。
+ */
+export function isOverlayTap(target: unknown, currentTarget: unknown): boolean {
+  return target !== null && target === currentTarget
+}
+
+export const PageContainer = (props: BaseProps) => {
+  const { children, show, className, style, zIndex, onClickOverlay } = props
+  if (!show) return null
+  return createElement(
+    'div',
+    {
+      className: className ? `pc ${className}` : 'pc',
+      'data-page-container': '',
+      style: {
+        position: 'absolute',
+        inset: 0,
+        zIndex: typeof zIndex === 'number' ? zIndex : 100,
+        ...normalizeStyle(style),
+      },
+      onClick: (event: MouseEvent<HTMLDivElement>) => {
+        if (!isOverlayTap(event.target, event.currentTarget)) return
+        if (typeof onClickOverlay === 'function') onClickOverlay()
+      },
+    },
+    children as ReactNode,
+  )
 }
 
 /* --------------------------------------------------------------- Taro API */

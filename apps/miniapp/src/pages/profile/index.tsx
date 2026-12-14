@@ -420,6 +420,19 @@ export default function Profile() {
     void Taro.navigateTo({ url: `/pkg-browse/pages/user/index?id=${encodeURIComponent(uid)}` })
   }
 
+  /**
+   * 顶栏动作区：扫码钮 + 「广应科校园名片」入口。
+   *
+   * 两者都是**入口而不是标题**，所以用与顶栏返回钮 / 举报钮同款的白玻璃材质包起来
+   * （圆钮 + 胶囊 + 右箭头），不再用与页标题同款的黑字直接铺在渐变上 —— 那样看起来
+   * 就是「我的」被替换成了一行标题，没有可点的暗示。
+   *
+   * 高度**不写死 rpx**：微信胶囊是固定设备 px（iPhone 32pt，安卓各机型还不一样），
+   * 而 rpx 随屏宽缩放 —— 375pt 宽的屏幕上 64rpx 恰好等于 32pt，更宽的屏幕（430pt
+   * 约 36.7pt）就会比胶囊高、更窄则偏矮，纵向中线也跟着错开。所以与顶栏返回钮 /
+   * 举报钮同一套做法：尺寸按运行时 `nav.capsuleHeight` 下发设备 px，只有内边距与
+   * 间距走 rpx。
+   */
   const profileActions = user ? (
     <View
       className="profile__header-actions"
@@ -429,7 +442,8 @@ export default function Profile() {
       }}
     >
       <View
-        className="profile__header-action"
+        className="profile__header-action profile__header-action--scan"
+        style={{ width: `${nav.capsuleHeight}px`, height: `${nav.capsuleHeight}px` }}
         aria-role="button"
         aria-label="打开扫码"
         onClick={() => void Taro.navigateTo({ url: scanPageUrl('scan') })}
@@ -437,12 +451,14 @@ export default function Profile() {
         <Image className="profile__header-action-ic" src={ICONS.scanBrand} mode="aspectFit" />
       </View>
       <View
-        className="profile__header-action profile__header-action--title"
+        className="profile__header-action profile__header-action--entry"
+        style={{ height: `${nav.capsuleHeight}px` }}
         aria-role="button"
         aria-label="打开我的主页"
         onClick={openMyProfile}
       >
         <Text className="profile__header-title">广应科校园名片</Text>
+        <Image className="profile__header-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
       </View>
     </View>
   ) : null
