@@ -332,7 +332,8 @@
  */
 .ml__rreq {
   display: block;
-  margin-top: 12px;
+  /* `.ml__item` 的直接子级：左右让出与 `.ml__row` 相同的 24px 内边距 */
+  margin: 12px 24px 0;
   font-size: 22px;
   line-height: 1.4;
   color: var(--warn-ink);
@@ -343,7 +344,137 @@
 
 /* 买家名字重一档（稿 `.rreq b{font-weight:600}`）：一眼先看到「谁」 */
 .ml__rreq-b {
+  font-size: 26px;
   font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/**
+ * #813 之后的 A 方案：一件商品有多个人先后下单 —— 一行一个人。
+ *
+ * 旧版每行把「名字 点了「我想要」· 6 分钟前 · ¥69」挤成一行，旁边并排「拒绝 / 同意」
+ * 两个同权重按钮。多人在等时四个按钮一样大，名字又被正文淹没，还容易把「同意」点错人。
+ * 现在每行：头像（名字首字）+ 名字（重一档）+ 等待时长；副行「出价 ¥N · 查看会话」
+ * —— 会话入口跟着**人**走（`proposal.conversationId`），不再有「点卡片底部到底进谁的会话」；
+ * 右侧并排「拒绝（描边）/ 同意（蓝色主钮）」—— 与旧版单人待确认卡片同一套按钮语义，
+ * 不再用行尾「···」把拒绝藏进 ActionSheet（用户 2026-12-14 反馈：三点没用）。
+ */
+.ml__rreqs {
+  /* `.ml__item` 的直接子级（不再在 `.ml__main` 里）：左右让出与 `.ml__row` 相同的 24px */
+  margin: 0 24px;
+  border-top: 2px solid var(--accent-faint);
+}
+
+.ml__rreq-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 0 18px;
+  border-bottom: 2px solid var(--accent-faint);
+}
+
+.ml__rreq-row:last-child {
+  border-bottom: 0;
+}
+
+/* 头像：取名字首字，纯色圆（不另拉头像接口） */
+.ml__rreq-ava {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #7c9cf0, #4f6fd8);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+/* 第二位候选人换绿色（稿 A 的 alt 头像）：一眼分得清两行不是同一个人 */
+.ml__rreq-ava--alt {
+  background: linear-gradient(135deg, #8fd0bd, #3fa38a);
+}
+
+.ml__rreq-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ml__rreq-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ml__rreq-wait {
+  flex: 0 0 auto;
+  font-size: 20px;
+  color: var(--muted-2);
+}
+
+.ml__rreq-sub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+  font-size: 22px;
+  color: var(--muted-2);
+}
+
+.ml__rreq-link {
+  color: var(--brand);
+}
+
+.ml__rreq-acts {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml__rreq-act {
+  /* 与全局小按钮同一尺寸（--btn-h-sm / --btn-px-sm / --fs-sm）：用户反馈原 40rpx 高太小 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--btn-h-sm);
+  padding: 0 var(--btn-px-sm);
+  border: 2px solid var(--accent-faint);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+/* 主钮：「同意」是这一行唯一有副作用的动作，其余都是退路 */
+.ml__rreq-act--primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--btn-h-label);
+}
+
+/* 一次只允许一个请求在飞（`pendingBusy`）：两行同时可点会撞出两个 409 */
+.ml__rreq-act.is-busy {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* 卡片底部提示：同意一位 = 其他申请自动关闭（.ml__acts 里的那一行） */
+.ml__rreq-hint {
+  flex: 1;
+  font-size: 20px;
+  color: var(--muted-2);
 }
 
 /**

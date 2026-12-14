@@ -143,12 +143,51 @@ describe('loadPendingIndex —— 卖家侧会话', () => {
       },
     )
     expect(messageCalls).toBe(0)
-    expect(index.proposals.get(LISTING)).toEqual({
-      conversationId: 'c1',
-      buyerName: '林知遥',
-      amountCents: 6000,
-      createdAt: '2026-09-24T08:00:00.000Z',
-    })
+    expect(index.proposals.get(LISTING)).toEqual([
+      {
+        conversationId: 'c1',
+        buyerName: '林知遥',
+        amountCents: 6000,
+        createdAt: '2026-09-24T08:00:00.000Z',
+      },
+    ])
+  })
+
+  test('#813：同一商品两个买家先后提案 —— 两个人都在，后者不覆盖前者', async () => {
+    const index = await loadPendingIndex(
+      new Set([LISTING]),
+      pages([
+        // 会话列表按 lastMessageAt 倒序：后提案的那个买家排前面
+        conversation({
+          id: 'c-late',
+          counterpart: { id: 'u-buyer-2', nickname: '周叙', avatarUrl: null },
+          lastMessage: {
+            type: 'SYSTEM',
+            content: proposal,
+            senderId: null,
+            createdAt: '2026-09-24T09:00:00.000Z',
+          },
+          lastMessageAt: '2026-09-24T09:00:00.000Z',
+        }),
+        conversation({
+          id: 'c-early',
+          lastMessage: {
+            type: 'SYSTEM',
+            content: proposal,
+            senderId: null,
+            createdAt: '2026-09-24T08:00:00.000Z',
+          },
+          lastMessageAt: '2026-09-24T08:00:00.000Z',
+        }),
+      ]),
+      () => Promise.resolve({ items: [], nextCursor: null }),
+    )
+    // 以前这里只剩一条（`Map.set` 后者覆盖前者），卖家根本看不到先下单的那个人
+    expect(index.proposals.get(LISTING)?.map((item) => item.conversationId)).toEqual([
+      'c-late',
+      'c-early',
+    ])
+    expect(index.proposals.get(LISTING)?.map((item) => item.buyerName)).toEqual(['周叙', '林知遥'])
   })
 
   test('最后一条是普通文本：拉消息页找最后一个交易事件（提案仍在等）', async () => {
@@ -174,7 +213,7 @@ describe('loadPendingIndex —— 卖家侧会话', () => {
       },
     )
     expect(fetched).toBe('c1')
-    expect(index.proposals.get(LISTING)?.amountCents).toBe(6000)
+    expect(index.proposals.get(LISTING)?.[0]?.amountCents).toBe(6000)
   })
 
   test('最后一条是**非交易** SYSTEM 消息：同样要拉消息页，不能就此断定「没人等」', async () => {
@@ -203,7 +242,7 @@ describe('loadPendingIndex —— 卖家侧会话', () => {
       },
     )
     expect(fetched).toBe(1)
-    expect(index.proposals.get(LISTING)?.amountCents).toBe(6000)
+    expect(index.proposals.get(LISTING)?.[0]?.amountCents).toBe(6000)
   })
 
   test('上限管的是消息页请求数，不是会话条数：短路命中的会话再多也不算不完整', async () => {

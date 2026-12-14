@@ -12,6 +12,7 @@ import {
   TransactionServiceError,
 } from './service'
 import type {
+  AcceptResult,
   ConversationLookup,
   MeetupConsumeInput,
   MeetupConsumeResult,
@@ -129,7 +130,9 @@ class MemoryTxStore implements TransactionStore {
     brief: Extract<ConversationLookup, { kind: 'ok' }>['brief'],
     amountCents: number,
     buildSystemContent: (transactionId: string) => string,
-  ) {
+    /** #813：其余待确认会话的收尾消息。内存替身不建模「同一商品的别的会话」，见下。 */
+    _closedContent: string,
+  ): Promise<AcceptResult> {
     if (brief.listingStatus !== 'ACTIVE') return { kind: 'listing-not-active' as const }
     if (
       this.rows.some((row) => row.listing_id === brief.listingId && row.status === 'PENDING_MEETUP')
@@ -154,7 +157,12 @@ class MemoryTxStore implements TransactionStore {
     this.rows.push(row)
     try {
       const message = await this.messages.insertSystem(brief.id, buildSystemContent(row.id))
-      return { kind: 'created' as const, row, message }
+      /*
+       * 内存替身只持有「会话」这一层的最薄信息，没有「同一商品其他买家会话」的概念，
+       * 因此不模拟 #813 的 `tx.closed` 广播 —— 那一段在 `store.test.ts` 里用真库验
+       * （两买家提案 + 卖家同意其中一个 → 另一条会话多出一条 tx.closed）。
+       */
+      return { kind: 'created' as const, row, message, closedProposals: [] }
     } catch (error) {
       this.rows.pop() // 同一事务：消息写失败 → 交易行一并回滚
       throw error
@@ -476,6 +484,39 @@ describe('transaction service: propose / reject / accept', () => {
       service.accept(seller, { conversationId: conversationA, amountCents: 16000 }),
     ).rejects.toMatchObject({ status: 409, code: 'LISTING_NOT_ACTIVE' })
     expect(store.rows).toHaveLength(0)
+  })
+
+  /**
+   * #813：store 在同意时会给其余会话各写一条 `tx.closed`，但**推送/未读**是 service 的活。
+   * 这里只锁分工：store 交回来几条 `closedProposals`，就各调一次 `onSystemMessage`
+   * （内存替身不建模多会话，所以用替换 accept 的方式喂回一个「有别人在等」的结果）。
+   */
+  test('#813 其余会话的 tx.closed 也逐个交给 onSystemMessage（推送不能只发给赢家）', async () => {
+    const { store, service, messages, systemEvents } = await build()
+    await service.propose(buyer, { conversationId: conversationA, amountCents: 16000 })
+    const otherConversation = '01930000-0000-7000-8000-0000000000c9'
+    const otherBuyer = '01930000-0000-7000-8000-0000000000b1'
+    const closedMessage = await messages.insertSystem(
+      otherConversation,
+      JSON.stringify({ type: 'tx.closed' }),
+    )
+
+    const realAccept = store.accept.bind(store)
+    store.accept = async (...args) => {
+      const result = await realAccept(...args)
+      if (result.kind !== 'created') return result
+      return {
+        ...result,
+        closedProposals: [
+          { conversationId: otherConversation, buyerId: otherBuyer, message: closedMessage },
+        ],
+      }
+    }
+
+    await service.accept(seller, { conversationId: conversationA, amountCents: 16000 })
+    expect(systemEvents.filter((content) => content.includes('"tx.closed"'))).toEqual([
+      JSON.stringify({ type: 'tx.closed' }),
+    ])
   })
 
   test('#676 提案金额 ≠ 挂价 → 422 PROPOSAL_AMOUNT_MISMATCH（不落消息、不发通知）', async () => {

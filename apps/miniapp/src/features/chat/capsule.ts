@@ -128,6 +128,11 @@ export function capsuleFor(
   const event = txEvents?.has(conversation.id)
     ? (txEvents.get(conversation.id) ?? null)
     : lastEventOfLastMessage(conversation)
+  /**
+   * #813：卖家把商品卖给了别的买家。会话里那条 `tx.closed` 之后的「已取消 / 无胶囊」
+   * 都不如这句话准 —— 列表行必须当场说明这件商品与本会话已经没戏了。
+   */
+  if (event?.type === 'tx.closed') return { label: '已售出', cls: 'is-plain' }
   /** 取消后又被新提案盖过时，这一行按提案陈述（判据见 `currentTxOf`，唯一一份） */
   const currentTx = currentTxOf(tx, event?.type)
   if (currentTx) {

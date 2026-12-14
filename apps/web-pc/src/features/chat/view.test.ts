@@ -35,6 +35,7 @@ describe('chat view helpers', () => {
       ),
     ).toBe('交易已接受，待面交')
     expect(systemMessageText('{"type":"tx.rejected"}')).toBe('卖家已拒绝这次交易')
+    expect(systemMessageText('{"type":"tx.closed"}')).toBe('卖家已与其他买家成交，本次交易关闭')
     expect(systemMessageText('{"type":"tx.proposal"}')).toBe('{"type":"tx.proposal"}')
     expect(systemMessageText('普通系统文本')).toBe('普通系统文本')
   })

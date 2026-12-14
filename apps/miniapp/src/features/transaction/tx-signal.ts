@@ -29,12 +29,12 @@ export type TxSignal = { event: TransactionSystemEvent; createdAt: string }
  * 写接口仍用严格 schema（缺字段的请求应当 422）；这里只放宽**读**。
  */
 export type TxMessageEvent = {
-  type: 'tx.proposal' | 'tx.accepted' | 'tx.rejected'
+  type: 'tx.proposal' | 'tx.accepted' | 'tx.rejected' | 'tx.closed'
   transactionId?: string
   amountCents?: number
 }
 
-/** 读路径的交易事件解析：`type` 必须是已知三元之一，其余字段能取则取。 */
+/** 读路径的交易事件解析：`type` 必须是已知四元之一，其余字段能取则取。 */
 export function txMessageEventOfContent(content: string): TxMessageEvent | null {
   // 老 accepted 缺 transactionId 时服务端只下发固定文案；它仍代表 accepted 事件。
   if (content === TX_ACCEPTED_UNRESOLVED_TEXT) return { type: 'tx.accepted' }
@@ -42,7 +42,14 @@ export function txMessageEventOfContent(content: string): TxMessageEvent | null 
     const parsed: unknown = JSON.parse(content)
     if (parsed === null || typeof parsed !== 'object') return null
     const type = (parsed as { type?: unknown }).type
-    if (type !== 'tx.proposal' && type !== 'tx.accepted' && type !== 'tx.rejected') return null
+    if (
+      type !== 'tx.proposal' &&
+      type !== 'tx.accepted' &&
+      type !== 'tx.rejected' &&
+      type !== 'tx.closed'
+    ) {
+      return null
+    }
     const transactionId = (parsed as { transactionId?: unknown }).transactionId
     const amountCents = (parsed as { amountCents?: unknown }).amountCents
     return {

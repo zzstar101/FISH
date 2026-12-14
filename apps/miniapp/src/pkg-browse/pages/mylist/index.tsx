@@ -205,7 +205,11 @@ type Row = {
   /** 这一行对应的会话；**只有「待确认」段带值**（已售出拿不到成交那条，见 `rows` 处注释） */
   conversationId: string
   /** 待确认段在等的那条提案；已同意（`RESERVED`）与其它段为 null */
-  proposal: PendingProposal | null
+  /**
+   * 在等的提案（#813：**同一商品可以有多个人先后下单**）。
+   * 空数组 = 没有人在等（`待确认` 段的「已同意 · 等面交」那一档）。
+   */
+  proposals: PendingProposal[]
 }
 
 /**
@@ -218,6 +222,29 @@ type Row = {
  * 审核中与平台下架同理 —— 行首是锁定说明，没有任何按钮。
  */
 const END_ALIGNED: MyListSegment[] = ['sale', 'off', 'review']
+
+/**
+ * 二次确认弹层要确认的对象：下架 / 删除 / 同意某位买家的申请。
+ *
+ * 「同意」也走同一套弹层（#813 之后的 A 方案）：同意是不可逆的 —— 同意了一位，
+ * 其他申请会被服务端 `tx.closed` 关闭。所以点「同意」先弹这一层，而不是直接发请求。
+ */
+type ConfirmTarget =
+  | { row: Row; kind: 'offline' }
+  | { row: Row; kind: 'delete' }
+  | { row: Row; kind: 'accept'; proposal: PendingProposal }
+
+/**
+ * 等待时长文案（稿 A「周叙 等了 6 分钟」）：复用 relativeTimeOf，去掉「前」再前置「等了」。
+ * relativeTimeOf 的其它档位（刚刚 / 昨天）照原样翻成等待语气。
+ */
+function waitedTextOf(iso: string, nowMs: number): string {
+  const text = relativeTimeOf(iso, nowMs)
+  if (!text) return ''
+  if (text === '刚刚') return '刚刚申请'
+  if (text === '昨天') return '等了 1 天'
+  return `等了 ${text.replace(/前$/, '')}`
+}
 
 export default function MyList() {
   const authStatus = useAuthGuard()
@@ -272,9 +299,7 @@ export default function MyList() {
    * 下架与删除共用一个弹层状态（两种语义的弹层形态一致，且不可能同时开）：
    * 一起放在这里，账号切换时的清场就只有一处，不会漏掉新加的那种。
    */
-  const [confirming, setConfirming] = useState<{ row: Row; kind: 'offline' | 'delete' } | null>(
-    null,
-  )
+  const [confirming, setConfirming] = useState<ConfirmTarget | null>(null)
   const [submit, setSubmit] = useState<SubmitState>('idle')
   /**
    * 每次显示本页 +1，驱动重新拉取。
@@ -500,8 +525,9 @@ export default function MyList() {
          */
         const awaiting = card.status === 'ACTIVE' && awaitingIds.has(card.id)
         const key = segmentOf(card, awaiting)
-        // 只有「待确认」段可能带提案：`RESERVED`（已同意）有会话但没有在等的提案
-        const proposal = key === 'pending' ? (pending.proposals.get(card.id) ?? null) : null
+        // 只有「待确认」段可能带提案：`RESERVED`（已同意）有会话但没有在等的提案。
+        // #813：一件商品可能有多个买家在等 —— 全部列出，卖家逐个决定，而不是只看见最后一个。
+        const proposals = key === 'pending' ? (pending.proposals.get(card.id) ?? []) : []
         /*
          * 审核子状态**只在「审核」段带值**（`segmentOf` 只在 `REVIEW` / `BLOCKED` 时给出这一段，
          * 所以这里不会出现「review 段却是 null」）。其它段一律 null —— 让「审核」这个事实
@@ -518,7 +544,11 @@ export default function MyList() {
         return {
           listing: toMockListing(card),
           segment: key,
-          statusLabel: cardLabel(key, awaiting, moderation, governanceDelisted),
+          // 多人在等时把人数写进状态词：卡片上「待确认」不止一个人按过，得让卖家看出来
+          statusLabel:
+            proposals.length > 1
+              ? `待确认·${proposals.length}`
+              : cardLabel(key, awaiting, moderation, governanceDelisted),
           pillClass: pillClassOf(key, moderation, governanceDelisted),
           moderation,
           governanceDelisted,
@@ -546,9 +576,9 @@ export default function MyList() {
            */
           conversationId:
             key === 'pending'
-              ? (proposal?.conversationId ?? pending.conversationIds.get(card.id) ?? '')
+              ? (proposals[0]?.conversationId ?? pending.conversationIds.get(card.id) ?? '')
               : '',
-          proposal,
+          proposals,
         }
       }),
     [cards, awaitingIds, pending],
@@ -800,12 +830,23 @@ export default function MyList() {
   }
 
   /**
+   * 某位候选人的「查看会话」：会话 id 就是**发起这条提案**的那条会话。
+   *
+   * 不走 `row.conversationId`（那是「最新一条提案」的会话）：多人在等时点它只能进其中
+   * 一个人的会话，另一个人的入口就没了 —— 会话入口因此跟着人（`proposal.conversationId`）走。
+   */
+  const openProposalConversation = (proposal: PendingProposal) => {
+    void Taro.navigateTo({
+      url: `/pkg-social/pages/conversation/index?id=${proposal.conversationId}`,
+    })
+  }
+
+  /**
    * 拒绝提案：`POST /transactions/proposals/reject` 只写一条 `tx.rejected` SYSTEM 消息，
    * **商品仍在售**（提案阶段商品一直是 `ACTIVE`）。所以本地不假改状态，重拉列表为准。
    */
-  const declineProposal = (row: Row) => {
-    const proposal = row.proposal
-    if (!proposal || pendingBusy !== null) return
+  const declineProposal = (_row: Row, proposal: PendingProposal) => {
+    if (pendingBusy !== null) return
     // 拒绝**不请求** TX 授权（#511 审查 high）：拒绝之后没有交易，也就没有「订单状态更新」
     // 可推 —— 在这里弹授权框是把一次永远不会兑现的允许卖给用户。
     setPendingBusy(proposal.conversationId)
@@ -825,6 +866,21 @@ export default function MyList() {
   /**
    * 同意提案：`POST /transactions` 建交易行并把商品置 `RESERVED`，商品随之进「待面交」。
    *
+   * 点「同意」**先弹二次确认**（`confirming.kind === 'accept'`）—— 同意不可逆：同意了一位，
+   * 其他申请会被服务端 `tx.closed` 自动关闭。真正的请求在 `confirmAccept` 里发。
+   *
+   * 面交流程（取交易码 / 出示 / 核验）长在订单页，本页不重复实现，也**不替用户跳过去** ——
+   * 同意之后先要确认这笔交易确实建成了，本页重拉列表即可看到它变成「已同意 · 等面交」。
+   */
+  const acceptProposal = (row: Row, proposal: PendingProposal) => {
+    if (pendingBusy !== null) return
+    setSubmit('idle')
+    setConfirming({ row, kind: 'accept', proposal })
+  }
+
+  /**
+   * 二次确认里的「确认同意」：真正发 `POST /transactions` 的地方。
+   *
    * 面交流程（取交易码 / 出示 / 核验）长在订单页，本页不重复实现，也**不替用户跳过去** ——
    * 同意之后先要确认这笔交易确实建成了，本页重拉列表即可看到它变成「已同意 · 等面交」。
    *
@@ -832,23 +888,29 @@ export default function MyList() {
    * （并发买家赢了，或上一次其实已经成功），所以重拉列表让用户看到真实状态，而不是弹一句
    * 「同意失败」把人推去重复点击。
    */
-  const acceptProposal = (row: Row) => {
-    const proposal = row.proposal
-    if (!proposal || pendingBusy !== null) return
+  const confirmAccept = () => {
+    if (confirming?.kind !== 'accept' || submit === 'busy') return
+    const { proposal } = confirming
     // #462：**同意**提案时请求 TX 订阅授权（Owner 冻结的授权入口）。必须放在用户手势的
     // 同步阶段、且不 await：授权被拒或失败都不影响这次同意，站内通知照旧。
     void requestSubscribe(['TX'])
+    setSubmit('busy')
     setPendingBusy(proposal.conversationId)
     void (async () => {
       try {
         await acceptTransaction(proposal.conversationId, proposal.amountCents)
+        setSubmit('idle')
+        setConfirming(null)
         toast('已同意 · 在「我卖出的」里约面交')
         reload()
       } catch (error) {
         if (isApiError(error) && error.status === 409) {
+          setSubmit('idle')
+          setConfirming(null)
           toast('这件商品已经不在了 · 已刷新')
           reload()
         } else {
+          setSubmit('failed')
           toast(errorText(error, '同意失败，请重试'))
         }
       } finally {
@@ -1072,23 +1134,74 @@ export default function MyList() {
                               {`想要 ${item.listing.wants ?? 0}`}
                             </Text>
                           </View>
-                          {/*
-                            待确认卡片多一行（稿 `.rreq`）：谁在等、等了多久 —— 卖家点
-                            「同意 / 拒绝」的依据。没有提案的待确认（已同意、待面交）不画这一行，
-                            换成一句说明，否则那张卡上会出现一行空白，看起来像少渲染了东西。
-                          */}
-                          {item.segment === 'pending' ? (
-                            item.proposal ? (
-                              <Text className="ml__rreq">
-                                <Text className="ml__rreq-b">{item.proposal.buyerName}</Text>
-                                {` 点了「我想要」 · ${relativeTimeOf(item.proposal.createdAt, now)} · ¥${formatAmount(item.proposal.amountCents)}`}
-                              </Text>
-                            ) : (
-                              <Text className="ml__rreq">已同意 · 等面交（去订单页取交易码）</Text>
-                            )
-                          ) : null}
                         </View>
                       </View>
+
+                      {/*
+                        待确认卡片多一行（稿 `.rreq`）：谁在等、等了多久 —— 卖家点
+                        「同意 / 拒绝」的依据。没有提案的待确认（已同意、待面交）不画这一行，
+                        换成一句说明，否则那张卡上会出现一行空白，看起来像少渲染了东西。
+                        放在 `.ml__row` 外面、`.ml__item` 下面，才能占满卡片宽度 ——
+                        留在 `.ml__main` 里时会缩在缩略图右侧，左边空出一块（稿里是通栏的）。
+                      */}
+                      {item.segment === 'pending' ? (
+                        item.proposals.length > 0 ? (
+                          /*
+                           * #813：一行一个人。先后下单的两个买家都在这里，卖家逐个决定。
+                           *
+                           * A 方案（用户 2026-12-14 定稿）：
+                           * - 每行右侧并排「拒绝（描边）」「同意（蓝色主钮）」两个按钮（与旧版
+                           *   单人待确认卡片一致）；不再用「···」把拒绝藏进 ActionSheet；
+                           * - 「查看会话」跟着人走（点开的是 proposal 自己那条会话），
+                           *   卡片底部不再有那个「到底进谁会话」说不清的全局入口；
+                           * - 「同意」先弹二次确认（`confirming.kind === 'accept'`）。
+                           */
+                          <View className="ml__rreqs">
+                            {item.proposals.map((proposal, index) => (
+                              <View className="ml__rreq-row" key={proposal.conversationId}>
+                                <View
+                                  className={`ml__rreq-ava${index % 2 === 1 ? ' ml__rreq-ava--alt' : ''}`}
+                                >
+                                  <Text>{proposal.buyerName.slice(0, 1)}</Text>
+                                </View>
+                                <View className="ml__rreq-main">
+                                  <View className="ml__rreq-top">
+                                    <Text className="ml__rreq-b">{proposal.buyerName}</Text>
+                                    <Text className="ml__rreq-wait">
+                                      {waitedTextOf(proposal.createdAt, now)}
+                                    </Text>
+                                  </View>
+                                  <View className="ml__rreq-sub">
+                                    <Text>{`出价 ¥${formatAmount(proposal.amountCents)}`}</Text>
+                                    <Text
+                                      className="ml__rreq-link"
+                                      onClick={() => openProposalConversation(proposal)}
+                                    >
+                                      查看会话
+                                    </Text>
+                                  </View>
+                                </View>
+                                <View className="ml__rreq-acts">
+                                  <View
+                                    className={`ml__rreq-act${pendingBusy !== null ? ' is-busy' : ''}`}
+                                    onClick={() => declineProposal(item, proposal)}
+                                  >
+                                    <Text>拒绝</Text>
+                                  </View>
+                                  <View
+                                    className={`ml__rreq-act ml__rreq-act--primary${pendingBusy !== null ? ' is-busy' : ''}`}
+                                    onClick={() => acceptProposal(item, proposal)}
+                                  >
+                                    <Text>同意</Text>
+                                  </View>
+                                </View>
+                              </View>
+                            ))}
+                          </View>
+                        ) : (
+                          <Text className="ml__rreq">已同意 · 等面交（去订单页取交易码）</Text>
+                        )
+                      ) : null}
 
                       {/*
                         「不过审」的原因（Owner 2026-09-28 拍板：红字标在**编辑区上方**）。
@@ -1126,35 +1239,27 @@ export default function MyList() {
                           </View>
                         ) : null}
 
-                        {item.segment === 'pending' ? (
-                          <>
-                            {/* `act-first`（稿 `.act-first{margin-right:auto}`）：查看会话靠左，
-                                拒绝 / 同意靠右 —— 三按钮时左起排会挤在一起，看不出主次 */}
-                            <View
-                              className="ml__act ml__act--first"
-                              onClick={() => openConversation(item)}
-                            >
-                              <Text>查看会话</Text>
-                            </View>
-                            {item.proposal ? (
-                              <>
-                                <View
-                                  className={`ml__act${pendingBusy !== null ? ' is-busy' : ''}`}
-                                  onClick={() => declineProposal(item)}
-                                >
-                                  <Text>拒绝</Text>
-                                </View>
-                                <View
-                                  className={`ml__act ml__act--primary${
-                                    pendingBusy !== null ? ' is-busy' : ''
-                                  }`}
-                                  onClick={() => acceptProposal(item)}
-                                >
-                                  <Text>同意</Text>
-                                </View>
-                              </>
-                            ) : null}
-                          </>
+                        {/*
+                          「待确认」的「查看会话」入口只有**没有提案**那一档还留在这里
+                          （已同意 · 等面交，走 `row.conversationId`）。
+                          有提案时每个买家的「查看会话」在各自那一行里 —— 多人在等时卡片底部
+                          这个是「最新一条提案」的会话，点它只会进其中一个人的会话（歧义已删）。
+                        */}
+                        {item.segment === 'pending' && item.proposals.length === 0 ? (
+                          <View
+                            className="ml__act ml__act--first"
+                            onClick={() => openConversation(item)}
+                          >
+                            <Text>查看会话</Text>
+                          </View>
+                        ) : null}
+
+                        {item.segment === 'pending' && item.proposals.length > 0 ? (
+                          <Text className="ml__rreq-hint">
+                            {item.proposals.length > 1
+                              ? '同意一位后，其他申请会自动关闭'
+                              : '同意后商品转为「已预订」'}
+                          </Text>
                         ) : null}
 
                         {item.segment === 'sold' ? (
@@ -1242,10 +1347,11 @@ export default function MyList() {
       {/*
         ---------------- 二次确认（居中卡，稿 ⑤ 的真状态机） ----------------
 
-        下架与删除共用这一套形态（同一个 `confirming`，用 `kind` 分语义）：稿 ⑤ 的确认按钮
+        下架 / 删除 / 同意申请共用这一套形态（同一个 `confirming`，用 `kind` 分语义）：稿 ⑤ 的确认按钮
         本来就是深红底（`.ml__dlg-ok`），两个动作都落在「危险」这一档，所以按钮样式不分叉，
         差别全在文案上 —— 下架可恢复、说清「之后怎么回来」；删除是**物理删除、不可恢复**，
-        所以把「会一并清掉什么」说在前面。
+        所以把「会一并清掉什么」说在前面。同意（`kind === 'accept'`）同样不可逆 ——
+        同意一位，其他申请会被服务端自动关闭（`tx.closed`），所以也走这层确认。
       */}
       {confirming ? (
         <>
@@ -1262,12 +1368,20 @@ export default function MyList() {
           />
           <View className="ml__dialog">
             <Text className="ml__dialog-title">
-              {confirming.kind === 'delete' ? '确认删除这件商品？' : '确认下架这件商品？'}
+              {confirming.kind === 'delete'
+                ? '确认删除这件商品？'
+                : confirming.kind === 'offline'
+                  ? '确认下架这件商品？'
+                  : `确认同意「${confirming.proposal.buyerName}」的申请？`}
             </Text>
             <Text className="ml__dialog-sub">
               {confirming.kind === 'delete'
                 ? '删除后无法恢复，商品会从「我的发布」里彻底消失。'
-                : '下架后买家在首页与搜索里都看不到它，已有的会话不受影响。'}
+                : confirming.kind === 'offline'
+                  ? '下架后买家在首页与搜索里都看不到它，已有的会话不受影响。'
+                  : confirming.row.proposals.length > 1
+                    ? `同意后，其他 ${confirming.row.proposals.length - 1} 位买家的申请会自动关闭，商品转为「已预订」，不能撤回。`
+                    : '同意后商品转为「已预订」，请和买家在「我卖出的」里约面交。'}
             </Text>
 
             <View className="ml__dlg-item">
@@ -1292,10 +1406,15 @@ export default function MyList() {
                   删除后无法恢复：商品会从「我的发布」里消失，图片记录、它名下的评论、收藏与相关会话
                   （含聊天记录）都会一并清除。
                 </Text>
-              ) : (
+              ) : confirming.kind === 'offline' ? (
                 <Text>
                   下架是可恢复操作：之后在「已下架」里点「重新上架」，即可生成一条新的在售商品，
                   文案与图片会自动复制。已有的会话不受影响。
+                </Text>
+              ) : (
+                <Text>
+                  同意 {confirming.proposal.buyerName} 的申请后，商品转为「已预订」并进入面交流程；
+                  其他申请会由系统自动关闭并通知对方。该操作不能撤回。
                 </Text>
               )}
             </View>
@@ -1314,7 +1433,13 @@ export default function MyList() {
                 className={`ml__dlg-ok${submit === 'busy' ? ' is-busy' : ''}${
                   submit === 'failed' ? ' is-failed' : ''
                 }`}
-                onClick={confirming.kind === 'delete' ? confirmDelete : confirmOffline}
+                onClick={
+                  confirming.kind === 'delete'
+                    ? confirmDelete
+                    : confirming.kind === 'offline'
+                      ? confirmOffline
+                      : confirmAccept
+                }
               >
                 {submit === 'busy' ? <View className="ml__spin" /> : null}
                 <Text>
@@ -1324,11 +1449,17 @@ export default function MyList() {
                       : submit === 'failed'
                         ? '重试'
                         : '确认删除'
-                    : submit === 'busy'
-                      ? '下架中'
-                      : submit === 'failed'
-                        ? '重试'
-                        : '确认下架'}
+                    : confirming.kind === 'offline'
+                      ? submit === 'busy'
+                        ? '下架中'
+                        : submit === 'failed'
+                          ? '重试'
+                          : '确认下架'
+                      : submit === 'busy'
+                        ? '同意中'
+                        : submit === 'failed'
+                          ? '重试'
+                          : '确认同意'}
                 </Text>
               </View>
             </View>
