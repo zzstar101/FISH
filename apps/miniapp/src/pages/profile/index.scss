@@ -146,12 +146,13 @@
  *
  * 材质抄顶栏返回钮 / 公开主页举报钮那一套（白玻璃 + 细白描边 + 淡投影），
  * 目的只有一个：让它们**看起来是能点的**，而不是一行和页标题同款的字。
- * 高度 64rpx = 原生胶囊的高（32pt），整行落在胶囊栅格里，不额外撑高顶栏。
+ * 尺寸不在这里写死：微信胶囊的高是固定设备 px，而 rpx 会随屏宽缩放，写死 64rpx
+ * 只在 375pt 宽的屏上等于 32pt。高度 / 圆钮直径由页面按运行时 `nav.capsuleHeight`
+ * 行内下发（与顶栏返回钮、公开主页举报钮同一套），这里只管材质与内边距。
  */
 .profile__header-action {
   box-sizing: border-box;
   display: inline-flex;
-  height: 64px;
   align-items: center;
   justify-content: center;
   background: var(--glass-strong);
@@ -167,7 +168,6 @@
 }
 
 .profile__header-action--scan {
-  width: 64px;
   padding: 0;
   border-radius: 50%;
 }
