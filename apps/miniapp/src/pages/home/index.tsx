@@ -15,6 +15,7 @@ import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
+import InviteLandingSheet from '@/components/invite-landing-sheet'
 import LoadError from '@/components/load-error'
 import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
@@ -31,6 +32,8 @@ import {
   useFeedImpressions,
 } from '@/features/recommendation/use-impressions'
 import { RENTAL_ENTRY_ENABLED } from '@/features/rental/flag'
+import { INVITE_QUERY_KEY, pickInviteEntry } from '@/lib/invite'
+import { clearPendingInvite, peekPendingInvite } from '@/lib/invite-pending'
 import { categoryLabel, conditionLabel, HOME_CATEGORIES } from '@/lib/listing-labels'
 import { formatYuan } from '@/lib/money'
 import { readNavMetrics } from '@/lib/nav-metrics'
@@ -95,6 +98,11 @@ export default function Home() {
     path: '/pages/home/index',
     imageUrl: BRAND.share,
   }))
+  const [inviteCode, setInviteCode] = useState('')
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [pendingInvite, setPendingInvite] = useState<string | null>(() => peekPendingInvite())
+  /** 上一次已处理的原始 `inv`：冷启动（useLoad）与热启动（useDidShow）两条路共用 */
+  const lastInviteEntryRef = useRef<string | null>(null)
   const [items, setItems] = useState<MockListing[]>([])
   const [heroListings, setHeroListings] = useState<readonly MockListing[]>([])
   /**
@@ -501,7 +509,47 @@ export default function Home() {
   /** 会话清理订阅的退订函数：页面卸载时摘掉，别让迟到的清理去写已销毁的页面（见下面 `useUnload`） */
   const unsubscribeSessionRef = useRef<(() => void) | null>(null)
 
-  useLoad(() => {
+  const openInvite = useCallback((code: string) => {
+    setInviteCode(code)
+    setInviteOpen(true)
+    setPendingInvite(null)
+    clearPendingInvite()
+  }, [])
+
+  const handleInviteEntry = useCallback(
+    (raw: unknown) => {
+      const entry = pickInviteEntry(raw, lastInviteEntryRef.current)
+      if (!entry) return
+      lastInviteEntryRef.current = entry.raw
+      if (!entry.code) {
+        void Taro.showToast({ title: '邀请码无效', icon: 'none' })
+        return
+      }
+      // 匿名也先看邀请人：弹层里的「收下通行证」才要求登录（由弹层自己把码暂存）
+      openInvite(entry.code)
+    },
+    [openInvite],
+  )
+
+  const closeInvite = useCallback(() => {
+    setInviteOpen(false)
+    setInviteCode('')
+    setPendingInvite(null)
+    clearPendingInvite()
+  }, [])
+
+  const handleInviteAccepted = useCallback(() => {
+    clearPendingInvite()
+    setPendingInvite(null)
+    void Taro.showToast({ title: '已收下通行证', icon: 'success' })
+  }, [])
+
+  useEffect(() => {
+    // 登录成功回到首页时，弹层里暂存的邀请码在这里补开；不再自动踢去登录页
+    if (pendingInvite) openInvite(pendingInvite)
+  }, [pendingInvite, openInvite])
+
+  useLoad((options) => {
     /*
       订阅挂在 `useLoad` 而不是 `useDidShow`：身份可能在**本页不可见**时变化（在设置页点
       「退出登录」、再登录成另一个账号），那时首页还在页面栈里；挂到 `useDidShow` 上要等
@@ -515,9 +563,22 @@ export default function Home() {
     unsubscribeSessionRef.current = onSessionChanged(() => resetRef.current())
     // `load()` 会先把 `next` 的快照上屏（#631），网络回来再原地替换；没有快照就是骨架屏
     void load('ALL')
+    // 冷启动带着邀请参数进首页；热启动不会再走 useLoad，由下面的 useDidShow 补读
+    handleInviteEntry(options?.[INVITE_QUERY_KEY])
   })
 
   useDidShow(() => {
+    /*
+      热启动补读：App 在后台时点分享卡片 `/pages/home/index?inv=CODE` 进来，tab 页的
+      `onLoad` 不会再触发，只有 `onShow`。`getEnterOptionsSync()` 返回的是本次启动 /
+      进入的参数，热启动时就是分享卡片那一份。
+      与 `useLoad` 共用 `lastInviteEntryRef`：切 Tab 回首页时读到的是同一份参数，
+      不会重复弹层 / 重复 toast。
+    */
+    handleInviteEntry(Taro.getEnterOptionsSync().query?.[INVITE_QUERY_KEY])
+    // 登录回来时接着上次的邀请：pending 在登录页跳转前已落盘
+    const storedInvite = peekPendingInvite()
+    if (storedInvite) setPendingInvite(storedInvite)
     homeViewportHeightRef.current = Taro.getWindowInfo().windowHeight
     // 回到这个页面时补一次冲刷：队列里攒着的事件不该等到下一个 15s 定时器（见 `recommendation/queue`）
     void flushRecommendationQueue()
@@ -1223,6 +1284,12 @@ export default function Home() {
       {/* 回到顶部：Tab 页抬到底栏上方 */}
       <BackTop show={showTop} onTop={backToTop} bottom="147rpx" />
       <PublishSheet route="pages/home/index" />
+      <InviteLandingSheet
+        open={inviteOpen}
+        code={inviteCode}
+        onClose={closeInvite}
+        onAccepted={handleInviteAccepted}
+      />
     </View>
   )
 }
