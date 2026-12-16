@@ -27,7 +27,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
-  padding: 168px 40px 0;
+  padding: 168px var(--page-gutter) 0;
 }
 
 .st__title {
@@ -50,7 +50,7 @@
   position: relative;
   z-index: 1;
   flex: 1 1 auto;
-  padding: 0 40px;
+  padding: 0 var(--page-gutter);
 }
 
 .st__grouplabel {
@@ -199,7 +199,7 @@
   border-right: 4px solid var(--muted);
   border-radius: 2px;
   transform: rotate(45deg);
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-change) var(--motion-ease);
 }
 
 /* ---- 开关 ---- */
@@ -212,7 +212,7 @@
   background: var(--border);
   padding: 4px;
   box-sizing: border-box;
-  transition: background 0.18s ease;
+  transition: background var(--motion-change) var(--motion-ease);
 
   &.is-on {
     background: var(--brand);
@@ -229,7 +229,7 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 2px 6px rgba(23, 35, 61, 0.2);
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-change) var(--motion-ease);
 }
 
 .st__note {
@@ -244,7 +244,7 @@
 
 .st__danger-card {
   margin-top: 36px;
-  border-radius: var(--r-card);
+  border-radius: var(--card-radius);
   background: var(--danger-weak);
   border: var(--stroke) solid var(--danger-line);
   overflow: hidden;
@@ -324,7 +324,7 @@
 
 .st__sheet-title {
   margin-top: 28px;
-  font-size: 38px;
+  font-size: var(--fs-h3);
   font-weight: var(--fw-semibold);
   color: var(--fg);
 }
@@ -377,7 +377,11 @@
   border-radius: 50%;
   border: 4px solid rgba(255, 255, 255, 0.45);
   border-top-color: #fff;
-  animation: st-spin 0.7s linear infinite;
+  animation: st-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes st-spin {

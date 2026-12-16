@@ -9,7 +9,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  @include surface-glass(var(--r-card));
+  @include surface-glass(var(--card-product-radius));
   &:active {
     transform: scale(0.985);
   }
@@ -29,19 +29,21 @@
   display: block;
 }
 
-.pcard__badge {
+.pcard__badge,
+.pcard__badge-free,
+.pcard__cond,
+.pcard__mark {
   position: absolute;
-  left: 20px;
-  top: 20px;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: var(--r-pill);
-  background: rgba(233, 241, 255, 0.92);
-  color: var(--price);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-semibold);
-  line-height: 42px;
+  left: var(--space-20);
+  top: var(--space-20);
+}
+
+.pcard__badge {
+  @include badge-corner(hot);
+}
+
+.pcard__badge-free {
+  @include badge-corner(free);
 }
 
 /* 已售 / 已下架（#566）：50% 中性黑罩 + 状态角标 + 文字置灰。
@@ -56,21 +58,11 @@
   pointer-events: none;
 }
 
-/* 状态角标与 `.pcard__badge` 同尺寸、同位置，只是换成深底白字（`--ink` / `--surface` 两个既有令牌）：
-   底就是被压暗的图片，浅底徽标在暗图上会糊成一片。 */
+/* 暗图上的已售或下架状态优先于营销角标。 */
 .pcard__mark {
-  position: absolute;
-  left: 20px;
-  top: 20px;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: var(--r-pill);
+  @include status-label;
   background: var(--ink);
   color: var(--surface);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-semibold);
-  line-height: 42px;
 }
 
 /* 文字置灰：标题 / 成色印章 / 价格 / 想要数 / 卖家名统一走 `--muted`（在售卡不受影响） */
@@ -82,11 +74,7 @@
   color: var(--text-caption);
 }
 
-/* 成色印章自己垫着一层青色印底，只把字置灰会得到「灰字压青底」（#566 审查 M4）。
-   但**不能**拿填充色去垫：浅蓝 `--line` 当底色时 `--muted` 文字对比度只有 2.28:1
-   （原青色印底上是 `--fg` 13.06:1），等于把成色值压成不可读。已售卡上这枚印章只需
-   承认「这里本来有枚章」，所以走中性轮廓：透明底 + `--line` 描边 + 灰字，文字对比度
-   回到与卡片底同档的 3.98:1（`--muted` on `--surface`，#575 复审 M3）。 */
+/* 商品下架后，保留属性轮廓并降低强调程度。 */
 .pcard--out .pcard__cond {
   background: transparent;
   border: 1px solid var(--line);
@@ -102,11 +90,11 @@
 }
 
 .pcard__title {
-  font-size: var(--fs-sm);
-  line-height: 1.38;
-  font-weight: var(--fw-medium);
+  font-size: var(--product-title-size);
+  line-height: var(--card-title-line);
+  font-weight: var(--card-title-weight);
   color: var(--fg);
-  min-height: 70px;
+  min-height: calc(2 * var(--product-title-size) * var(--card-title-line));
   @include clamp(2);
 }
 
@@ -116,19 +104,9 @@
 
 /* 成色胶囊：位于图片左上角，已出局时退化为中性轮廓 */
 .pcard__cond {
-  position: absolute;
-  left: 20px;
-  top: 20px;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: var(--r-pill);
-  border: var(--stroke) solid rgba(255, 255, 255, 0.96);
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--fg);
+  @include attribute-tag;
   font-size: var(--fs-2xs);
-  font-weight: var(--fw-semibold);
-  line-height: 38px;
-  box-sizing: border-box;
+  padding: 0 var(--space-16);
 }
 
 .pcard__foot {
@@ -153,7 +131,7 @@
 
 .pcard__amt {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 38px;
+  font-size: var(--fs-h3);
   font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
 }
@@ -198,6 +176,7 @@
 }
 
 .pcard__badge--featured {
+  border-color: transparent;
   background: #0e172a;
   color: #f3ca82;
 }

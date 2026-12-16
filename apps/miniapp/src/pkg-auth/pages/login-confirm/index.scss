@@ -95,7 +95,7 @@
 
 .lc__waiting {
   margin-top: 120px;
-  font-size: 27px;
+  font-size: var(--fs-body);
   color: var(--muted-2);
 }
 
@@ -147,6 +147,8 @@
   background: var(--surface);
   border: var(--border-default);
   color: var(--fg);
-  font-size: 29px;
+  font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
+
+  @include button-feedback;
 }

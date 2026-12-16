@@ -59,7 +59,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: 20px 40px 8px;
+  padding: 20px var(--page-gutter) 8px;
 }
 
 /* 纯文字 tab，选中加粗 + 品牌渐变下划线（消息页 `.chat__tab` 同款） */
@@ -73,7 +73,7 @@
   padding: 0 24px;
   color: var(--text-caption);
   font-size: var(--fs-body);
-  transition: color 0.18s;
+  transition: color var(--motion-change) var(--motion-ease);
 
   &::after {
     content: "";
@@ -84,7 +84,7 @@
     height: 4px;
     border-radius: var(--r-pill);
     background: transparent;
-    transition: background 0.18s;
+    transition: background var(--motion-change) var(--motion-ease);
   }
 
   &.is-on {
@@ -178,16 +178,16 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: 20px 40px 0;
+  gap: var(--card-gap);
+  padding: 20px var(--page-gutter) 0;
 }
 
 .fw__row {
   display: flex;
   align-items: center;
   gap: var(--space-24);
-  padding: 24px;
-  border-radius: var(--r-card-lg);
+  padding: var(--card-padding-compact);
+  border-radius: var(--card-radius);
   background: var(--surface);
   border: var(--border-default);
   box-shadow: var(--shadow-card);
@@ -218,7 +218,7 @@
  * 超长昵称会把认证勾挤出容器（与 `pages/watchers` 的 `.wt__name` 同一处坑）。
  */
 .fw__name {
-  font-size: 27px;
+  font-size: var(--fs-lead);
   font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
   color: var(--fg);
@@ -411,8 +411,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-24);
-  padding: 24px;
-  border-radius: var(--r-card-lg);
+  padding: var(--card-padding-compact);
+  border-radius: var(--card-radius);
   background: var(--surface);
   border: var(--border-default);
 }
@@ -456,7 +456,11 @@
   border-radius: 50%;
   border: 4px solid var(--accent-mid);
   border-top-color: var(--brand-deep);
-  animation: fw-spin 0.8s linear infinite;
+  animation: fw-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes fw-spin {

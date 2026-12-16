@@ -122,7 +122,7 @@
   background: var(--surface);
   border-radius: 40px 40px 0 0;
   box-shadow: 0 -12px 40px -20px rgba(23, 35, 61, 0.6);
-  transition: transform 0.26s cubic-bezier(0.33, 1, 0.68, 1);
+  transition: transform var(--motion-panel) var(--motion-ease-out);
   will-change: transform;
 
   &.is-dragging {
@@ -184,7 +184,7 @@
 
 .vres__qthumb-ph {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 16px;
+  font-size: var(--vision-thumb-size);
   letter-spacing: 0.06em;
   color: var(--muted-2);
 }
@@ -211,7 +211,7 @@
   background: var(--accent-weak);
   border: var(--stroke) solid var(--accent-mid);
   color: var(--brand-deep);
-  font-size: 19px;
+  font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
 }
 
@@ -351,25 +351,7 @@
 }
 
 .vres__fchip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-10);
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: var(--border-default);
-  color: var(--fg);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
-
-  &.is-on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--surface);
-    font-weight: var(--fw-semibold);
-  }
+  @include filter-chip;
 }
 
 .vres__fsort {
@@ -395,14 +377,14 @@
   margin-top: 12px;
 }
 .vres__body {
-  padding: 0 32px 40px;
+  padding: 0 var(--grid-gutter) 40px;
 }
 
 /* 瀑布流容器与首页 / 搜索页同一套（左右内边距与面板一致、列间距 20px） */
 .waterfall {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-20);
+  gap: var(--grid-gap);
 }
 
 .waterfall__col {
@@ -410,7 +392,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
+  gap: var(--grid-gap);
 }
 
 /* ------------------------------------------------------------ 骨架屏 */
@@ -419,12 +401,12 @@
   overflow: hidden;
   background: var(--surface);
   border: var(--border-default);
-  border-radius: var(--r-card);
+  border-radius: var(--card-product-radius);
 }
 
 .vres__skel-ph {
   width: 100%;
-  background: var(--accent-faint);
+  @include skeleton-fill;
 }
 
 .vres__skel-body {
@@ -505,11 +487,7 @@
   font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
-  @include pressable;
-
-  &:active {
-    opacity: 0.9;
-  }
+  @include button-feedback;
 }
 
 .vres__btn-ghost {
@@ -522,7 +500,7 @@
   background: var(--surface);
   border: var(--border-default);
   color: var(--fg);
-  font-size: 29px;
+  font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
 
   &:active {
@@ -530,9 +508,7 @@
     background: var(--accent-weak);
   }
 
-  &.is-busy {
-    opacity: 0.72;
-  }
+  @include button-feedback;
 }
 
 /** 空态里的次按钮：与 EmptyState 的内容同宽居中，不占满整屏 */

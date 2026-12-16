@@ -136,11 +136,11 @@
 
 /* ---- 建议面板 ---- */
 .search__panel {
-  padding: 12px 40px 16px;
+  padding: 12px var(--page-gutter) 16px;
 }
 
 .search__block {
-  margin-top: 36px;
+  margin-top: var(--section-gap);
   /* 不让长文案把父级宽度顶开 */
   min-width: 0;
 }
@@ -166,7 +166,7 @@
   flex: 0 0 auto;
   white-space: nowrap;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 19px;
+  font-size: var(--fs-2xs);
   color: var(--text-caption);
   letter-spacing: 0.02em;
 }
@@ -278,14 +278,14 @@
 .search__hot-c {
   flex: 0 0 auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 18px;
+  font-size: var(--fs-2xs);
   line-height: 1.1;
   color: var(--text-caption);
 }
 
 /* ---- 结果区 ---- */
 .search__results {
-  padding: 8px 40px 24px;
+  padding: 8px var(--grid-gutter) 24px;
 }
 
 .search__filters {
@@ -297,25 +297,7 @@
 }
 
 .search__fchip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-10);
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  border: var(--border-default);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: var(--fs-body);
-
-  /* 选中态：品牌渐变底白字 */
-  &.is-on {
-    background: var(--btn-primary-bg);
-    border-color: transparent;
-    color: #fff;
-    font-weight: var(--fw-semibold);
-  }
+  @include filter-chip;
 }
 
 .search__sort {
@@ -362,7 +344,7 @@
 .waterfall {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-24);
+  gap: var(--grid-gap);
 }
 
 .waterfall__col {
@@ -370,5 +352,5 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-24);
+  gap: var(--grid-gap);
 }

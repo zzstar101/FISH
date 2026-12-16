@@ -35,7 +35,7 @@
   gap: var(--space-20);
   /* 上 20 / 下 8：内容整体上提，右端圆钮不压在玻璃栏底边的描边上；
      20 + 68 + 8 = 96，与 .chat__header-gap 保持一致 */
-  padding: 20px 40px 8px;
+  padding: 20px var(--page-gutter) 8px;
 }
 
 /* 左：纯文字 Tab，选中加粗 + 品牌渐变下划线（1版稿 .chip） */
@@ -58,7 +58,7 @@
   /* 稿是「主文字 62% 透明」的派生灰，--muted 最接近 */
   color: var(--text-caption);
   font-size: var(--fs-body);
-  transition: color 0.18s;
+  transition: color var(--motion-change) var(--motion-ease);
 
   /* 选中下划线：品牌渐变短棒（1版稿 ::after） */
   &::after {
@@ -70,7 +70,7 @@
     height: 4px;
     border-radius: var(--r-pill);
     background: transparent;
-    transition: background 0.18s;
+    transition: background var(--motion-change) var(--motion-ease);
   }
 
   &.is-on {
@@ -126,8 +126,8 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-14);
-  padding: 16px 24px 0;
+  gap: var(--card-gap);
+  padding: 16px var(--page-gutter-compact) 0;
 }
 
 .chat__conv {
@@ -136,7 +136,7 @@
   align-items: center;
   gap: var(--space-26);
   padding: 26px 20px;
-  border-radius: 32px;
+  border-radius: var(--card-radius);
   background: var(--glass-bg);
   border: var(--stroke) solid var(--glass-border);
   box-shadow: var(--shadow-glass);
@@ -220,8 +220,8 @@
 }
 
 .chat__nm-tx {
-  font-size: 29px;
-  font-weight: var(--fw-semibold);
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
   @include ellipsis;
 }
 
@@ -328,19 +328,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--state-gap);
   padding: 84px 44px 12px;
-  color: var(--text-caption);
 }
 
 .chat__empty-title {
-  font-size: var(--fs-title);
-  font-weight: var(--fw-semibold);
-  color: var(--fg);
+  @include state-title;
 }
 
 .chat__empty-text {
-  font-size: var(--fs-sm);
+  @include state-description;
 }
 
 /* 「加载更多会话」/ 更早一页失败重试：列表尾部居中一颗胶囊 */
@@ -367,7 +364,7 @@
 .notif__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-28);
+  gap: var(--section-gap-compact);
 }
 
 .notif__heading {
@@ -467,9 +464,8 @@
 }
 
 .notif__group-card {
-  @include surface-glass;
+  @include surface-glass(var(--card-radius));
   overflow: hidden;
-  border-radius: var(--r-card);
   background: var(--glass-bg);
   box-shadow: var(--shadow-glass);
 }
@@ -727,7 +723,7 @@
   align-items: center;
   gap: 22px;
   padding: 22px 16px;
-  border-radius: 32px;
+  border-radius: var(--card-radius);
   background: var(--surface);
   border: var(--border-default);
 }

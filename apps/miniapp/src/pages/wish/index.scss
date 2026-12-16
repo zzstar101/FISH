@@ -11,7 +11,7 @@
 .wish__body {
   position: relative;
   z-index: 1;
-  padding: 0 32px;
+  padding: 0 var(--page-gutter-form);
 }
 
 .wish__page-heading {
@@ -203,7 +203,7 @@
 .wish__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
+  gap: var(--card-gap);
 }
 
 /* ── 我的愿望卡（设计稿 `.mw`） ── */
@@ -211,7 +211,7 @@
 .mw {
   position: relative;
   overflow: hidden;
-  padding: 28px;
+  padding: var(--card-padding);
   @include surface-glass;
 }
 
@@ -439,7 +439,7 @@
 /* ── 愿望池卡（设计稿 `.pool`） ── */
 
 .pool {
-  padding: 28px;
+  padding: var(--card-padding);
   @include surface-glass;
 }
 
@@ -982,7 +982,7 @@
   border: var(--stroke) solid var(--surface);
   border-radius: 50%;
   box-shadow: 0 0 36px var(--glass-bg);
-  animation: wish-loading 1.8s ease-in-out infinite alternate;
+  animation: wish-loading var(--motion-skeleton) var(--motion-wave) infinite alternate;
 }
 
 .wish-basin__splash {

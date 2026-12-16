@@ -21,8 +21,8 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-24);
-  padding: 24px 32px 0;
+  gap: var(--section-gap-compact);
+  padding: 24px var(--page-gutter-form) 0;
 }
 
 /* 口径说明：解除是单方的、双向语义一句话讲清 */
@@ -52,7 +52,7 @@
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 28px;
+  border-radius: var(--card-radius);
   overflow: hidden;
 }
 

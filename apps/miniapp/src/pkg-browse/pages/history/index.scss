@@ -62,7 +62,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: 20px 40px 8px;
+  padding: 20px var(--page-gutter) 8px;
 }
 
 .hist__tab {
@@ -75,7 +75,7 @@
   padding: 0 24px;
   color: var(--text-caption);
   font-size: var(--fs-body);
-  transition: color 0.18s;
+  transition: color var(--motion-change) var(--motion-ease);
 
   &::after {
     content: "";
@@ -86,7 +86,7 @@
     height: 4px;
     border-radius: var(--r-pill);
     background: transparent;
-    transition: background 0.18s;
+    transition: background var(--motion-change) var(--motion-ease);
   }
 
   &.is-on {
@@ -189,7 +189,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-16);
-  padding: 0 40px;
+  padding: 0 var(--page-gutter);
 }
 
 .hist__cell {
@@ -217,7 +217,7 @@
      不补的话这一格实际宽 213 + 4（左右描边）= 217，第三列会顶出 40px 的页边距
      （先例与理由见 `pages/conversation/index.scss` 顶部那段）。 */
   box-sizing: border-box;
-  border-radius: var(--r-card);
+  border-radius: var(--card-product-radius);
   overflow: hidden;
   border: var(--stroke) solid var(--accent-faint);
   background: var(--grad-ph);
@@ -249,7 +249,7 @@
 .hist__ttag {
   position: relative;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 19px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.02em;
   color: var(--surface);
   text-shadow: 0 2px 4px var(--ink-weak-3);
@@ -285,7 +285,7 @@
   display: block;
   margin-top: 12px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 27px;
+  font-size: var(--fs-lead);
   font-weight: var(--fw-bold);
   line-height: var(--lh-tight);
   color: var(--price-hot);
@@ -303,15 +303,15 @@
 .hist__rows {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: 20px 40px 0;
+  gap: var(--card-gap);
+  padding: 20px var(--page-gutter) 0;
 }
 
 .hist__row {
   display: flex;
   gap: var(--space-24);
-  padding: 24px;
-  @include card(40px);
+  padding: var(--card-padding-compact);
+  @include card;
 }
 
 .hist__rthumb {
@@ -345,7 +345,7 @@
 .hist__rthumb-tag {
   position: relative;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 18px;
+  font-size: var(--fs-2xs);
   color: var(--surface);
   text-shadow: 0 2px 4px var(--ink-weak-3);
 }
@@ -375,8 +375,8 @@
 .hist__rtitle {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
   color: var(--fg);
   @include ellipsis;
 }
@@ -474,7 +474,11 @@
   border-radius: 50%;
   border: 4px solid var(--accent-mid);
   border-top-color: var(--brand-deep);
-  animation: hist-spin 0.8s linear infinite;
+  animation: hist-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes hist-spin {
@@ -489,7 +493,7 @@
 
 .hist__skel-sq {
   @include skeleton(213px, 100%);
-  border-radius: var(--r-card);
+  border-radius: var(--card-product-radius);
 }
 
 .hist__skel-bar {
@@ -501,9 +505,9 @@
   display: flex;
   gap: var(--space-24);
   align-items: center;
-  padding: 24px;
+  padding: var(--card-padding-compact);
   margin: 0 40px 20px;
-  @include card(40px);
+  @include card;
 }
 
 .hist__skel-rthumb {

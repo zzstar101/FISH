@@ -54,7 +54,7 @@
   background: transparent;
   border-bottom-left-radius: 64px;
   border-bottom-right-radius: 64px;
-  padding: 32px 40px 40px;
+  padding: 32px var(--page-gutter) 40px;
   /* 背板底色去掉后这圈空投影只剩盒边，一并去掉 */
 }
 
@@ -93,12 +93,12 @@
 
 /* ── 表单卡 ── */
 .rpu__card {
-  margin: 28px 40px 0;
+  margin: 28px var(--page-gutter) 0;
   background: var(--surface);
   border: var(--border-default);
-  border-radius: var(--r-card-lg);
+  border-radius: var(--card-feature-radius);
   box-shadow: var(--shadow-card);
-  padding: 28px;
+  padding: var(--card-padding);
 }
 
 .rpu__card.is-err {
@@ -173,7 +173,7 @@
 
 .rpu__obj-name {
   display: block;
-  font-size: 27px;
+  font-size: var(--fs-lead);
   font-weight: var(--fw-semibold);
   color: var(--fg);
   white-space: nowrap;
@@ -192,7 +192,7 @@
   align-items: center;
   flex: 0 0 auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 19px;
+  font-size: var(--fs-2xs);
   color: var(--text-caption);
   border: var(--stroke) dashed var(--line);
   border-radius: var(--r-pill);
@@ -217,31 +217,7 @@
 }
 
 .rpu__pill {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  height: var(--btn-h-sm);
-  border-radius: var(--r-pill);
-  border: var(--border-default);
-  background: var(--surface);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-  color: var(--muted-2);
-  white-space: nowrap;
-  padding: 0 var(--btn-px-sm);
-  transition: background 0.16s, border-color 0.16s, color 0.16s;
-
-  &:active {
-    transform: translateY(2px);
-  }
-
-  &.is-on {
-    background: var(--accent-weak);
-    border-color: var(--brand);
-    color: var(--brand-deep);
-    box-shadow: inset 0 0 0 2px var(--brand);
-  }
+  @include filter-chip;
 }
 
 /* 行内错误（选中类型后消失） */
@@ -258,7 +234,9 @@
   border-radius: 28px;
   border: var(--border-default);
   background: var(--surface);
-  transition: border-color 0.16s, box-shadow 0.16s;
+  transition:
+    border-color var(--motion-press) var(--motion-ease),
+    box-shadow var(--motion-press) var(--motion-ease);
 
   &.is-focus {
     border-color: var(--brand);
@@ -319,7 +297,7 @@
 }
 
 .rpu__submit {
-  margin: 0 40px;
+  margin: 0 var(--page-gutter);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -331,7 +309,6 @@
   font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
-  transition: filter 0.16s, background 0.16s;
 
   &:active {
     transform: translateY(2px);
@@ -342,6 +319,8 @@
     color: var(--text-caption);
     box-shadow: none;
   }
+
+  @include button-feedback($dim-off: false);
 }
 
 .rpu__formfoot {
@@ -446,7 +425,7 @@
 
 .rpu__banner-t {
   display: block;
-  font-size: 27px;
+  font-size: var(--fs-lead);
   font-weight: var(--fw-bold);
 }
 

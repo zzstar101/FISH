@@ -7,7 +7,6 @@
   align-items: center;
   text-align: center;
   padding: var(--space-96) var(--space-48) var(--space-32);
-  color: var(--state-description);
 }
 
 .empty__icon {
@@ -17,8 +16,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-weak);
-  margin-bottom: var(--space-24);
+  background: var(--state-icon-bg);
+  margin-bottom: var(--state-icon-gap);
 }
 
 .empty__icon-img {
@@ -37,7 +36,7 @@
 }
 
 .empty__action {
-  margin-top: var(--space-28);
+  margin-top: var(--state-action-gap);
   height: var(--btn-h-lg);
   padding: 0 var(--btn-px-lg);
   display: flex;

@@ -29,7 +29,7 @@
   background: transparent;
   border-bottom-left-radius: 64px;
   border-bottom-right-radius: 64px;
-  padding: 32px 40px 40px;
+  padding: 32px var(--page-gutter) 40px;
   /* 背板底色去掉后这圈空投影只剩盒边，一并去掉 */
 }
 
@@ -93,15 +93,15 @@
 }
 
 .mfb__list {
-  padding: 24px 40px 0;
+  padding: 24px var(--page-gutter) 0;
 }
 
 .mfb__card {
-  margin-bottom: 20px;
-  padding: 28px;
+  margin-bottom: var(--card-gap);
+  padding: var(--card-padding);
   background: var(--surface);
   border: var(--border-default);
-  border-radius: 32px;
+  border-radius: var(--card-radius);
   box-shadow: var(--shadow-card);
 }
 
@@ -127,17 +127,10 @@
 
 /* 状态胶囊：pending=处理中、replied=已回复、closed=已处理（带同色圆点） */
 .mfb__chip {
+  @include status-label;
   margin-left: auto;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-8);
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-semibold);
-  padding: 6px 18px;
-  border-radius: var(--r-pill);
-  border: 2px solid;
-  line-height: var(--lh-tight);
+  border: var(--stroke) solid transparent;
 
   &.is-pending {
     color: var(--warn-ink);
@@ -241,11 +234,11 @@
 }
 
 .mfb__skel {
-  margin-bottom: 20px;
-  padding: 28px;
+  margin-bottom: var(--card-gap);
+  padding: var(--card-padding);
   background: var(--surface);
   border: var(--border-default);
-  border-radius: 32px;
+  border-radius: var(--card-radius);
 }
 
 .mfb__skel-bar {

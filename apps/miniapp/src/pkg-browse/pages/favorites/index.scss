@@ -135,12 +135,12 @@
 .fav__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: 20px 40px 0;
+  gap: var(--card-gap);
+  padding: 20px var(--page-gutter) 0;
 }
 
 .fav__item {
-  @include card(40px);
+  @include card;
   overflow: hidden;
 }
 
@@ -162,7 +162,7 @@
  */
 .fav__row {
   display: flex;
-  padding: 24px;
+  padding: var(--card-padding-compact);
 }
 
 /*
@@ -178,8 +178,8 @@
   align-items: center;
   overflow: hidden;
   transition:
-    width 0.24s cubic-bezier(0.32, 0.72, 0.35, 1),
-    margin-right 0.24s cubic-bezier(0.32, 0.72, 0.35, 1);
+    width var(--motion-panel) var(--motion-ease),
+    margin-right var(--motion-panel) var(--motion-ease);
 }
 
 .fav__item.is-managing .fav__pick {
@@ -241,7 +241,7 @@
 .fav__thumb-cat {
   position: relative;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 19px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.02em;
   color: var(--surface);
   text-shadow: 0 2px 4px var(--ink-weak-3);
@@ -271,9 +271,9 @@
 }
 
 .fav__rtitle {
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-  line-height: 1.35;
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
+  line-height: var(--card-title-line);
   color: var(--fg);
   @include clamp(2);
 }
@@ -291,16 +291,14 @@
 .fav__cur {
   font-size: var(--fs-xs);
   font-weight: var(--fw-bold);
-  /* 卡片价格标红（Owner 2026-10-01）：与首页商品卡（product-card）同用 --danger，
-     不用蓝的 --price —— 别看着「其他卡都是蓝的」把它改回去 */
-  color: var(--danger);
+  color: var(--price-hot);
 }
 
 .fav__amt {
   font-size: var(--fs-title);
   font-weight: var(--fw-bold);
   line-height: var(--lh-single);
-  color: var(--danger);
+  color: var(--price-hot);
 }
 
 /* 动作**竖排**：750rpx 帧里两个按钮横排要吃掉 270rpx，标题列会窄到逐字换行 */
@@ -445,7 +443,7 @@
 }
 
 .fav__skel {
-  @include card(40px);
+  @include card;
   overflow: hidden;
   margin: 0 40px 20px;
 }
@@ -453,7 +451,7 @@
 .fav__skel-row {
   display: flex;
   gap: var(--space-24);
-  padding: 24px;
+  padding: var(--card-padding-compact);
 }
 
 .fav__skel-sq {
@@ -509,7 +507,11 @@
   border-radius: 50%;
   border: 4px solid var(--accent-mid);
   border-top-color: var(--brand-deep);
-  animation: fav-spin 0.8s linear infinite;
+  animation: fav-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes fav-spin {

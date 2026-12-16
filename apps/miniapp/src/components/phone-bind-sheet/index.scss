@@ -17,7 +17,7 @@
 
 .pbs__title {
   display: block;
-  font-size: 38px;
+  font-size: var(--fs-h3);
   font-weight: var(--fw-semibold);
   color: var(--fg);
 }
@@ -50,6 +50,7 @@
   font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
   line-height: var(--lh-single);
+  @include button-feedback;
 }
 
 .pbs__cancel {
@@ -72,6 +73,5 @@
   &[disabled] {
     background: var(--btn-primary-bg);
     color: #fff;
-    opacity: 0.6;
   }
 }

@@ -29,17 +29,17 @@
   visibility: hidden;
   transform: translateY(24px) scale(0.9);
   transition:
-    opacity 0.26s cubic-bezier(0.32, 0.72, 0.35, 1),
-    transform 0.26s cubic-bezier(0.32, 0.72, 0.35, 1),
-    visibility 0s linear 0.26s;
+    opacity var(--motion-panel) var(--motion-ease),
+    transform var(--motion-panel) var(--motion-ease),
+    visibility 0s linear var(--motion-panel);
 
   &.is-show {
     opacity: 1;
     visibility: visible;
     transform: none;
     transition:
-      opacity 0.26s cubic-bezier(0.32, 0.72, 0.35, 1),
-      transform 0.26s cubic-bezier(0.32, 0.72, 0.35, 1);
+      opacity var(--motion-panel) var(--motion-ease),
+      transform var(--motion-panel) var(--motion-ease);
   }
 
   &:active {

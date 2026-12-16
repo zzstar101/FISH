@@ -120,7 +120,7 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  padding: 0 40px;
+  padding: 0 var(--page-gutter);
 }
 
 .scanpage__act,
@@ -161,7 +161,7 @@
   height: 96px;
   border-radius: 50%;
   background: var(--surface);
-  transition: transform 0.12s ease;
+  transition: transform var(--motion-press) var(--motion-ease);
 }
 
 /** 快门：白圈 + 内实心（内芯写在前面：`:active` 的后代选择器特异性更高，须排在后） */
@@ -247,7 +247,7 @@
   border-radius: var(--r-pill);
   background: var(--btn-primary-bg);
   color: var(--surface);
-  font-size: 29px;
+  font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
 }
 

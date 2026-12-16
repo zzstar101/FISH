@@ -147,7 +147,7 @@
   border-radius: 10px;
   background: rgba(23, 35, 61, 0.62);
   color: var(--surface);
-  font-size: 17px;
+  font-size: var(--fs-2xs);
 
   &.is-err {
     background: var(--danger);
@@ -209,8 +209,9 @@
   justify-content: center;
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  font-size: 29px;
+  font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
+  @include button-feedback;
 }
 
 .rvw__cancel {
@@ -222,11 +223,6 @@
 .rvw__ok {
   background: var(--brand);
   color: var(--surface);
-
-  /* 未选档位：降透明度示意「还没选」，点下去由 submit 给一句提示 */
-  &.is-off {
-    opacity: 0.45;
-  }
 }
 
 .rvw__exp {

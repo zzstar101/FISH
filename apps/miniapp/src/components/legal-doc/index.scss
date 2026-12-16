@@ -189,7 +189,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-14);
-  font-size: 27px;
+  font-size: var(--fs-lead);
   font-weight: var(--fw-semibold);
   color: var(--brand-deep);
 }
@@ -249,7 +249,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-14);
-  font-size: 27px;
+  font-size: var(--fs-lead);
   font-weight: var(--fw-semibold);
   color: var(--warn-ink);
 }
@@ -451,7 +451,7 @@
  */
 .ld__list {
   margin-top: 24px;
-  border-radius: var(--r-card);
+  border-radius: var(--card-radius);
   background: var(--surface);
   border: var(--border-default);
   box-shadow: var(--shadow-card);
@@ -638,7 +638,7 @@
   box-shadow: 0 -24px 64px -48px rgba(23, 35, 61, 0.5);
   backdrop-filter: blur(32px) saturate(180%);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
-  animation: ld-agree-in 0.26s cubic-bezier(0.32, 0.72, 0.35, 1);
+  animation: ld-agree-in var(--motion-panel) var(--motion-ease);
 }
 
 @keyframes ld-agree-in {
@@ -732,7 +732,7 @@
   max-height: 74%;
   display: flex;
   flex-direction: column;
-  animation: ld-sheet-in 0.28s cubic-bezier(0.32, 0.72, 0.35, 1);
+  animation: ld-sheet-in var(--motion-panel) var(--motion-ease);
 }
 
 @keyframes ld-sheet-in {

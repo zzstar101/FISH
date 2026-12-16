@@ -166,19 +166,19 @@
 .ml__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: 0 40px;
+  gap: var(--card-gap);
+  padding: 0 var(--page-gutter);
 }
 
 .ml__item {
-  @include card(48px);
+  @include card;
   overflow: hidden;
 }
 
 .ml__row {
   display: flex;
   gap: var(--space-24);
-  padding: 24px;
+  padding: var(--card-padding-compact);
 }
 
 .ml__thumb {
@@ -212,9 +212,9 @@
 .ml__rtitle {
   flex: 1;
   min-width: 0;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-  line-height: 1.35;
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
+  line-height: var(--card-title-line);
   color: var(--fg);
   @include clamp(2);
 }
@@ -222,15 +222,7 @@
 /* ---- 状态胶囊：各态一色（在售浅蓝 / 审核中灰 / 不过审描红 / 待确认 warn / 已售出 灰 / 已下架 描边） ---- */
 
 .ml__pill {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
+  @include status-label;
 
   &.is-sale {
     background: var(--accent-weak);
@@ -286,10 +278,7 @@
   font-size: var(--fs-title);
   font-weight: var(--fw-bold);
   line-height: var(--lh-single);
-  /* 卡片价格标红（Owner 2026-10-01）：与首页商品卡（product-card）同用 --danger，
-     不用蓝的 --price —— 别看着「其他卡都是蓝的」把它改回去。
-     确认弹层里的 .ml__dlg-price 维持 --price，未在本次范围内 */
-  color: var(--danger);
+  color: var(--price-hot);
 }
 
 /**
@@ -658,37 +647,33 @@
 }
 
 .ml__empty-disc {
-  width: 120px;
-  height: 120px;
+  width: var(--state-icon-size);
+  height: var(--state-icon-size);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--grad-icon);
+  background: var(--state-icon-bg);
   border: var(--stroke) solid var(--accent-faint);
 }
 
 .ml__empty-ic {
-  width: 48px;
-  height: 48px;
+  width: var(--state-icon-glyph);
+  height: var(--state-icon-glyph);
 }
 
 .ml__empty-title {
-  margin-top: 28px;
-  font-size: var(--fs-title);
-  font-weight: var(--fw-semibold);
-  color: var(--fg);
+  margin-top: var(--state-icon-gap);
+  @include state-title;
 }
 
 .ml__empty-text {
-  margin-top: 12px;
-  font-size: var(--fs-sm);
-  line-height: var(--lh-relaxed);
-  color: var(--muted-2);
+  margin-top: var(--state-gap);
+  @include state-description;
 }
 
 .ml__empty-act {
-  margin-top: 36px;
+  margin-top: var(--state-action-gap);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -707,7 +692,7 @@
 .ml__skel {
   background: var(--surface);
   border: var(--border-default);
-  border-radius: 48px;
+  border-radius: var(--card-radius);
   margin: 0 40px 20px;
   overflow: hidden;
 }
@@ -715,7 +700,7 @@
 .ml__skel-row {
   display: flex;
   gap: var(--space-24);
-  padding: 24px;
+  padding: var(--card-padding-compact);
 }
 
 .ml__skel-sq {
@@ -780,7 +765,11 @@
   border-radius: 50%;
   border: 4px solid var(--accent-mid);
   border-top-color: var(--brand-deep);
-  animation: ml-spin 0.7s linear infinite;
+  animation: ml-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 /* ---------------------------------------------- 列表不完整提示 */
@@ -910,7 +899,7 @@
   gap: var(--space-12);
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  font-size: 29px;
+  font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
 }
 
@@ -942,7 +931,11 @@
   border-radius: 50%;
   border: 4px solid var(--on-dark-track);
   border-top-color: var(--surface);
-  animation: ml-spin 0.7s linear infinite;
+  animation: ml-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes ml-spin {

@@ -165,21 +165,21 @@
 .cmt__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: 0 40px;
+  gap: var(--card-gap);
+  padding: 0 var(--page-gutter);
 }
 
 /* ---------------------------------------------------------------- 记录卡 */
 
 .cmt__item {
-  @include card(40px);
+  @include card;
   overflow: hidden;
 }
 
 .cmt__row {
   display: flex;
   gap: var(--space-24);
-  padding: 24px;
+  padding: var(--card-padding-compact);
 }
 
 .cmt__thumb {
@@ -211,7 +211,7 @@
    阴影用 `--ink-weak-3`（正是稿里那个 rgba(23,35,61,.18)）。 */
 .cmt__thumb-tx {
   position: relative;
-  font-size: 19px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.02em;
   color: var(--surface);
   text-shadow: 0 1px 2px var(--ink-weak-3);
@@ -227,9 +227,9 @@
 }
 
 .cmt__title {
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-  line-height: 1.35;
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
+  line-height: var(--card-title-line);
   color: var(--fg);
   @include clamp(2);
 }
@@ -465,7 +465,7 @@
 /* ---------------------------------------------------------------- 骨架屏 */
 
 .cmt__skel {
-  @include card(40px);
+  @include card;
   overflow: hidden;
   margin: 0 40px 20px;
 }
@@ -473,7 +473,7 @@
 .cmt__skel-row {
   display: flex;
   gap: var(--space-24);
-  padding: 24px;
+  padding: var(--card-padding-compact);
 }
 
 .cmt__skel-sq {

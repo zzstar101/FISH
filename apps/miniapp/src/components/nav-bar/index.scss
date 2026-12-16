@@ -22,7 +22,9 @@
      进出都要过渡，所以写在基类上（只写在 `.navfloat--glass` 里就只有「进入」会动、
      「退出」是硬切）。对本组件其余页面**是惰性的**：它们的底色/投影从头到尾不变，
      过渡没有可动的量。 */
-  transition: background 0.22s, box-shadow 0.22s;
+  transition:
+    background var(--motion-change) var(--motion-ease),
+    box-shadow var(--motion-change) var(--motion-ease);
 }
 
 /* 占位（back=false 时）与返回钮同尺寸：行内按胶囊高下发 */
@@ -72,7 +74,7 @@
   margin-left: 0;
   transform: none;
   text-align: center;
-  animation: navfloat-title-in 0.24s ease both;
+  animation: navfloat-title-in var(--motion-panel) var(--motion-ease) both;
 }
 
 @keyframes navfloat-title-in {
@@ -186,5 +188,5 @@
 .navfloat__progress-bar {
   height: 100%;
   background: var(--grad-brand);
-  transition: width 0.12s linear;
+  transition: width var(--motion-press) linear;
 }

@@ -9,8 +9,8 @@
 .growth-page__body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: 0 24px calc(36px + env(safe-area-inset-bottom));
+  gap: var(--card-gap);
+  padding: 0 var(--page-gutter-compact) calc(36px + env(safe-area-inset-bottom));
 }
 
 .growth-page__panel,
@@ -20,7 +20,7 @@
 }
 
 .growth-page__panel {
-  @include surface-glass;
+  @include surface-glass(var(--card-feature-radius));
 }
 
 .growth-page__crest {

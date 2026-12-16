@@ -414,15 +414,17 @@ $home-catnav-height: 96px;
   opacity: 0;
   visibility: hidden;
   transition:
-    transform 0.28s cubic-bezier(0.33, 1, 0.68, 1),
-    opacity 0.24s ease,
-    visibility 0s linear 0.28s;
+    transform var(--motion-panel) var(--motion-ease-out),
+    opacity var(--motion-panel) var(--motion-ease),
+    visibility 0s linear var(--motion-panel);
 
   &.is-pinned {
     transform: translateY(0);
     opacity: 1;
     visibility: visible;
-    transition: transform 0.28s cubic-bezier(0.33, 1, 0.68, 1), opacity 0.2s ease;
+    transition:
+      transform var(--motion-panel) var(--motion-ease-out),
+      opacity var(--motion-change) var(--motion-ease);
   }
 }
 
@@ -484,17 +486,7 @@ $home-catnav-height: 96px;
 .home__grid {
   // 图标分类条本身留在文档流里，归位时它的下沿已经等于固定导航下沿；
   // 这里只留普通区块间距，不再重复预留整条导航高度。
-  padding: 24px 28px 0;
-}
-
-.home__grid .pcard {
-  border-radius: 20px;
-}
-
-.home__grid .pcard__badge,
-.home__grid .pcard__cond,
-.home__grid .pcard__mark {
-  border-radius: 12px;
+  padding: 24px var(--grid-gutter) 0;
 }
 
 /* 仅首页收紧商品信息，图片和其它页面共用卡的样式不变。 */
@@ -519,7 +511,7 @@ $home-catnav-height: 96px;
 .waterfall {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-20);
+  gap: var(--grid-gap);
 }
 
 .waterfall__col {
@@ -527,7 +519,7 @@ $home-catnav-height: 96px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
+  gap: var(--grid-gap);
 }
 
 /*
@@ -541,7 +533,7 @@ $home-catnav-height: 96px;
   flex-direction: column;
   gap: var(--space-12);
   padding: 0 0 24px;
-  border-radius: 20px;
+  border-radius: var(--card-product-radius);
   background: var(--surface);
   border: var(--border-default);
   overflow: hidden;
@@ -627,7 +619,7 @@ $home-catnav-height: 96px;
 
 /* 请求在途时保留画报的高度与一级分类位置。 */
 .home__hero-placeholder {
-  background: var(--accent-weak);
+  @include skeleton-fill;
 }
 
 .home__rental-hero-fallback {
@@ -778,7 +770,7 @@ $home-catnav-height: 96px;
 
 .home__rcard {
   min-width: 0;
-  border-radius: 20px;
+  border-radius: var(--card-product-radius);
   border: var(--border-default);
   background: var(--surface);
   box-shadow: var(--shadow-card);
@@ -823,7 +815,7 @@ $home-catnav-height: 96px;
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border-radius: 12px;
+  border-radius: var(--tag-promo-radius);
   background: rgba(255, 255, 255, 0.92);
 }
 
@@ -852,9 +844,9 @@ $home-catnav-height: 96px;
 
 .home__rcard-title {
   @include clamp(2);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-  line-height: 1.38;
+  font-size: var(--product-title-size);
+  font-weight: var(--card-title-weight);
+  line-height: var(--card-title-line);
   min-height: 2.76em;
   color: var(--fg);
 }
@@ -1003,7 +995,7 @@ $home-catnav-height: 96px;
   background: rgba(219, 234, 254, 0.95);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.16s ease;
+  transition: opacity var(--motion-press) var(--motion-ease);
 
   &.is-visible {
     opacity: 1;
@@ -1022,7 +1014,7 @@ $home-catnav-height: 96px;
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.16s ease;
+  transition: opacity var(--motion-press) var(--motion-ease);
 
   &.is-visible {
     opacity: 1;
@@ -1041,7 +1033,9 @@ $home-catnav-height: 96px;
  */
 .home .topbar--glass {
   /* 与背板的 0.16s 淡出同步，避免松手回弹时顶栏「先白一下」 */
-  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    background-color var(--motion-press) var(--motion-ease),
+    box-shadow var(--motion-press) var(--motion-ease);
 }
 
 .home.is-pulling .topbar--glass {

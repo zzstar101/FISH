@@ -176,7 +176,7 @@
 }
 
 .conv__presence-tx {
-  font-size: 16px;
+  font-size: var(--chat-presence-size);
   font-weight: var(--fw-regular);
   line-height: var(--lh-tight);
   color: var(--text-caption);
@@ -350,14 +350,13 @@
  * （同一圆角/描边/灰底语言，宽度受气泡列约束，不再占满头部整行）。
  */
 .conv__lcard {
-  @include surface-glass;
+  @include surface-glass(var(--card-product-radius));
   display: flex;
   align-items: center;
   gap: 18px;
   width: 400px;
   max-width: 100%;
   padding: 14px;
-  border-radius: 24px;
   background: var(--surface);
   border: var(--border-default);
   box-shadow: var(--shadow-card);
@@ -491,19 +490,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--state-gap);
   padding: 40px 44px 12px;
-  color: var(--text-caption);
 }
 
 .conv__empty-title {
-  font-size: var(--fs-title);
-  font-weight: var(--fw-semibold);
-  color: var(--fg);
+  @include state-title;
 }
 
 .conv__empty-text {
-  font-size: var(--fs-sm);
+  @include state-description;
 }
 
 /* SYSTEM：居中灰色小胶囊。
@@ -630,13 +626,9 @@
   border-width: 2px;
 }
 
-/* 时间 / 读位这行（2026-11-10 Owner「感觉这字还是太大了」）：字号令牌阶梯最低只到
-   `--fs-2xs`（20px = 10pt），Owner 要更小，这里按 9pt 写死 18px —— 本文件这一行是阶梯外的
-   18px（9pt），全仓另有 3 处同尺寸字面量（`pages/sell/index.scss`、`pkg-browse/pages/history/index.scss`、
-   `pkg-browse/pages/search/index.scss`），一并按字面量债务基线冻结（`tests/font-size-scale.test.ts`）；
-   不为一处调用把 `--fs-*` 阶梯再加一档（#628 刚把字号收敛成整 pt 阶梯）。 */
+/* 会话时间与读位按专用的 9pt 小字绘制。 */
 .conv__time {
-  font-size: 18px;
+  font-size: var(--chat-time-size);
   color: var(--muted-2);
 }
 
@@ -899,7 +891,11 @@
 .conv__ring.is-spin {
   border: 4px solid rgba(255, 255, 255, 0.28);
   border-top-color: var(--surface);
-  animation: conv-ring-spin 0.9s linear infinite;
+  animation: conv-ring-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes conv-ring-spin {
@@ -1261,7 +1257,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 .conv__plus-ic {
   width: 48px;
   height: 48px;
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-change) var(--motion-ease);
 }
 
 .conv__send {

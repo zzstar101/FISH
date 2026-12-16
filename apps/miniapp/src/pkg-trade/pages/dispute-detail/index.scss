@@ -24,21 +24,21 @@
 .dsd__body {
   position: relative;
   z-index: 1;
-  padding: 24px 40px 0;
+  padding: 24px var(--page-gutter) 0;
   box-sizing: border-box;
 }
 
 .dsd__content {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
+  gap: var(--card-gap);
 }
 
 /* ── 通用卡 ── */
 .dsd__card {
   @include card;
 
-  padding: 28px;
+  padding: var(--card-padding);
 }
 
 .dsd__card-head {
@@ -74,15 +74,9 @@
 }
 
 .dsd__chip {
-  display: flex;
-  align-items: center;
+  @include status-label;
   gap: var(--space-8);
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
   border: var(--stroke) solid transparent;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semibold);
 
   &.is-warn {
     background: var(--warn-weak);

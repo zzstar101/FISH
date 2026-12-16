@@ -65,8 +65,8 @@
   /* 搜索页输入胶囊描边：设计稿 color-mix(in oklch, --brand 16%, #fff) */
   --field-line: #e8efff;
   /* 详情页派生色：listing.html 的 color-mix/oklch 预计算值（WXSS 不支持，页面里别现调） */
-  /* oklch(0.60 0.205 28.5)：设计稿详情页 --price，¥160 大号价格 */
-  --price-hot: #e0392f;
+  /* 红色金额独立于校验和警示色，兼顾小号货币符号。 */
+  --price-hot: #c9342b;
   /* color-mix(in oklab, var(--brand) 55%, transparent)：轮播未选中圆点 */
   --accent-dot: rgba(66, 133, 255, 0.55);
   /* color-mix(in oklab, var(--accent) 72%, var(--fg))：「九成新」胶囊与留言头像首字 */
@@ -192,24 +192,19 @@
   --grad-ok: #effefb;
 
   /* ---- 阴影 ---- */
-  --shadow-glass: 0 14px 36px -24px rgba(37, 99, 235, 0.34), inset 0 2px 0 rgba(
-    255,
-    255,
-    255,
-    0.96
-  );
+  --shadow-glass: 0 12px 32px -20px rgba(23, 35, 61, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.96);
   --shadow-dock: 0 36px 84px -36px rgba(15, 23, 42, 0.38), 0 4px 12px -4px rgba(
     15,
     23,
     42,
     0.12
   ), inset 0 2px 0 rgba(255, 255, 255, 0.94);
-  --shadow-card: 0 2px 4px rgba(15, 23, 42, 0.05), 0 24px 56px -36px rgba(37, 99, 235, 0.32);
+  --shadow-card: 0 2px 4px rgba(15, 23, 42, 0.03), 0 12px 32px -20px rgba(23, 35, 61, 0.12);
   /* 搜索页输入胶囊投影：设计稿 0 12px 26px -20px rgba(65,70,78,.6)（换算后的 rpx 数值同源） */
   --shadow-field: 0 24px 52px -40px rgba(65, 70, 78, 0.6);
   --shadow-float: 0 36px 84px -36px rgba(23, 35, 61, 0.52), 0 4px 12px -4px rgba(23, 35, 61, 0.16);
   --shadow-btn: 0 24px 48px -28px rgba(66, 133, 255, 0.7);
-  --shadow-soft: 0 12px 28px -18px rgba(66, 133, 255, 0.45);
+  --shadow-soft: 0 8px 24px -16px rgba(23, 35, 61, 0.1);
   /* 底部弹层向上投影（B4 退出确认 / C4 下架确认 / D1 润色候选卡 / D2 面板） */
   --shadow-sheet: 0 -16px 48px -20px rgba(23, 35, 61, 0.28);
 
@@ -298,19 +293,74 @@
   --text-inverse: #ffffff;
   --border-default: var(--stroke) solid var(--border);
   --page-gutter: var(--space-40);
+  --page-gutter-form: var(--space-32);
+  --page-gutter-compact: var(--space-24);
+  --grid-gutter: var(--space-28);
+  --grid-gap: var(--space-20);
+  --section-gap: var(--space-32);
+  --section-gap-compact: var(--space-24);
+  --card-gap: var(--space-20);
+  --card-padding: var(--space-28);
+  --card-padding-compact: var(--space-24);
+
+  /* 专用字号，不能作为正文阶梯使用 */
+  --chat-presence-size: 16px;
+  --chat-time-size: 18px;
+  --vision-thumb-size: 16px;
+  --deal-code-size: 88px;
+  --detail-price-size: 68px;
+  --hidden-input-size: 1px;
+
+  /* 交互节奏。路由切换与编排动画独立计时。 */
+  --motion-press: 160ms;
+  --motion-change: 200ms;
+  --motion-panel: 260ms;
+  --motion-tab: 140ms;
+  --motion-ease: cubic-bezier(0.32, 0.72, 0.35, 1);
+  --motion-ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --motion-wave: ease-in-out;
+  --motion-spin: 800ms;
+  --motion-dots: 1200ms;
+  --motion-dot-step: 200ms;
+  --motion-skeleton: 1800ms;
 
   /* 共用组件 */
   --badge-count-bg: #dc2626;
   --btn-primary-bg: linear-gradient(135deg, #2768f4 0%, var(--brand-deep) 100%);
   --btn-primary-fg: var(--text-inverse);
+  --btn-pressed-opacity: 0.84;
+  --btn-disabled-opacity: 0.5;
+  --btn-loading-opacity: 0.92;
   --btn-gap: var(--space-14);
   --btn-radius: var(--r-pill);
+  --card-title-size: var(--fs-lead);
+  --product-title-size: var(--fs-body);
+  --card-title-weight: var(--fw-semibold);
+  --card-title-line: var(--lh-compact);
   --card-radius: var(--r-card);
+  --card-product-radius: 20px;
+  --card-feature-radius: var(--r-card-lg);
   --card-border: var(--border-default);
   --nav-bg: rgba(238, 244, 255, 0.82);
   --nav-filter: blur(36px) saturate(180%);
   --nav-divider: inset 0 -2px 0 var(--accent-faint);
   --nav-title-weight: var(--fw-semibold);
+  --control-selected-bg: var(--accent-weak);
+  --control-selected-fg: var(--brand-deep);
+  --control-selected-border: var(--brand);
+  --filter-bg: var(--surface);
+  --filter-fg: var(--text-primary);
+  --filter-radius: var(--r-pill);
+  --filter-height: var(--btn-h-sm);
+  --tag-status-height: var(--btn-h-label);
+  --tag-status-size: var(--fs-2xs);
+  --tag-attribute-bg: var(--accent-weak);
+  --tag-attribute-fg: var(--cond-fg);
+  --tag-attribute-radius: var(--r-badge);
+  --tag-promo-height: 36px;
+  --tag-promo-radius: var(--r-badge);
+  --tag-promo-bg: var(--warn-weak);
+  --tag-promo-fg: var(--warn-ink);
   --tag-radius: var(--r-pill);
   --tag-pending-bg: var(--brand);
   --tag-done-bg: var(--muted-2);
@@ -318,7 +368,17 @@
   --state-gap: var(--space-12);
   --state-icon-size: 120px;
   --state-icon-glyph: 48px;
-  --state-description: var(--text-caption);
+  --state-icon-bg: var(--grad-icon);
+  --state-icon-gap: var(--space-28);
+  --state-action-gap: var(--space-32);
+  --state-description: var(--text-subtle);
   --skeleton-radius: var(--r-xs);
-  --skeleton-bg: linear-gradient(90deg, var(--ice) 0%, var(--accent-faint) 50%, var(--ice) 100%);
+  --skeleton-base: #dfe8f5;
+  --skeleton-highlight: #edf2fa;
+  --skeleton-bg: linear-gradient(
+    90deg,
+    var(--skeleton-base) 0%,
+    var(--skeleton-highlight) 50%,
+    var(--skeleton-base) 100%
+  );
 }

@@ -546,6 +546,8 @@ export default function ReportUser() {
                 <View
                   key={reason.key}
                   className={`rpu__pill${chosen === reason.key ? ' is-on' : ''}`}
+                  hoverClass="is-pressed"
+                  aria-pressed={chosen === reason.key}
                   onClick={() => {
                     setChosen(reason.key)
                     setTypeErr(false)

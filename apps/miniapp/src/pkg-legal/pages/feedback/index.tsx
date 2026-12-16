@@ -489,6 +489,8 @@ function FeedbackForm({ userId }: { userId: string }) {
               <View
                 key={item}
                 className={`fb__pill${type === item ? ' is-on' : ''}`}
+                hoverClass="is-pressed"
+                aria-pressed={type === item}
                 onClick={() => selectType(item)}
               >
                 <Image className="fb__pill-ic" src={ICONS[TYPE_ICON[item]]} mode="aspectFit" />

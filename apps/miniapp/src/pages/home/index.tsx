@@ -19,6 +19,7 @@ import LoadError from '@/components/load-error'
 import LoaderDots from '@/components/loader-dots'
 import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
+import { RATIO_HEIGHT } from '@/components/product-card/layout'
 import PublishSheet from '@/components/publish-sheet'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
 import TopBar from '@/components/top-bar'
@@ -65,20 +66,8 @@ const HOME_NAV_CATEGORIES: readonly { key: HomeCategory; label: string; pinnedLa
   ...HOME_CATEGORIES.filter(({ key }) => key !== 'ALL'),
 ]
 
-/** 瀑布流列宽（设计值 = 2×pt）：750 - 左右各 28 - 列间距 20，再除以 2 */
-const COLUMN_WIDTH = 337
-
 /** `.home__catnav` 的 96rpx 高度在 750 设计宽度下折合的逻辑 px；量不到时兜底 */
 const HOME_CATNAV_FALLBACK_HEIGHT = 48
-
-/** 设计稿的错落比例 → 图片区高度 */
-const RATIO_HEIGHT: Record<MockListing['ratio'], number> = {
-  '1x1': COLUMN_WIDTH,
-  '4x5': Math.round((COLUMN_WIDTH * 5) / 4),
-  '5x6': Math.round((COLUMN_WIDTH * 6) / 5),
-  '3x4': Math.round((COLUMN_WIDTH * 4) / 3),
-  '4x3': Math.round((COLUMN_WIDTH * 3) / 4),
-}
 
 function splitColumns(items: MockListing[]): [MockListing[], MockListing[]] {
   const left: MockListing[] = []

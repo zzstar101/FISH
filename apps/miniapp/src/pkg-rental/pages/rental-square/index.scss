@@ -17,8 +17,8 @@
   align-items: center;
   justify-content: space-between;
   min-height: 246px;
-  margin: 18px 28px 0;
-  padding: 22px 32px;
+  margin: 18px var(--grid-gutter) 0;
+  padding: 22px var(--card-padding);
   box-sizing: border-box;
   border: var(--stroke) solid var(--accent-mid);
   border-radius: 44px;
@@ -138,7 +138,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 30px 28px 16px;
+  padding: 30px var(--grid-gutter) 16px;
 }
 
 .rs__section-title {
@@ -155,15 +155,15 @@
 .rs__skeleton {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-16);
-  padding: 0 28px;
+  gap: var(--grid-gap);
+  padding: 0 var(--grid-gutter);
 }
 
 .rs__card {
   min-width: 0;
   overflow: hidden;
   border: var(--border-default);
-  border-radius: 30px;
+  border-radius: var(--card-product-radius);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
@@ -292,8 +292,8 @@
   @include rental.panel;
   align-items: center;
   text-align: center;
-  margin: 0 28px;
-  padding: 30px 28px 36px;
+  margin: 0 var(--grid-gutter);
+  padding: 30px var(--grid-gutter) 36px;
 }
 
 .rs__empty-icon {
@@ -312,7 +312,7 @@
 
 .rs__skeleton-card {
   @include skeleton(404px);
-  border-radius: 30px;
+  border-radius: var(--card-product-radius);
 }
 
 .rs__fab {

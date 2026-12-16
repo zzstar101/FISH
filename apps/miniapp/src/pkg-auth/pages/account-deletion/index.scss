@@ -28,7 +28,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
-  padding: 168px 40px 0;
+  padding: 168px var(--page-gutter) 0;
 }
 
 .ad__title {
@@ -52,7 +52,7 @@
   position: relative;
   z-index: 1;
   flex: 1 1 auto;
-  padding: 0 40px;
+  padding: 0 var(--page-gutter);
 }
 
 /* ------------------------------------------------- 读取中 / 读取失败 */
@@ -81,7 +81,7 @@
 
 .ad__card {
   @include card;
-  margin-top: 36px;
+  margin-top: var(--section-gap);
   display: flex;
   flex-direction: column;
   gap: var(--space-28);
@@ -108,7 +108,7 @@
 }
 
 .ad__item-detail {
-  font-size: 25px;
+  font-size: var(--fs-body);
   line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }
@@ -128,7 +128,7 @@
 }
 
 .ad__confirm-label {
-  font-size: 25px;
+  font-size: var(--fs-body);
   line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }
@@ -145,11 +145,11 @@
 
 .ad__danger-card {
   margin-top: 36px;
-  border-radius: var(--r-card);
+  border-radius: var(--card-radius);
   background: var(--danger-weak);
   border: var(--stroke) solid var(--danger-line);
   overflow: hidden;
-  transition: opacity 0.16s ease;
+  transition: opacity var(--motion-press) var(--motion-ease);
 
   &.is-off {
     opacity: 0.45;
@@ -182,7 +182,11 @@
   border-radius: 50%;
   border: 4px solid var(--danger-line);
   border-top-color: var(--danger-ink);
-  animation: ad-spin 0.7s linear infinite;
+  animation: ad-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes ad-spin {
@@ -245,13 +249,13 @@
 }
 
 .ad__state-days {
-  font-size: 30px;
+  font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
   color: var(--danger-ink);
 }
 
 .ad__state-text {
-  font-size: 25px;
+  font-size: var(--fs-body);
   line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }

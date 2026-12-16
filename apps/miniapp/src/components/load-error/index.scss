@@ -22,7 +22,6 @@
 
 .loaderr-text {
   @include state-description;
-  color: var(--state-description);
   text-align: center;
 }
 

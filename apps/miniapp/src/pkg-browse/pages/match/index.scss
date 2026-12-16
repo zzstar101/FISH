@@ -27,7 +27,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
-  padding: 168px 40px 0;
+  padding: 168px var(--page-gutter) 0;
 }
 
 .match__title {
@@ -128,16 +128,16 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: 24px 40px 0;
+  gap: var(--card-gap);
+  padding: 24px var(--page-gutter) 0;
 }
 
 .match__row {
-  @include card(36px);
+  @include card;
   display: flex;
   align-items: center;
   gap: 22px;
-  padding: 24px;
+  padding: var(--card-padding-compact);
 
   &:active {
     border-color: var(--line);
@@ -168,9 +168,9 @@
 }
 
 .match__rtitle {
-  font-size: 27px;
-  font-weight: var(--fw-semibold);
-  line-height: 1.35;
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
+  line-height: var(--card-title-line);
   color: var(--fg);
   @include clamp(2);
 }
@@ -272,33 +272,29 @@
 }
 
 .match__empty-disc {
-  width: 120px;
-  height: 120px;
+  width: var(--state-icon-size);
+  height: var(--state-icon-size);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--grad-icon);
+  background: var(--state-icon-bg);
   border: var(--stroke) solid var(--accent-faint);
 }
 
 .match__empty-ic {
-  width: 48px;
-  height: 48px;
+  width: var(--state-icon-glyph);
+  height: var(--state-icon-glyph);
 }
 
 .match__empty-title {
-  margin-top: 28px;
-  font-size: var(--fs-title);
-  font-weight: var(--fw-semibold);
-  color: var(--fg);
+  margin-top: var(--state-icon-gap);
+  @include state-title;
 }
 
 .match__empty-text {
-  margin-top: 12px;
-  font-size: var(--fs-sm);
-  line-height: var(--lh-relaxed);
-  color: var(--muted-2);
+  margin-top: var(--state-gap);
+  @include state-description;
 }
 
 .match__empty-act {
@@ -307,11 +303,11 @@
   justify-content: center;
   height: var(--btn-h-lg);
   padding: 0 var(--btn-px-lg);
-  margin-top: 32px;
+  margin-top: var(--state-action-gap);
   border-radius: var(--r-pill);
   background: var(--btn-primary-bg);
   color: #fff;
-  font-size: 29px;
+  font-size: var(--fs-title);
   font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 }
@@ -319,11 +315,11 @@
 /* ---------------------------------------------------------------- 骨架屏 */
 
 .match__skel {
-  @include card(36px);
+  @include card;
   display: flex;
   align-items: center;
   gap: 22px;
-  padding: 24px;
+  padding: var(--card-padding-compact);
 }
 
 .match__skel-sq {
@@ -348,7 +344,7 @@
 
 .match__foot {
   display: block;
-  padding: 32px 40px 0;
+  padding: 32px var(--page-gutter) 0;
   font-size: var(--fs-2xs);
   line-height: 1.65;
   color: var(--muted-2);

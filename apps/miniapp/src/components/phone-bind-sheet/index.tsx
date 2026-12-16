@@ -4,7 +4,8 @@
  * 只负责画：授权回调与绑定编排在 `@/features/auth/use-phone-bind`，由页面把 `binding` /
  * `onGetPhoneNumber` 透传进来 —— 那个 hook 依赖页面生命周期，必须在页面组件里调用。
  *
- * 按钮必须是原生 `<Button openType="getPhoneNumber">`：手机号授权只能由用户点这个原生按钮触发，
+ * 按钮必须是原生 `<Button hoverClass="is-pressed"
+            openType="getPhoneNumber">`：手机号授权只能由用户点这个原生按钮触发，
  * 自绘 `View` 拿不到 code。
  */
 import { Button, Text, View } from '@tarojs/components'
@@ -37,7 +38,7 @@ export default function PhoneBindSheet({ open, binding, onGetPhoneNumber, onClos
             <Text>暂不绑定</Text>
           </View>
           <Button
-            className={`pbs__ok${binding ? ' is-off' : ''}`}
+            className={`pbs__ok${binding ? ' is-loading' : ''}`}
             openType="getPhoneNumber"
             disabled={binding}
             onGetPhoneNumber={onGetPhoneNumber}

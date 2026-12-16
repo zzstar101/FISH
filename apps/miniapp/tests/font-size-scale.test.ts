@@ -13,8 +13,8 @@ test('字号阶梯与设计约定一致，已有档位直接引用令牌', async
   for (const file of new Bun.Glob('src/**/*.scss').scanSync(root)) {
     const scss = await Bun.file(resolve(root, file)).text()
     const code = scss.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
-    for (const [match, size] of code.matchAll(/\bfont-size:\s*(\d+)px\s*[;}]/g)) {
-      if (scale.includes(Number(size))) issues.push(`${file}: ${match}`)
+    for (const [match] of code.matchAll(/\bfont-size:\s*[\d.]+(?:r?px|rem)\s*[;}]/g)) {
+      issues.push(`${file}: ${match}`)
     }
   }
   expect(issues).toEqual([])

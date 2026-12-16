@@ -160,7 +160,7 @@
   box-shadow: 0 8px 24px -16px rgba(23, 45, 90, 0.55);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  transition: transform 0.16s ease;
+  transition: transform var(--motion-press) var(--motion-ease);
 
   &:active {
     transform: scale(0.94);
@@ -205,10 +205,11 @@
   flex-direction: column;
 }
 
-.profile__panel--trade {
+/* 通行证也会导入 .profile__panel，功能卡的材质和圆角不应依赖加载顺序。 */
+.profile__panel.profile__panel--trade {
   margin-top: 24px;
   padding: 20px 10px 18px;
-  @include surface-glass;
+  @include surface-glass(var(--card-feature-radius));
 }
 
 .profile__cell-tile {
@@ -245,9 +246,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 28px;
+  border-radius: var(--card-radius);
   background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 18px 40px -36px rgba(23, 35, 61, 0.32);
+  box-shadow: var(--shadow-card);
 }
 
 .profile__row-item {
@@ -301,7 +302,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 40px 12px;
+  padding: 12px var(--page-gutter) 12px;
 }
 
 /* lockup 4.21:1（与首页顶栏同一张），定高 48px；盒子沿用 205px，aspectFit 居中 */
@@ -407,7 +408,7 @@
 .profile__bento {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-14);
+  gap: var(--card-gap);
   margin-top: 20px;
 }
 
@@ -415,14 +416,13 @@
   grid-template-columns: 1fr;
 }
 
-.profile__bento-card {
-  @include surface-glass;
+.profile__panel.profile__bento-card {
+  @include surface-glass(var(--card-feature-radius));
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
   padding: 18px 20px 18px;
-  border-radius: 28px;
   box-sizing: border-box;
 
   &:active {
@@ -430,8 +430,8 @@
   }
 }
 
-.profile__bento-card--gold {
-  @include surface-glass-gold(28px);
+.profile__panel.profile__bento-card--gold {
+  @include surface-glass-gold(var(--card-feature-radius));
 }
 
 .profile__bento-top {

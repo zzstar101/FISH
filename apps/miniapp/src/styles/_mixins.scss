@@ -15,7 +15,7 @@
 }
 
 /* 内容区静态琉璃材质，不依赖 backdrop-filter，Android 降级时仍有实底。 */
-@mixin surface-glass($radius: var(--r-card)) {
+@mixin surface-glass($radius: var(--card-radius)) {
   background: var(--glass-bg-fallback);
   background: var(--glass-bg);
   border: var(--stroke) solid var(--glass-border);
@@ -23,7 +23,7 @@
   box-shadow: var(--shadow-glass);
 }
 
-@mixin surface-glass-gold($radius: var(--r-card)) {
+@mixin surface-glass-gold($radius: var(--card-radius)) {
   background: var(--glass-gold-bg);
   border: var(--stroke) solid var(--gold-border);
   border-radius: $radius;
@@ -78,6 +78,41 @@
   border-radius: var(--btn-radius);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
+  @include button-feedback;
+}
+
+/* 点击反馈只改变透明度，不覆盖定位或手势使用的 transform。
+   加载状态排在禁用之后，原生按钮禁用时仍能读清进度文案。 */
+@mixin button-feedback($dim-off: true) {
+  transition:
+    opacity var(--motion-press) var(--motion-ease-out),
+    background-color var(--motion-press) var(--motion-ease),
+    border-color var(--motion-press) var(--motion-ease);
+
+  &:active,
+  &.is-pressed {
+    opacity: var(--btn-pressed-opacity);
+  }
+
+  @if $dim-off {
+    &.is-off {
+      opacity: var(--btn-disabled-opacity);
+    }
+  }
+
+  &.is-disabled,
+  &[disabled] {
+    opacity: var(--btn-disabled-opacity);
+  }
+
+  &.is-loading,
+  &.is-busy {
+    opacity: var(--btn-loading-opacity);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 /* L 档主按钮：品牌渐变（整行 CTA、弹层主钮、底部操作栏） */
@@ -155,7 +190,9 @@
 
 /* 按下反馈（小程序没有 :active 的可靠表现，用 class 由 JS 切换） */
 @mixin pressable {
-  transition: transform 0.16s ease, opacity 0.16s ease;
+  transition:
+    transform var(--motion-press) var(--motion-ease),
+    opacity var(--motion-press) var(--motion-ease);
 }
 
 /* ==================== A/B/C/D 组 14 张稿新增的复用组合 ====================
@@ -292,17 +329,21 @@
 }
 
 /* 状态胶囊：三种语义色（待面交 / 已完成 / 已取消） */
-@mixin status-pill {
+@mixin status-label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  height: var(--btn-h-label);
+  height: var(--tag-status-height);
   padding: 0 var(--btn-px-label);
   border-radius: var(--tag-radius);
-  font-size: var(--fs-2xs);
+  font-size: var(--tag-status-size);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
+}
+
+@mixin status-pill {
+  @include status-label;
 
   &.is-pending {
     background: var(--tag-pending-bg);
@@ -336,6 +377,7 @@
   font-weight: var(--fw-semibold);
   white-space: nowrap;
   box-sizing: border-box;
+  @include button-feedback;
 }
 
 /* 骨架屏条（A1/C2/C3/C4/C5 的加载态） */
@@ -343,7 +385,18 @@
   height: $h;
   width: $w;
   border-radius: var(--skeleton-radius);
+  @include skeleton-fill;
+}
+
+@mixin skeleton-fill {
   background: var(--skeleton-bg);
+  background-size: 200% 100%;
+  animation: skeleton-sweep var(--motion-skeleton) var(--motion-wave) infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-size: 100% 100%;
+  }
 }
 
 /* 头像占位：品牌渐变 + 首字（C2/C5/A1 的对方头像） */
@@ -391,7 +444,7 @@
   background: var(--border);
   padding: var(--space-4);
   box-sizing: border-box;
-  transition: background 0.18s ease;
+  transition: background var(--motion-change) var(--motion-ease);
 
   &.is-on {
     background: var(--brand);
@@ -405,18 +458,18 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  height: 36px;
+  height: var(--tag-promo-height);
   padding: 0 var(--space-14);
-  border-radius: var(--r-badge);
+  border-radius: var(--tag-promo-radius);
   font-size: var(--fs-2xs);
   font-weight: var(--fw-semibold);
   letter-spacing: 0.01em;
   white-space: nowrap;
 
   @if $tone == hot {
-    background: var(--warn-weak);
+    background: var(--tag-promo-bg);
     border: var(--stroke) solid var(--warn);
-    color: var(--warn-ink);
+    color: var(--tag-promo-fg);
   } @else {
     background: var(--ok-weak);
     border: var(--stroke) solid var(--ok);
@@ -439,6 +492,48 @@
 }
 
 @mixin state-description {
+  color: var(--state-description);
   font-size: var(--fs-sm);
   line-height: var(--lh-relaxed);
+}
+
+/* 筛选项保留 S 档触控高度，选中时同时改变字重与描边。 */
+@mixin filter-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-10);
+  height: var(--filter-height);
+  padding: 0 var(--btn-px-sm);
+  border-radius: var(--filter-radius);
+  border: var(--border-default);
+  background: var(--filter-bg);
+  color: var(--filter-fg);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+
+  @include button-feedback;
+
+  &.is-on {
+    background: var(--control-selected-bg);
+    border-color: var(--control-selected-border);
+    color: var(--control-selected-fg);
+    font-weight: var(--fw-semibold);
+  }
+}
+
+/* 商品成色可独立出现在详情或叠放于图片上。 */
+@mixin attribute-tag {
+  display: inline-flex;
+  align-items: center;
+  height: var(--btn-h-label);
+  padding: 0 var(--btn-px-label);
+  border-radius: var(--tag-attribute-radius);
+  background: var(--tag-attribute-bg);
+  color: var(--tag-attribute-fg);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
 }

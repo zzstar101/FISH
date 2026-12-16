@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import EmptyState from '@/components/empty-state'
 import ProductCard from '@/components/product-card'
+import { RATIO_HEIGHT } from '@/components/product-card/layout'
 import { toMockListing } from '@/features/listing/adapt'
 import {
   beginSearchTask,
@@ -36,7 +37,6 @@ import { goBackOrHome } from '@/lib/nav-back'
 import { backButtonGeometry, readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError } from '@/lib/request'
 import { routeParam } from '@/lib/route-param'
-import type { MockListing } from '@/mock/types'
 import {
   activeVisualSort,
   queryCardCopy,
@@ -78,18 +78,6 @@ import './index.scss'
  *
  * 未登录不分叉：识图**匿名可用**（契约 Q6=B），本页不挂登录守卫，也不请求 `GET /me`。
  */
-
-/** 结果瀑布流列宽（与 `pages/search` 同值同源）：750 − 面板左右各 32 − 列间距 20，再除以 2 */
-const COLUMN_WIDTH = 329
-
-/** 设计稿的错落比例 → 图片区高度（与 `pages/search` 同一张表，复用 `adapt.ts` 派生的 ratio） */
-const RATIO_HEIGHT: Record<MockListing['ratio'], number> = {
-  '1x1': COLUMN_WIDTH,
-  '4x5': Math.round((COLUMN_WIDTH * 5) / 4),
-  '5x6': Math.round((COLUMN_WIDTH * 6) / 5),
-  '3x4': Math.round((COLUMN_WIDTH * 4) / 3),
-  '4x3': Math.round((COLUMN_WIDTH * 3) / 4),
-}
 
 /** 骨架屏的图片区高度：与真实卡片同一档（1:1 / 4:5），不另造一套比例 */
 const SKELETON_HEIGHTS = [RATIO_HEIGHT['4x5'], RATIO_HEIGHT['1x1']] as const
@@ -556,6 +544,8 @@ export default function VisionResult() {
                   <View
                     key={option.sort}
                     className={`vres__fchip${option.sort === activeSort ? ' is-on' : ''}`}
+                    hoverClass="is-pressed"
+                    aria-pressed={option.sort === activeSort}
                     onClick={() => changeSort(option.sort)}
                   >
                     <Text>{option.label}</Text>

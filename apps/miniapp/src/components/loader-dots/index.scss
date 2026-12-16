@@ -25,7 +25,13 @@
     background: currentColor;
     opacity: 0.32;
     will-change: opacity;
-    animation: loader-dots-wave 1.2s infinite ease-in-out;
+    animation: loader-dots-wave var(--motion-dots) infinite var(--motion-wave);
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+      opacity: 1;
+      will-change: auto;
+    }
   }
 
   &__dot--1 {
@@ -33,11 +39,11 @@
   }
 
   &__dot--2 {
-    animation-delay: 0.2s;
+    animation-delay: var(--motion-dot-step);
   }
 
   &__dot--3 {
-    animation-delay: 0.4s;
+    animation-delay: calc(2 * var(--motion-dot-step));
   }
 }
 

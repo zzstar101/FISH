@@ -1450,6 +1450,8 @@ export default function Sell() {
                 <View
                   key={item.key}
                   className={`sell__chip${item.key === condition ? ' is-on' : ''}`}
+                  hoverClass="is-pressed"
+                  aria-pressed={item.key === condition}
                   onClick={() => {
                     setCondition(item.key)
                     clearAiField('condition')
@@ -1479,6 +1481,8 @@ export default function Sell() {
                 <View
                   key={item}
                   className={`sell__chip${item === category ? ' is-on' : ''}`}
+                  hoverClass="is-pressed"
+                  aria-pressed={item === category}
                   onClick={() => {
                     setCategory(item)
                     clearAiField('category')
@@ -1585,7 +1589,12 @@ export default function Sell() {
           ) : null}
         </View>
 
-        <View className="sell__submit" onClick={submit}>
+        <View
+          className={`sell__submit${submitting ? ' is-loading' : ''}`}
+          hoverClass="is-pressed"
+          aria-disabled={submitting}
+          onClick={submit}
+        >
           {submitting ? null : (
             <Image className="sell__submit-icon" src={ICONS.plusWhite} mode="aspectFit" />
           )}
