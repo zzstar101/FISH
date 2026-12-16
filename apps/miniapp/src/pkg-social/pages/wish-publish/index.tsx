@@ -309,8 +309,7 @@ export default function WishPublish() {
 
       <PhoneBindSheet
         open={phoneSheetOpen}
-        binding={phoneBind.binding}
-        onGetPhoneNumber={phoneBind.onGetPhoneNumber}
+        phoneBind={phoneBind}
         onClose={() => setPhoneSheetOpen(false)}
       />
     </View>
