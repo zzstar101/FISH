@@ -47,14 +47,14 @@
 
 .scanpage__noCam-title {
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--surface);
 }
 
 .scanpage__noCam-text {
   margin-top: 16px;
   font-size: var(--fs-xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--on-dark);
 }
 
@@ -68,8 +68,8 @@
   border-radius: var(--r-pill);
   background: var(--surface);
   color: var(--fg);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
 }
 
 /* ---------------------------------------------------- 顶部（对齐微信胶囊） */
@@ -104,7 +104,7 @@
   bottom: calc(312px + env(safe-area-inset-bottom));
   z-index: 4;
   text-align: center;
-  font-size: 26px;
+  font-size: var(--fs-body);
   color: var(--surface);
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
@@ -133,7 +133,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   /* 命中区 ≥ 88px（44pt）：图标本身只有 48px，靠 padding 撑开 */
   padding: 16px 0;
 
@@ -223,7 +223,7 @@
   display: block;
   margin-top: 32px;
   font-size: var(--fs-h3);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   text-align: center;
   color: var(--fg);
 }
@@ -232,7 +232,7 @@
   display: block;
   margin-top: 14px;
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   text-align: center;
   color: var(--muted-2);
 }
@@ -245,10 +245,10 @@
   padding: 0 var(--btn-px-lg);
   margin-top: 40px;
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: 29px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* 禁用态（交易码没输满）：只减透明度，不换一套配色 */
@@ -272,7 +272,7 @@
 .scanpage__code-row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 26px 0;
   border-bottom: 1px solid var(--accent-weak);
 
@@ -325,7 +325,7 @@
 .scanpage__code-picked-title {
   display: block;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
@@ -343,7 +343,7 @@
 .scanpage__code-cells {
   position: relative;
   display: flex;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 32px;
 }
 
@@ -354,11 +354,11 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   border-radius: var(--r-sm);
   background: var(--surface);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -376,7 +376,7 @@
   display: block;
   margin-top: 20px;
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   text-align: center;
   color: var(--danger);
 }

@@ -78,9 +78,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  line-height: 1;
+  line-height: var(--lh-single);
   border-radius: 50%;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--ice);
   overflow: hidden;
 
@@ -118,8 +118,8 @@
 .pe__avatar-hint {
   display: block;
   margin-top: 20px;
-  font-size: 24px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
   color: var(--muted-2);
 }
 
@@ -130,7 +130,7 @@
   margin-top: 40px;
   padding: 32px;
   border-radius: 32px;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   /* 不透明兜底：与登录 / 注册同一口径；#758 内容卡片不再做实时背景模糊 */
   background: rgba(255, 255, 255, 0.72);
   box-shadow: var(--shadow-card);
@@ -139,7 +139,7 @@
 .pe__field {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 /* 卡内第二个字段（个性签名）与上一个字段拉开一档 */
@@ -149,18 +149,18 @@
 
 .pe__label {
   font-size: var(--fs-body);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   color: var(--muted-2);
 }
 
 .pe__input {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   height: 88px;
   padding: 0 24px;
   box-sizing: border-box;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: 20px;
   background: var(--ice);
 
@@ -186,26 +186,26 @@
 
 .pe__val--area {
   height: 168px;
-  line-height: 1.5;
+  line-height: var(--lh-normal);
 }
 
 .pe__ph {
   font-size: var(--fs-title);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .pe__help {
   display: block;
-  font-size: 24px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
   color: var(--muted-2);
 }
 
 .pe__err {
   display: block;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-normal);
   color: var(--danger-ink);
 }
 
@@ -217,13 +217,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-12);
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
   background: var(--brand);
   color: #fff;
-  font-size: 32px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 
   &:active {
@@ -233,7 +233,7 @@
   /* 未登录 / 保存中：禁用态 */
   &.is-off {
     background: var(--ice);
-    color: var(--muted);
+    color: var(--text-caption);
     box-shadow: none;
   }
 }

@@ -12,7 +12,7 @@
   z-index: 5;
   display: flex;
   justify-content: center;
-  gap: 48px;
+  gap: var(--space-48);
 }
 
 .scantabs__item {
@@ -27,6 +27,6 @@
 
   &.is-active {
     color: var(--surface);
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
   }
 }

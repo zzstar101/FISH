@@ -35,10 +35,10 @@
   --line: #a8c5fa;
 
   /* ---- 语义色 ---- */
-  --ok: #54f5d0;
+  --ok: var(--mint);
   --warn: #ffb84d;
   --danger: #ef4444;
-  --price: #2563eb;
+  --price: var(--brand);
   --ink: #0f172a;
   --gold: #b4721e;
   --gold-bright: #c98b3b;
@@ -160,39 +160,9 @@
   --lav: #6b4ee6;
   --lav-weak: #ebebfe;
 
-  /* 会话页我方气泡：**主题色 `--brand`（#4285ff）**，与首页/主按钮同一支蓝（2026-11-10 起）。
-     **历史沿革链**（Owner 逐步收敛，别跳步也别用早期值）—— 只作记录，**不再是当前值的来源**
-     （`--bubble-mine` 已是 `var(--brand)` 别名）：
-       ①参考图标注的 `#2AA8F5`/`#36C0FF` → **不是采样值**，Owner 明确否认过（曾算成 #30b5fa）；
-       ②采样三色 `#18C9FA`/`#1ACAF9`/`#19CBF9` 高斯混合 = `#19caf9`（上一版）；
-       ③Owner「再调一下，偏荧光一点」→ 荧光 = 抽掉红、青蓝拉满：`#19caf9`(R25 G202 B249)
-         **抽红** → `#00d8ff`(R0 G216 B255)，hue 193°→189°；
-       ④Owner「深一点点」→ **荧光档再压 9%**（同色相 G 216→203、B 255→239，hue 189° 不变）
-         = `#00cbef`；
-       ⑤Owner「改蓝一点」→ 同亮度往蓝偏（G 203→188、B 239→248、R 保持 0，hue 189°→194.5°）
-         = `#00bcf8`；
-       ⑥Owner「换成图片中的主蓝」→ 取他头像图背景那圈主蓝：hue **218.2°**、饱和 **68%**
-         （偏紫的矢车菊蓝，不是青）= `#779fe5`（上一版）；
-       ⑦Owner（2026-11-10）「会话页聊天气泡颜色改成主题色」→ 不再维护独立色值，**直接复用主题色
-         `--brand`（#4285ff）**，气泡色随主题色一起变。
-     **没有渐变**：Owner 明确否掉渐变（「渐变色太怪了」），不要再引入 `linear-gradient`
-     或 `--bubble-mine-grad` 这类令牌。
-     前景色是**纯白**：白字压 #4285ff = **3.48:1**（沿革 #19caf9 1.93 → #00d8ff 1.71 →
-     #00cbef 1.95 → #00bcf8 2.20 → #779fe5 2.67 → 本档 3.48，已达非文本 3:1，正文 AA 仍不到），
-     Owner 明确接受这一取舍：按 Owner 指定还原参考稿，白字不达 AA 可接受；
-     **若要可读性必须压深底色（`--brand-deep` #396fd4，白字 4.77:1，须先与 Owner 确认），不要改回深字**
-     （历史上 #396fd4/#19d2ff/#8dbfff/#19a7ff/#36c0ff 五档纯色都是深字方案，自参考稿版起翻白）。
-     次要文字白 86% ≈ 2.98:1、波形白 75% ≈ 2.63:1，同样低于线，同一取舍。
-     气泡 vs 页面底 `#f7faff` = **3.33:1**（比 #779fe5 的 2.55 在浅底上更浮得起来）。 */
+  /* 我方气泡随主题色平涂。摘引块叠白 32%，用深色文字与白色回复正文区分。 */
   --bubble-mine: var(--brand);
-  /* 会话页气泡内摘引块（#596 第 4 点「双重气泡」）的底色：**半透明白叠加**（不是深色块），
-     叠在 #4285ff 上合成 **#7eacff**。作用只是「提亮一档 + 圆角边界」，不承担对比度：
-     块内白字压合成色 **2.27:1**，低于 AA —— 与本气泡白字的取舍同源，别再为此改深色。
-     比例保持 **32%**：荧光档（#00d8ff）时 22% 只有 1.09:1、28% 只有 1.12:1，都不够分层，
-     所以上到 32%；底色越深同比例分层越明显（#00cbef 1.20 → #00bcf8 1.24 → #779fe5 1.42 → 本档 **1.53**）。
-     逐档实测（块 vs 气泡，#779fe5 档）：22% 1.27 / 28% 1.35 / **32% 1.42** / 36% 1.48。
-     边界另靠 `index.scss` 里那条 1px `rgba(255,255,255,.35)` 内描边（压气泡 1.59:1）。
-     浅色宿主（他人气泡 / 失败态 / 媒体浮动摘引）不另建令牌，直接复用 `--accent-mid`。 */
+  --quote-fg-mine: var(--text-primary);
   --quote-bg-mine: rgba(255, 255, 255, 0.32);
 
   /* 遮罩：--scrim 是弹层常规压暗；后两档强遮罩分别来自会话页与扫码页 */
@@ -211,17 +181,7 @@
   --on-dark-track: rgba(255, 255, 255, 0.45);
   --hairline: rgba(255, 255, 255, 0.28); /* 深色卡内分割线 */
 
-  /* ---- 渐变（2026-11-06 去渐变：六条全部改纯色） ----
-     令牌名不动 ⇒ 页面零改动。值取原渐变 50–58% 位置的颜色，主按钮取主色本身。
-     四条浅色的色相朝主色色相（#4285FF = 218.7°）拉正，改后落在 216.9–219.4°（偏差 ≤1.8°，肉眼无差）；
-     原值偏青（同一基准）：#e6f6ff 17.1°、#eaf4ff 7.3°、#dcecff 6.1°、#dbe9ff 2.1°。
-     原值逐行留档，回滚直接还原：
-       brand linear-gradient(135deg, #4285ff 0%, #19a7ff 55%, #19e6ff 100%)
-       icon  linear-gradient(145deg, #eaf1ff 0%, #e6f6ff 52%, #e8fdf7 100%)
-       page  linear-gradient(165deg, #dcebff 0%, #eaf4ff 46%, #f7faff 100%)
-       ph    linear-gradient(150deg, #eaf3ff 0%, #dcecff 58%, #cfe3ff 100%)
-       wave  linear-gradient(180deg, #dbe9ff 0%, #f0f6ff 100%)（0 处引用）
-       ok    linear-gradient(150deg, #e0fdf7 0%, #ffffff 62%)（0 处引用） */
+  /* 主按钮、发布钮与琉璃页头使用渐变，其余 grad 名称保留兼容的平色。 */
   --grad-brand: linear-gradient(135deg, #2f72ff 0%, #1d56d8 100%);
   --grad-drop: radial-gradient(circle at 30% 24%, #76b6ff 0%, #3478ff 48%, #1d56d8 100%);
   --grad-icon: #e6efff;
@@ -290,4 +250,75 @@
   --fs-sm: 24px; /* 12pt 次要正文、表单标签 */
   --fs-xs: 22px; /* 11pt 元信息、时间戳、辅助说明 */
   --fs-2xs: 20px; /* 10pt 角标、极小辅助 */
+
+  /* 基础排版与几何。间距后缀为 750 设计宽下的 rpx。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-num: ui-monospace, Menlo, Consolas, monospace;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --lh-single: 1;
+  --lh-tight: 1.2;
+  --lh-title: 1.3;
+  --lh-compact: 1.4;
+  --lh-body: 1.45;
+  --lh-normal: 1.5;
+  --lh-relaxed: 1.6;
+  --lh-loose: 1.7;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-26: 26px;
+  --space-28: 28px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-52: 52px;
+  --space-60: 60px;
+  --space-96: 96px;
+  --stroke: 2px;
+  --r-xs: 8px;
+  --r-badge: 12px;
+  --r-icon: 20px;
+  --r-field: 24px;
+
+  /* 语义角色。亮色用于强调，状态文案使用各自的 -ink。 */
+  --bg-page: var(--bg);
+  --bg-card: var(--surface);
+  --text-primary: var(--fg);
+  --text-secondary: var(--fg-2);
+  --text-caption: #5c6c83;
+  --text-subtle: var(--muted-2);
+  --text-inverse: #ffffff;
+  --border-default: var(--stroke) solid var(--border);
+  --page-gutter: var(--space-40);
+
+  /* 共用组件 */
+  --badge-count-bg: #dc2626;
+  --btn-primary-bg: linear-gradient(135deg, #2768f4 0%, var(--brand-deep) 100%);
+  --btn-primary-fg: var(--text-inverse);
+  --btn-gap: var(--space-14);
+  --btn-radius: var(--r-pill);
+  --card-radius: var(--r-card);
+  --card-border: var(--border-default);
+  --nav-bg: rgba(238, 244, 255, 0.82);
+  --nav-filter: blur(36px) saturate(180%);
+  --nav-divider: inset 0 -2px 0 var(--accent-faint);
+  --nav-title-weight: var(--fw-semibold);
+  --tag-radius: var(--r-pill);
+  --tag-pending-bg: var(--brand);
+  --tag-done-bg: var(--muted-2);
+  --tag-cancel-bg: var(--ice);
+  --state-gap: var(--space-12);
+  --state-icon-size: 120px;
+  --state-icon-glyph: 48px;
+  --state-description: var(--text-caption);
+  --skeleton-radius: var(--r-xs);
+  --skeleton-bg: linear-gradient(90deg, var(--ice) 0%, var(--accent-faint) 50%, var(--ice) 100%);
 }

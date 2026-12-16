@@ -1,7 +1,7 @@
 .app-version {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   white-space: nowrap;
 }
 
@@ -11,9 +11,9 @@
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--bg);
-  color: var(--muted);
-  font-size: 20px;
-  line-height: 1.4;
+  color: var(--text-caption);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-compact);
 }

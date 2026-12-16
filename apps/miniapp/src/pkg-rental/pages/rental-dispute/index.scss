@@ -35,7 +35,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .rdp__chip {
@@ -49,7 +49,7 @@
 .rdp__expired,
 .rdp__evidence-who {
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--muted-2);
   overflow-wrap: anywhere;
 }
@@ -71,13 +71,13 @@
   @include rental.seam;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .rdp__detail,
 .rdp__evidence-text {
   font-size: var(--fs-body);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -89,7 +89,7 @@
 .rdp__images {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .rdp__image {
@@ -103,7 +103,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px dashed var(--border);
+    border: var(--stroke) dashed var(--border);
     box-sizing: border-box;
   }
 }
@@ -127,18 +127,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   margin-bottom: 12px;
 }
 
 .rdp__card-count {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .rdp__inline-actions {
   display: flex;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 16px;
 }
 
@@ -152,18 +152,18 @@
   min-height: var(--btn-h-md);
   padding: 0 var(--btn-px-md);
   border-radius: var(--r-pill);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--ice);
   color: var(--brand-deep);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .rdp__note {
   display: block;
   font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--muted);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 /* ── 选聊天证据底部弹层 ── */
@@ -198,25 +198,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   margin-bottom: 16px;
 }
 
 .rdp__sheet-title {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
 .rdp__sheet-close {
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .rdp__sheet-note {
   display: block;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .rdp__sheet-hint {
@@ -224,13 +224,13 @@
   padding: 24px 0;
   text-align: center;
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .rdp__sheet-fail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
   padding-bottom: 16px;
 }
 
@@ -260,25 +260,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   margin-bottom: 8px;
 }
 
 .rdp__cand-sender {
   font-size: var(--fs-xs);
   color: var(--muted-2);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .rdp__cand-time {
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .rdp__cand-text {
   display: block;
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--fg);
   @include clamp(3);
 }

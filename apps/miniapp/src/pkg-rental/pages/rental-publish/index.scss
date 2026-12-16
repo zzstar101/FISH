@@ -17,13 +17,13 @@
 .rp__intro {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
   padding: 12px 8px;
 }
 
 .rp__heading {
   font-size: var(--fs-h2);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   line-height: 1.25;
 }
 
@@ -34,10 +34,10 @@
 .rp__section {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   min-height: 48px;
   padding-bottom: 12px;
-  border-bottom: 2px solid var(--border);
+  border-bottom: var(--border-default);
 }
 
 .rp__section::before {
@@ -55,15 +55,15 @@
 
 .rp__label {
   font-size: var(--fs-body);
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-compact);
 }
 
 .rp__input,
 .rp__textarea {
   width: 100%;
   box-sizing: border-box;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: 20px;
   background: var(--ice);
   color: var(--fg);
@@ -89,14 +89,14 @@
 .rp__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .rp__row-item {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .rp__row--fees .rp__label {
@@ -115,7 +115,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-4);
   aspect-ratio: 1;
   min-height: 120px;
   border-radius: 18px;
@@ -135,7 +135,7 @@
 
 .rp__thumb--add {
   box-sizing: border-box;
-  border: 2px dashed var(--line);
+  border: var(--stroke) dashed var(--line);
   color: var(--brand-deep-2);
 }
 
@@ -174,13 +174,13 @@
 .rp__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .rp__chip {
   @include btn-sm(var(--ice), var(--muted-2));
   @include rental.native-button;
-  border: 2px solid var(--border);
+  border: var(--border-default);
 
   &.is-on {
     background: var(--warn-weak);
@@ -192,7 +192,7 @@
 .rp__hint,
 .rp__err {
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   color: var(--muted-2);
 }
 

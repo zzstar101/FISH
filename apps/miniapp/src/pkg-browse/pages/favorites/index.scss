@@ -61,8 +61,8 @@
   align-items: center;
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
 
   &:active {
@@ -94,7 +94,7 @@
    （`44pt 外高 − 4pt 上下衬 × 2 = 36pt`）。画成 inset 阴影不占高，内高正好 72px。 */
 .fav__seg {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
   height: 88px;
   padding: 8px;
   box-sizing: border-box;
@@ -110,8 +110,8 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--r-pill);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
 
   &.is-on {
@@ -135,7 +135,7 @@
 .fav__list {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 20px 40px 0;
 }
 
@@ -221,7 +221,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 28px;
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   overflow: hidden;
   background: var(--grad-ph);
 }
@@ -256,8 +256,8 @@
   justify-content: center;
   background: var(--scrim);
   color: var(--surface);
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.02em;
 }
 
@@ -266,13 +266,13 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-14);
   padding-top: 4px;
 }
 
 .fav__rtitle {
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   color: var(--fg);
   @include clamp(2);
@@ -289,8 +289,8 @@
 }
 
 .fav__cur {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
   /* 卡片价格标红（Owner 2026-10-01）：与首页商品卡（product-card）同用 --danger，
      不用蓝的 --price —— 别看着「其他卡都是蓝的」把它改回去 */
   color: var(--danger);
@@ -298,8 +298,8 @@
 
 .fav__amt {
   font-size: var(--fs-title);
-  font-weight: 700;
-  line-height: 1;
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-single);
   color: var(--danger);
 }
 
@@ -309,7 +309,7 @@
   align-self: center;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-14);
   margin-left: 24px;
 }
 
@@ -322,10 +322,10 @@
   padding: 0 var(--btn-px-sm);
   box-sizing: border-box;
   border-radius: var(--r-pill);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
 
@@ -342,9 +342,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 18px 24px 22px;
-  border-top: 2px solid var(--accent-faint);
+  border-top: var(--stroke) solid var(--accent-faint);
 }
 
 .fav__item.is-gone .fav__foot {
@@ -354,7 +354,7 @@
 .fav__seller {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
 }
 
@@ -363,7 +363,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
 }
 
 .fav__nm {
@@ -385,9 +385,9 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* -------------------------------------------- 批量管理吸底栏 */
@@ -401,7 +401,7 @@
   @include sheet;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-24);
   padding-top: 28px;
   padding-right: 40px;
   padding-left: 40px;
@@ -410,12 +410,12 @@
 .fav__all {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .fav__all-tx {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -427,10 +427,10 @@
   justify-content: center;
   min-height: 96px;
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 
   &:active {
@@ -452,7 +452,7 @@
 
 .fav__skel-row {
   display: flex;
-  gap: 24px;
+  gap: var(--space-24);
   padding: 24px;
 }
 
@@ -479,9 +479,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 18px 24px 22px;
-  border-top: 2px solid var(--accent-faint);
+  border-top: var(--stroke) solid var(--accent-faint);
 }
 
 .fav__skel-pill {
@@ -493,7 +493,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 28px;
 }
 
@@ -522,7 +522,7 @@
 .fav__end {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 32px 40px 12px;
 }
 

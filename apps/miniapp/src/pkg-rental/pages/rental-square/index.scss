@@ -20,7 +20,7 @@
   margin: 18px 28px 0;
   padding: 22px 32px;
   box-sizing: border-box;
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   border-radius: 44px;
   overflow: hidden;
   background: linear-gradient(115deg, var(--surface) 3%, var(--accent-weak) 48%, var(--accent-mid));
@@ -37,8 +37,8 @@
 
 .rs__hero-title {
   font-size: var(--fs-h2);
-  font-weight: 700;
-  line-height: 1.2;
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
 }
 
 .rs__hero-note {
@@ -64,7 +64,7 @@
 .rs__empty-btn {
   @include btn-sm(var(--surface), var(--brand-deep-2));
   @include rental.native-button;
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 .rs__orders-arrow,
@@ -76,16 +76,16 @@
 
 .rs__filters {
   @include rental.stack;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .rs__search {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   height: 64px;
   padding: 0 4px 0 24px;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: var(--r-pill);
   background: var(--surface);
 }
@@ -118,14 +118,14 @@
 
 .rs__types-inner {
   display: inline-flex;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .rs__type {
   @include btn-sm(var(--surface), var(--muted-2));
   @include rental.native-button;
   flex: 0 0 auto;
-  border: 2px solid var(--border);
+  border: var(--border-default);
 
   &.is-on {
     border-color: var(--warn-line);
@@ -155,14 +155,14 @@
 .rs__skeleton {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-16);
   padding: 0 28px;
 }
 
 .rs__card {
   min-width: 0;
   overflow: hidden;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: 30px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
@@ -203,15 +203,15 @@
 .rs__info {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
   padding: 18px 16px;
 }
 
 .rs__name {
   @include clamp(2);
   font-size: var(--fs-lead);
-  font-weight: 600;
-  line-height: 1.3;
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-title);
   min-height: 2.6em;
   overflow-wrap: anywhere;
 }
@@ -219,14 +219,14 @@
 .rs__price-row {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: var(--space-4);
   color: var(--brand-deep-2);
 }
 
 .rs__price {
   @include rental.figures;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   overflow-wrap: anywhere;
 }
 
@@ -238,7 +238,7 @@
 .rs__meta,
 .rs__owner {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
   flex-wrap: wrap;
   align-items: center;
 }
@@ -252,7 +252,7 @@
 
 .rs__meta-item {
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--r-xs);
   background: var(--ice);
 }
 
@@ -262,7 +262,7 @@
 }
 
 .rs__owner {
-  border-top: 2px dashed var(--border);
+  border-top: var(--stroke) dashed var(--border);
   padding-top: 10px;
 }
 

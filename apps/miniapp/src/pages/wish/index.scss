@@ -19,32 +19,32 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-14);
   margin-bottom: 26px;
 }
 
 .wish__page-title-wrap {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .wish__page-title {
   font-size: var(--fs-h1);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--fg);
 }
 
 .wish__page-sub {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .wish__tabs {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   height: 88px;
   padding: 8px;
   border-radius: var(--r-pill);
@@ -56,18 +56,18 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: 72px;
   margin: 0;
   padding: 0 18px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-xs);
-  line-height: 1.2;
+  line-height: var(--lh-tight);
   border-radius: var(--r-pill);
   background: transparent;
 
   &.is-on {
-    font-weight: 700;
+    font-weight: var(--fw-bold);
     color: var(--brand-deep);
     background: var(--surface);
     box-shadow: var(--shadow-card);
@@ -96,24 +96,24 @@
 .wish__sub-n {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .wish-small-button {
   @include btn-layout(var(--btn-h-sm), var(--btn-px-sm));
   margin: 0;
-  gap: 8px;
-  border: 2px solid var(--accent-mid);
+  gap: var(--space-8);
+  border: var(--stroke) solid var(--accent-mid);
   background: var(--surface);
   color: var(--brand-deep);
   font-size: var(--fs-xs);
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 }
 
 .wish__filters {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   margin: 0 0 16px;
 }
 
@@ -132,18 +132,18 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: var(--btn-h-sm);
   margin: 0;
   padding: 0 16px;
   background: transparent;
   font-size: var(--fs-xs);
-  line-height: 1.2;
-  color: var(--muted);
+  line-height: var(--lh-tight);
+  color: var(--text-caption);
 
   &.is-on {
     color: var(--brand-deep);
-    font-weight: 700;
+    font-weight: var(--fw-bold);
   }
 }
 
@@ -166,9 +166,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-14);
   padding: 20px 24px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-sm);
   line-height: 1.55;
 
@@ -188,7 +188,7 @@
 .wish__trending-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-10);
   margin-top: 14px;
 
   button {
@@ -203,7 +203,7 @@
 .wish__list {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 /* ── 我的愿望卡（设计稿 `.mw`） ── */
@@ -239,7 +239,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .mw__main {
@@ -250,7 +250,7 @@
 .mw__kw {
   display: block;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   line-height: 1.35;
   color: var(--fg);
   @include clamp(2);
@@ -270,7 +270,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mw__more {
@@ -282,11 +282,11 @@
   padding: 0;
   border-radius: var(--r-pill);
   background: transparent;
-  line-height: 1;
+  line-height: var(--lh-single);
   margin: -12px -12px -12px 0;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 
   &:active {
     opacity: 0.65;
@@ -316,7 +316,7 @@
 
 .mw--hit .mw__pill.is-pending {
   background: var(--gold-soft);
-  border: 2px solid var(--gold-border);
+  border: var(--stroke) solid var(--gold-border);
   color: var(--gold-ink);
 }
 
@@ -329,15 +329,15 @@
 .mw__truth {
   margin-top: 22px;
   padding: 18px 0 0;
-  border-top: 2px dashed var(--gold-border);
+  border-top: var(--stroke) dashed var(--gold-border);
 }
 
 .mw__truth-hd {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--gold-ink);
 }
 
@@ -356,7 +356,7 @@
   padding: 16px 18px;
   border-radius: 26px;
   background: var(--glass-bg-fallback);
-  border: 2px solid var(--glass-border);
+  border: var(--stroke) solid var(--glass-border);
   box-shadow: var(--shadow-card);
 
   &:active {
@@ -390,7 +390,7 @@
 .wishhit__title {
   display: block;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include ellipsis;
 }
@@ -398,7 +398,7 @@
 .wishhit__sub {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-8);
   margin-top: 6px;
   min-width: 0;
 }
@@ -408,7 +408,7 @@
   min-width: 0;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
   @include ellipsis;
 }
 
@@ -423,7 +423,7 @@
   background: var(--brand);
   color: var(--surface);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
 
@@ -431,7 +431,7 @@
   flex: 0 0 auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--price);
   white-space: nowrap;
 }
@@ -446,7 +446,7 @@
 .pool__top {
   display: flex;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 .pool__main {
@@ -457,7 +457,7 @@
 .pool__kw {
   display: block;
   font-size: var(--fs-lg);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   @include ellipsis;
 }
@@ -465,10 +465,10 @@
 .pool__cat {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   margin-top: 6px;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .pool__cat-ic {
@@ -486,9 +486,9 @@
   border-radius: var(--r-pill);
   background: var(--accent-weak);
   color: var(--brand-deep);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .pool__meta {
@@ -507,7 +507,7 @@
 
 .pool__budget-val {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--fg);
 }
 
@@ -526,18 +526,18 @@
 
 .mw--fulfilled .mw__pill.is-done {
   background: var(--ok-weak);
-  border: 2px solid var(--ok-line);
+  border: var(--stroke) solid var(--ok-line);
   color: var(--ok-ink);
 }
 
 .mw--dim .mw__kw {
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .mw__pill.is-clickable {
   margin: 0;
   min-height: var(--btn-h-label);
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 }
 
 .mw__pill.is-seeking::before {
@@ -570,7 +570,7 @@
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
   margin-left: auto;
 }
 
@@ -586,7 +586,7 @@
 
 .wish-basin__rim {
   padding: 14px;
-  border: 2px solid var(--surface);
+  border: var(--stroke) solid var(--surface);
   border-radius: 68px 68px 96px 96px;
   background: var(--wish-rim);
   box-shadow: var(--wish-rim-shadow);
@@ -623,7 +623,7 @@
 .wish-basin__coin,
 .wish-basin__falling-coin {
   position: absolute;
-  border: 2px solid var(--gold-soft);
+  border: var(--stroke) solid var(--gold-soft);
   background: var(--wish-coin);
   box-shadow: inset 0 0 0 2px var(--gold-border), 0 4px 6px var(--gold-border);
 }
@@ -720,18 +720,18 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   margin: 0;
   min-height: var(--btn-h-label);
   border-radius: var(--r-pill);
   font-size: var(--fs-xs);
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 }
 
 .wish-basin__tag {
   left: 24px;
   padding: 0 16px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .wish-basin__tag-dot {
@@ -747,7 +747,7 @@
   padding: 0;
   justify-content: center;
   color: var(--brand-deep);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .wish-basin__rule-tip {
@@ -759,7 +759,7 @@
   padding: 16px 20px;
   border-radius: 20px;
   font-size: var(--fs-xs);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   pointer-events: auto;
 }
 
@@ -778,16 +778,16 @@
   @include btn-layout(var(--btn-h-sm), 16px);
   width: max-content;
   max-width: 100%;
-  gap: 8px;
+  gap: var(--space-8);
   padding-top: 4px;
   padding-bottom: 4px;
   margin: 0 auto;
-  border: 2px solid var(--surface);
+  border: var(--stroke) solid var(--surface);
   background: var(--wish-bead);
   box-shadow: inset 0 3px 0 var(--glass-border), var(--shadow-card);
   color: var(--ink);
   font-size: var(--fs-xs);
-  line-height: 1.2;
+  line-height: var(--lh-tight);
   animation: wish-float 4.6s ease-in-out infinite alternate;
 }
 
@@ -839,7 +839,7 @@
 
 .wish-basin__bead-count {
   font-size: var(--fs-2xs);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .wish-basin__preview {
@@ -871,10 +871,10 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
   width: 172px;
   height: 172px;
-  border: 2px solid var(--surface);
+  border: var(--stroke) solid var(--surface);
   border-radius: 50%;
   background: var(--wish-compass);
   color: var(--brand-deep);
@@ -884,7 +884,7 @@
   &::after {
     position: absolute;
     inset: -12px;
-    border: 2px solid var(--glass-border);
+    border: var(--stroke) solid var(--glass-border);
     border-radius: 50%;
     content: "";
     animation: wish-compass 3.6s ease-in-out infinite alternate;
@@ -908,8 +908,8 @@
 
 .wish-basin__total {
   font-size: var(--fs-h1);
-  line-height: 1;
-  font-weight: 700;
+  line-height: var(--lh-single);
+  font-weight: var(--fw-bold);
 }
 
 .wish-basin__compass-label,
@@ -921,13 +921,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 80%;
   text-align: center;
   color: var(--fg);
   font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1.45;
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-body);
 }
 
 .wish-basin__drop-mark {
@@ -940,19 +940,19 @@
   height: var(--btn-h-md);
   margin: 0 0 6px;
   padding: 0;
-  border: 2px solid var(--glass-border);
+  border: var(--stroke) solid var(--glass-border);
   border-radius: var(--r-pill);
   background: var(--glass-bg, var(--glass-bg-fallback));
   box-shadow: inset 0 2px 0 var(--glass-border), inset 0 -2px 0 var(--glass-line);
   color: var(--gold-ink);
   font-size: var(--fs-h2);
-  line-height: 1;
+  line-height: var(--lh-single);
 }
 
 .wish-basin__drop-ring {
   position: absolute;
   inset: 4px;
-  border: 2px dashed var(--gold);
+  border: var(--stroke) dashed var(--gold);
   border-radius: 50%;
   pointer-events: none;
   animation: wish-drop-spin 16s linear infinite;
@@ -960,7 +960,7 @@
 
 .wish-basin__drop-label {
   color: var(--fg-2);
-  font-weight: 400;
+  font-weight: var(--fw-regular);
 }
 
 .wish-basin__signal {
@@ -973,13 +973,13 @@
   padding: 22px 30px;
   border-radius: 30px;
   font-size: var(--fs-lg);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .wish-basin__loading-wave {
   width: 188px;
   height: 188px;
-  border: 2px solid var(--surface);
+  border: var(--stroke) solid var(--surface);
   border-radius: 50%;
   box-shadow: 0 0 36px var(--glass-bg);
   animation: wish-loading 1.8s ease-in-out infinite alternate;
@@ -1013,7 +1013,7 @@
   left: -15px;
   width: 10px;
   height: 10px;
-  border: 2px solid var(--surface);
+  border: var(--stroke) solid var(--surface);
   border-radius: 50%;
   animation: wish-splash-bubble 680ms ease-out both;
 }
@@ -1067,11 +1067,11 @@
   margin: 0;
   transform: translateX(-50%);
   border: 4px solid var(--surface);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   box-shadow: var(--shadow-btn);
   font-size: var(--fs-body);
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 }
 
 @keyframes wish-coin-glint {

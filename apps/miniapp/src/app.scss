@@ -53,8 +53,8 @@
 
 /* 通用内边距：设计稿左右各 20pt */
 .pad {
-  padding-left: 40px;
-  padding-right: 40px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
 }
 
 /* 区块标题行 */
@@ -62,17 +62,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 52px 40px 24px;
+  padding: var(--space-52) var(--page-gutter) var(--space-24);
 }
 
 .sec__title {
   font-size: var(--fs-h3);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.02em;
 }
 
 .sec__note {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--font-num);
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }

@@ -16,7 +16,7 @@
   justify-content: space-between;
   /* 上下内边距（上 = 状态栏 + 胶囊上留白，下 = 补到 totalHeight 的差额）由组件行内下发
      （设备相关，样式表写不出）；这里的 0 只是被行内覆盖前的默认值。 */
-  padding: 0 32px;
+  padding: 0 var(--space-32);
   pointer-events: none;
   /* 稿 `.mp-nav{transition:background .22s,box-shadow .22s,border-color .22s}` —— 玻璃底
      进出都要过渡，所以写在基类上（只写在 `.navfloat--glass` 里就只有「进入」会动、
@@ -38,11 +38,11 @@
 .navfloat__title {
   flex: 1 1 auto;
   min-width: 0;
-  margin-left: 8px;
+  margin-left: var(--space-8);
   font-size: var(--fs-lg);
-  font-weight: 600;
+  font-weight: var(--nav-title-weight);
   letter-spacing: 0.02em;
-  color: var(--fg);
+  color: var(--text-primary);
   @include ellipsis;
 }
 
@@ -86,7 +86,7 @@
 
 .navfloat__actions {
   display: flex;
-  gap: 16px;
+  gap: var(--space-16);
   pointer-events: auto;
 }
 
@@ -98,24 +98,24 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.82);
-  border: 2px solid rgba(255, 255, 255, 0.6);
+  background: var(--glass-strong);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.6);
   box-shadow: 0 4px 16px -8px rgba(65, 70, 78, 0.4);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
 
   &:active {
     transform: scale(0.94);
-    background: #fff;
+    background: var(--surface);
   }
 }
 
 /* 箭头几何（边长 / 描边宽 / 旋转补偿）同样由组件按胶囊高等比行内下发，这里只留颜色 */
 .navfloat__chevron {
   border-left-style: solid;
-  border-left-color: var(--fg);
+  border-left-color: var(--text-primary);
   border-bottom-style: solid;
-  border-bottom-color: var(--fg);
+  border-bottom-color: var(--text-primary);
 }
 
 /*
@@ -134,10 +134,7 @@
  */
 .navfloat--glass {
   position: fixed;
-  background: rgba(238, 244, 255, 0.82);
-  backdrop-filter: blur(36px) saturate(180%);
-  -webkit-backdrop-filter: blur(36px) saturate(180%);
-  box-shadow: inset 0 -2px 0 var(--accent-faint);
+  @include nav-glass;
 }
 
 /*

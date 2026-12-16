@@ -40,7 +40,7 @@
   color: var(--price);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 42px;
 }
 
@@ -69,7 +69,7 @@
   color: var(--surface);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 42px;
 }
 
@@ -79,7 +79,7 @@
 .pcard--out .pcard__price,
 .pcard--out .pcard__want,
 .pcard--out .pcard__who {
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* 成色印章自己垫着一层青色印底，只把字置灰会得到「灰字压青底」（#566 审查 M4）。
@@ -90,7 +90,7 @@
 .pcard--out .pcard__cond {
   background: transparent;
   border: 1px solid var(--line);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .pcard__body {
@@ -98,13 +98,13 @@
   flex-direction: column;
   flex: 1;
   padding: 18px 22px 22px;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .pcard__title {
   font-size: var(--fs-sm);
   line-height: 1.38;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--fg);
   min-height: 70px;
   @include clamp(2);
@@ -122,11 +122,11 @@
   height: 42px;
   padding: 0 16px;
   border-radius: var(--r-pill);
-  border: 2px solid rgba(255, 255, 255, 0.96);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.96);
   background: rgba(255, 255, 255, 0.92);
   color: var(--fg);
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 38px;
   box-sizing: border-box;
 }
@@ -135,7 +135,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   margin-top: auto;
 }
 
@@ -147,19 +147,19 @@
 
 .pcard__cur {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 24px;
-  font-weight: 700;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
 }
 
 .pcard__amt {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 38px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
 }
 
 .pcard__want {
-  color: var(--muted);
+  color: var(--text-caption);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
   white-space: nowrap;
@@ -168,9 +168,9 @@
 .pcard__seller {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   min-width: 0;
-  font-size: 22px;
+  font-size: var(--fs-xs);
 }
 
 .pcard__avatar {
@@ -178,7 +178,7 @@
   height: 36px;
   flex: 0 0 auto;
   border-radius: 50%;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--grad-ph);
 }
 
@@ -210,7 +210,7 @@
   background: rgba(219, 234, 254, 0.88);
   color: var(--brand-deep);
   font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .pcard__level--lv3,

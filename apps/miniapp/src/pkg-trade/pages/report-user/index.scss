@@ -40,8 +40,8 @@
   display: block;
   padding: 48px 0;
   text-align: center;
-  color: var(--muted);
-  font-size: 26px;
+  color: var(--text-caption);
+  font-size: var(--fs-body);
 }
 
 .rpu__content {
@@ -61,7 +61,7 @@
 .rpu__kicker {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
   letter-spacing: 0.1em;
@@ -77,8 +77,8 @@
 .rpu__title {
   display: block;
   margin-top: 16px;
-  font-size: 48px;
-  font-weight: 700;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
   color: var(--fg);
 }
@@ -87,7 +87,7 @@
   display: block;
   margin-top: 16px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
@@ -95,8 +95,8 @@
 .rpu__card {
   margin: 28px 40px 0;
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: 40px;
+  border: var(--border-default);
+  border-radius: var(--r-card-lg);
   box-shadow: var(--shadow-card);
   padding: 28px;
 }
@@ -109,28 +109,28 @@
 .rpu__card-hd {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .rpu__card-h2 {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   flex: 0 0 auto;
 }
 
 .rpu__req {
   color: var(--danger);
-  font-weight: 700;
-  font-size: 26px;
-  line-height: 1;
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-body);
+  line-height: var(--lh-single);
 }
 
 .rpu__opt {
   margin-left: auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .rpu__card-sub {
@@ -138,14 +138,14 @@
   margin-top: 10px;
   font-size: var(--fs-xs);
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ── 举报对象（由入口带入，固定不可改）：圆形头像 + 昵称 ── */
 .rpu__obj {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: var(--space-24);
   margin-top: 24px;
   min-width: 0;
 }
@@ -174,7 +174,7 @@
 .rpu__obj-name {
   display: block;
   font-size: 27px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   white-space: nowrap;
   @include ellipsis;
@@ -183,8 +183,8 @@
 .rpu__obj-sub {
   display: block;
   margin-top: 6px;
-  font-size: 22px;
-  color: var(--muted);
+  font-size: var(--fs-xs);
+  color: var(--text-caption);
 }
 
 .rpu__obj-tag {
@@ -193,8 +193,8 @@
   flex: 0 0 auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 19px;
-  color: var(--muted);
-  border: 2px dashed var(--line);
+  color: var(--text-caption);
+  border: var(--stroke) dashed var(--line);
   border-radius: var(--r-pill);
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
@@ -213,7 +213,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .rpu__pill {
@@ -223,10 +223,10 @@
   justify-content: center;
   height: var(--btn-h-sm);
   border-radius: var(--r-pill);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
   white-space: nowrap;
   padding: 0 var(--btn-px-sm);
@@ -248,7 +248,7 @@
 .rpu__err {
   margin-top: 16px;
   font-size: var(--fs-xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--danger-ink);
 }
 
@@ -256,7 +256,7 @@
 .rpu__field {
   margin-top: 24px;
   border-radius: 28px;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
   transition: border-color 0.16s, box-shadow 0.16s;
 
@@ -272,7 +272,7 @@
   min-height: 176px;
   padding: 24px;
   box-sizing: border-box;
-  font-size: 26px;
+  font-size: var(--fs-body);
   line-height: 1.75;
   color: var(--fg);
 }
@@ -285,8 +285,8 @@
 
 .rpu__kb {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
   letter-spacing: 0.04em;
 }
 
@@ -294,14 +294,14 @@
   margin-left: auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ── 隐私提示 + 提交（表单末尾，不吸底：textarea 聚焦后键盘会顶起页面） ── */
 .rpu__note {
   margin: 4px 40px 28px;
   display: flex;
-  gap: 14px;
+  gap: var(--space-14);
 }
 
 .rpu__note-ic {
@@ -314,7 +314,7 @@
 .rpu__note-tx {
   flex: 1 1 auto;
   font-size: var(--fs-xs);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
@@ -326,10 +326,10 @@
   height: var(--btn-h-lg);
   padding: 0 var(--btn-px-lg);
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
   transition: filter 0.16s, background 0.16s;
 
@@ -339,7 +339,7 @@
 
   &.is-off {
     background: var(--accent-faint);
-    color: var(--muted);
+    color: var(--text-caption);
     box-shadow: none;
   }
 }
@@ -350,7 +350,7 @@
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ── 成功态（02） ── */
@@ -368,7 +368,7 @@
   align-items: center;
   justify-content: center;
   background: var(--ok-weak);
-  border: 2px solid var(--ok-line);
+  border: var(--stroke) solid var(--ok-line);
 }
 
 .rpu__hero-ic-img {
@@ -379,8 +379,8 @@
 .rpu__hero-t {
   display: block;
   margin-top: 24px;
-  font-size: 32px;
-  font-weight: 700;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
   color: var(--fg);
 }
 
@@ -398,9 +398,9 @@
   margin: 20px 40px 0;
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  line-height: 1.6;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 /* ── 只读态横幅（03/04）：warn=审核中、ok=已处理、danger=已驳回 ── */
@@ -408,7 +408,7 @@
   margin: 28px 40px 0;
   display: flex;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 24px;
   border-radius: 28px;
   border: 2px solid;
@@ -447,31 +447,31 @@
 .rpu__banner-t {
   display: block;
   font-size: 27px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .rpu__banner-s {
   display: block;
   margin-top: 8px;
   font-size: var(--fs-xs);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
 }
 
 /* ── 键值行：成功态「提交内容」与只读态「举报内容」共用 ── */
 .rpu__kvobj {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 4px 0 20px;
-  border-bottom: 2px solid var(--ice);
+  border-bottom: var(--stroke) solid var(--ice);
 }
 
 .rpu__kv {
   display: flex;
   align-items: baseline;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 20px 0;
-  border-bottom: 2px solid var(--ice);
+  border-bottom: var(--stroke) solid var(--ice);
 
   &:last-child {
     border-bottom: none;
@@ -481,20 +481,20 @@
 
 .rpu__kv-k {
   flex: 0 0 120px;
-  font-size: 22px;
-  color: var(--muted);
+  font-size: var(--fs-xs);
+  color: var(--text-caption);
 }
 
 .rpu__kv-v {
   flex: 1 1 auto;
   min-width: 0;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--fg);
   word-break: break-all;
 
   &.is-dim {
-    color: var(--muted);
+    color: var(--text-caption);
   }
 }
 
@@ -502,7 +502,7 @@
   display: inline-flex;
   align-items: center;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
   background: var(--accent-weak);
   border-radius: var(--r-pill);
@@ -519,7 +519,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .rpu__copy {
@@ -530,10 +530,10 @@
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   color: var(--brand-deep);
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 
   &:active {
     background: var(--accent-mid);
@@ -545,7 +545,7 @@
   margin: 28px 40px 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .rpu__btn-primary {
@@ -555,10 +555,10 @@
   height: var(--btn-h-lg);
   padding: 0 var(--btn-px-lg);
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 
   &:active {
@@ -572,11 +572,11 @@
   justify-content: center;
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
   color: var(--fg);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
 
   &:active {
     background: var(--accent-weak);

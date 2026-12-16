@@ -32,7 +32,7 @@
 .wp__field {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 
   & + & {
     margin-top: 32px;
@@ -44,13 +44,13 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .wp__label {
   flex: 0 0 auto;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
 }
 
@@ -76,7 +76,7 @@
   border-radius: 24px;
   background: var(--ice);
   /* 常显描边：--ice 底与页面底色相近，靠边框划界（聚焦态暂无 JS 跟踪，不加） */
-  border: 2px solid var(--border);
+  border: var(--border-default);
   font-size: var(--fs-body);
   color: var(--fg);
 
@@ -107,17 +107,17 @@
 .wp__row2 {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 .wp__err {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: var(--space-14);
   padding: 18px 20px;
   border-radius: 24px;
   background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
+  border: var(--stroke) solid var(--danger-line);
   color: var(--danger-ink);
 }
 
@@ -146,7 +146,7 @@
 .wp__cats-inner {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   padding: 8px 0;
 }
 
@@ -156,13 +156,13 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 10px;
+  gap: var(--space-10);
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--accent-weak);
-  border: 2px solid transparent;
-  font-size: 24px;
+  border: var(--stroke) solid transparent;
+  font-size: var(--fs-sm);
   color: var(--muted-2);
   white-space: nowrap;
 
@@ -170,7 +170,7 @@
     background: var(--ink);
     border-color: var(--ink);
     color: #fff;
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
   }
 }
 
@@ -189,11 +189,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-24);
   padding: 24px 26px;
   border-radius: 28px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 .wp__sw-tx {
@@ -204,14 +204,14 @@
 .wp__sw-title {
   display: block;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .wp__sw-sub {
   display: block;
   margin-top: 4px;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .wp__track {
@@ -245,10 +245,10 @@
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 20px 40px calc(20px + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.86);
-  border-top: 2px solid var(--border);
+  border-top: var(--border-default);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
 }
@@ -265,7 +265,7 @@
   background: var(--accent-weak);
   color: var(--brand-deep-2);
   font-size: 29px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 
   &:active {
     opacity: 0.86;
@@ -283,7 +283,7 @@
   background: var(--ink);
   color: #fff;
   font-size: 29px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 
   &:active {
     opacity: 0.86;

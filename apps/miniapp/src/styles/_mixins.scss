@@ -7,9 +7,9 @@
  */
 
 /* 白色卡片 + 描边 + 柔和投影（首页/搜索商品卡、bento 卡） */
-@mixin card($radius: var(--r-card)) {
-  background: var(--surface);
-  border: 2px solid var(--border);
+@mixin card($radius: var(--card-radius)) {
+  background: var(--bg-card);
+  border: var(--card-border);
   border-radius: $radius;
   box-shadow: var(--shadow-card);
 }
@@ -18,14 +18,14 @@
 @mixin surface-glass($radius: var(--r-card)) {
   background: var(--glass-bg-fallback);
   background: var(--glass-bg);
-  border: 2px solid var(--glass-border);
+  border: var(--stroke) solid var(--glass-border);
   border-radius: $radius;
   box-shadow: var(--shadow-glass);
 }
 
 @mixin surface-glass-gold($radius: var(--r-card)) {
   background: var(--glass-gold-bg);
-  border: 2px solid var(--gold-border);
+  border: var(--stroke) solid var(--gold-border);
   border-radius: $radius;
   box-shadow: 0 14px 36px -24px rgba(180, 114, 30, 0.38), inset 0 2px 0 rgba(255, 255, 255, 0.98);
 }
@@ -47,12 +47,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
-  background: var(--danger);
-  color: #fff;
+  border-radius: var(--r-pill);
+  background: var(--badge-count-bg);
+  color: var(--text-inverse);
   font-size: $font;
-  font-weight: 700;
-  line-height: 1;
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-single);
   @if $ring > 0 {
     box-shadow: 0 0 0 $ring var(--surface);
   }
@@ -72,19 +72,19 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: var(--btn-gap);
   min-height: $h;
   padding: 0 $px;
-  border-radius: var(--r-pill);
-  font-weight: 600;
+  border-radius: var(--btn-radius);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
 
 /* L 档主按钮：品牌渐变（整行 CTA、弹层主钮、底部操作栏） */
 @mixin btn-brand {
   @include btn-layout(var(--btn-h-lg), var(--btn-px-lg));
-  background: var(--grad-brand);
-  color: #fff;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
   font-size: var(--fs-title);
   box-shadow: var(--shadow-btn);
 }
@@ -92,11 +92,11 @@
 /* L 档次按钮：白底描边 */
 @mixin btn-ghost {
   @include btn-layout(var(--btn-h-lg), var(--btn-px-lg));
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
-  color: var(--fg);
+  color: var(--text-primary);
   font-size: var(--fs-title);
-  font-weight: 400;
+  font-weight: var(--fw-regular);
 }
 
 /* 玻璃层：必须自带不透明兜底底，Android 不支持 backdrop-filter 时不至于透明穿帮 */
@@ -104,7 +104,7 @@
   border-radius: $radius;
   background: var(--glass-bg-fallback);
   background: var(--glass-bg);
-  border: 2px solid var(--glass-border);
+  border: var(--stroke) solid var(--glass-border);
   box-shadow: var(--shadow-dock);
   backdrop-filter: blur(30px) saturate(180%);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
@@ -117,7 +117,7 @@
 @mixin glass-bar {
   border-radius: var(--r-pill);
   background: var(--glass-bg);
-  border: 2px solid rgba(255, 255, 255, 0.78);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.78);
   box-shadow: var(--shadow-dock);
   backdrop-filter: blur(30px) saturate(190%);
   -webkit-backdrop-filter: blur(30px) saturate(190%);
@@ -166,19 +166,19 @@
 @mixin field {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 /* 输入盒：48pt 高、--ice 底、12pt 圆角；聚焦转 --line 描边，错误转 --danger */
 @mixin input-box {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   height: 96px;
-  padding: 0 26px;
-  border-radius: 24px;
+  padding: 0 var(--space-26);
+  border-radius: var(--r-field);
   background: var(--ice);
-  border: 2px solid transparent;
+  border: var(--stroke) solid transparent;
   font-size: var(--fs-body);
 
   &.is-focus {
@@ -201,28 +201,25 @@
 @mixin field-label {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   font-size: var(--fs-body);
-  font-weight: 600;
-  color: var(--fg);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
 }
 
 /* 错误小字：贴字段下方（B1/B2/B3/D1） */
 @mixin field-error {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   font-size: var(--fs-xs);
   color: var(--danger-ink);
-  line-height: 1.45;
+  line-height: var(--lh-body);
 }
 
 /* 设置/列表分组卡（B4 设置、C4 我的发布、个人页入口） */
 @mixin group-card {
-  background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow-card);
+  @include card;
   overflow: hidden;
 }
 
@@ -230,15 +227,15 @@
 @mixin group-row {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: var(--space-24);
   width: 100%;
   min-height: 100px;
-  padding: 0 28px;
+  padding: 0 var(--space-28);
   text-align: left;
   box-sizing: border-box;
 
   & + & {
-    border-top: 2px solid var(--accent-faint);
+    border-top: var(--stroke) solid var(--accent-faint);
   }
 }
 
@@ -247,21 +244,21 @@
   flex: 0 0 auto;
   width: 60px;
   height: 60px;
-  border-radius: 20px;
+  border-radius: var(--r-icon);
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--grad-icon);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
 }
 
 /* 分组小标题（设计稿 .grouplabel） */
 @mixin group-label {
   font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--muted-2);
+  font-weight: var(--fw-semibold);
+  color: var(--text-subtle);
   letter-spacing: 0.02em;
-  padding: 32px 4px 16px;
+  padding: var(--space-32) var(--space-4) var(--space-16);
 }
 
 /* 底部弹层（B4 退出确认 / C4 下架确认 / D1 润色卡 / D2 面板 / C6 手动输入） */
@@ -291,7 +288,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 状态胶囊：三种语义色（待面交 / 已完成 / 已取消） */
@@ -302,25 +299,25 @@
   flex: 0 0 auto;
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
+  border-radius: var(--tag-radius);
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 
   &.is-pending {
-    background: var(--brand);
-    color: #fff;
+    background: var(--tag-pending-bg);
+    color: var(--text-inverse);
   }
 
   &.is-done {
-    background: var(--muted-2);
-    color: #fff;
+    background: var(--tag-done-bg);
+    color: var(--text-inverse);
   }
 
   &.is-cancel {
-    background: var(--ice);
-    color: var(--muted-2);
-    border: 2px solid var(--border);
+    background: var(--tag-cancel-bg);
+    color: var(--text-subtle);
+    border: var(--border-default);
   }
 }
 
@@ -329,14 +326,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
+  border-radius: var(--btn-radius);
   background: $bg;
   color: $fg;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   box-sizing: border-box;
 }
@@ -345,8 +342,8 @@
 @mixin skeleton($h: 56px, $w: 100%) {
   height: $h;
   width: $w;
-  border-radius: 8px;
-  background: linear-gradient(90deg, var(--ice) 0%, var(--accent-faint) 50%, var(--ice) 100%);
+  border-radius: var(--skeleton-radius);
+  background: var(--skeleton-bg);
 }
 
 /* 头像占位：品牌渐变 + 首字（C2/C5/A1 的对方头像） */
@@ -359,10 +356,10 @@
   align-items: center;
   justify-content: center;
   background: var(--grad-icon);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   color: var(--brand-deep);
   font-size: $size * 0.42;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   overflow: hidden;
 }
 
@@ -379,7 +376,7 @@
   align-items: center;
   justify-content: center;
   background: var(--glass-strong);
-  border: 2px solid rgba(255, 255, 255, 0.7);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.7);
   box-shadow: 0 8px 32px -16px rgba(65, 70, 78, 0.4);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
@@ -392,7 +389,7 @@
   height: 52px;
   border-radius: var(--r-pill);
   background: var(--border);
-  padding: 4px;
+  padding: var(--space-4);
   box-sizing: border-box;
   transition: background 0.18s ease;
 
@@ -409,20 +406,39 @@
   align-items: center;
   flex: 0 0 auto;
   height: 36px;
-  padding: 0 14px;
-  border-radius: 12px;
-  font-size: 20px;
-  font-weight: 600;
+  padding: 0 var(--space-14);
+  border-radius: var(--r-badge);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.01em;
   white-space: nowrap;
 
   @if $tone == hot {
     background: var(--warn-weak);
-    border: 2px solid var(--warn);
+    border: var(--stroke) solid var(--warn);
     color: var(--warn-ink);
   } @else {
     background: var(--ok-weak);
-    border: 2px solid var(--ok);
+    border: var(--stroke) solid var(--ok);
     color: var(--ok-ink);
   }
+}
+
+/* 固定与悬浮导航共用材质。几何尺寸由 nav-metrics 提供。 */
+@mixin nav-glass {
+  background: var(--nav-bg);
+  backdrop-filter: var(--nav-filter);
+  -webkit-backdrop-filter: var(--nav-filter);
+  box-shadow: var(--nav-divider);
+}
+
+@mixin state-title {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+@mixin state-description {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
 }

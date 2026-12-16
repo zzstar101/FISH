@@ -61,7 +61,7 @@
 .hist__tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   padding: 20px 40px 8px;
 }
 
@@ -70,10 +70,10 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: 68px;
   padding: 0 24px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-body);
   transition: color 0.18s;
 
@@ -84,14 +84,14 @@
     right: 24px;
     bottom: 8px;
     height: 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: transparent;
     transition: background 0.18s;
   }
 
   &.is-on {
     color: var(--fg);
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
 
     &::after {
       background: var(--grad-brand);
@@ -129,10 +129,10 @@
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--glass-strong);
-  border: 2px solid rgba(255, 255, 255, 0.7);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.7);
   box-shadow: 0 8px 32px -16px rgba(65, 70, 78, 0.4);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
   white-space: nowrap;
 
@@ -165,7 +165,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 0 40px 18px;
 }
 
@@ -173,7 +173,7 @@
 .hist__gdate {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.02em;
   color: var(--muted-2);
 }
@@ -181,14 +181,14 @@
 .hist__gcount {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* 三列：3 × 213 + 2 × 16 = 671 ≈ 670（750 − 左右各 20pt） */
 .hist__grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 0 40px;
 }
 
@@ -217,9 +217,9 @@
      不补的话这一格实际宽 213 + 4（左右描边）= 217，第三列会顶出 40px 的页边距
      （先例与理由见 `pages/conversation/index.scss` 顶部那段）。 */
   box-sizing: border-box;
-  border-radius: 36px;
+  border-radius: var(--r-card);
   overflow: hidden;
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   background: var(--grad-ph);
   display: flex;
   align-items: center;
@@ -277,8 +277,8 @@
   justify-content: center;
   background: var(--scrim);
   color: var(--surface);
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
 }
 
 .hist__price {
@@ -286,14 +286,14 @@
   margin-top: 12px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 27px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
   color: var(--price-hot);
 }
 
 .hist__price-cur {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
 }
 
 /* ---------------------------------------------------- 我留言的：整宽行 */
@@ -303,13 +303,13 @@
 .hist__rows {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 20px 40px 0;
 }
 
 .hist__row {
   display: flex;
-  gap: 24px;
+  gap: var(--space-24);
   padding: 24px;
   @include card(40px);
 }
@@ -323,7 +323,7 @@
      否则稿的 60pt 会变成 62pt（先例与理由见 `pages/conversation/index.scss` 顶部） */
   box-sizing: border-box;
   border-radius: 24px;
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   overflow: hidden;
   background: var(--grad-ph);
   display: flex;
@@ -362,13 +362,13 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .hist__rtop {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  gap: var(--space-16);
   min-width: 0;
 }
 
@@ -376,7 +376,7 @@
   flex: 1 1 auto;
   min-width: 0;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include ellipsis;
 }
@@ -390,10 +390,10 @@
   padding: 0 12px;
   border-radius: 10px;
   background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   color: var(--brand-deep);
-  font-size: 20px;
-  font-weight: 600;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 
   &.is-trade {
@@ -406,7 +406,7 @@
 /* 我写的那句话：2 行截断 */
 .hist__rtext {
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   color: var(--fg);
   @include clamp(2);
 }
@@ -414,7 +414,7 @@
 .hist__rtime {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ---------------------------------------------------------------- 底部说明 */
@@ -424,8 +424,8 @@
   display: block;
   margin: 36px 40px 0;
   font-size: var(--fs-2xs);
-  line-height: 1.6;
-  color: var(--muted);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
   text-align: center;
 }
 
@@ -435,7 +435,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 36px 40px 12px;
 }
 
@@ -462,7 +462,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 36px;
   font-size: var(--fs-xs);
   color: var(--muted-2);
@@ -489,7 +489,7 @@
 
 .hist__skel-sq {
   @include skeleton(213px, 100%);
-  border-radius: 36px;
+  border-radius: var(--r-card);
 }
 
 .hist__skel-bar {
@@ -499,7 +499,7 @@
 
 .hist__skel-row {
   display: flex;
-  gap: 24px;
+  gap: var(--space-24);
   align-items: center;
   padding: 24px;
   margin: 0 40px 20px;

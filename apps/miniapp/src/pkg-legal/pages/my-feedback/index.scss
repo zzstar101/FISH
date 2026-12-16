@@ -36,7 +36,7 @@
 .mfb__kicker {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
   letter-spacing: 0.1em;
@@ -52,8 +52,8 @@
 .mfb__title {
   display: block;
   margin-top: 16px;
-  font-size: 48px;
-  font-weight: 700;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
   color: var(--fg);
 }
@@ -62,12 +62,12 @@
   display: block;
   margin-top: 16px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
 .mfb__strong {
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -79,9 +79,9 @@
   margin: 20px 40px 0;
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  line-height: 1.6;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 /* ──────────────────────────────── 列表 */
@@ -100,7 +100,7 @@
   margin-bottom: 20px;
   padding: 28px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: 32px;
   box-shadow: var(--shadow-card);
 }
@@ -108,7 +108,7 @@
 .mfb__top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 类型胶囊：品牌浅底（与举报卡的「原因」tag 同一形态） */
@@ -117,10 +117,10 @@
   align-items: center;
   flex: 0 0 auto;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
   background: var(--accent-weak);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
 }
@@ -131,13 +131,13 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 20px;
-  font-weight: 600;
+  gap: var(--space-8);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
   padding: 6px 18px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 2px solid;
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 
   &.is-pending {
     color: var(--warn-ink);
@@ -169,7 +169,7 @@
 .mfb__content {
   margin-top: 20px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -190,7 +190,7 @@
 .mfb__reply-k {
   display: block;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.04em;
   color: var(--brand-deep);
 }
@@ -199,7 +199,7 @@
   display: block;
   margin-top: 8px;
   font-size: var(--fs-xs);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--fg);
 }
 
@@ -207,10 +207,10 @@
   margin-top: 20px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }
 
 .mfb__sep {
@@ -231,7 +231,7 @@
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ──────────────────────────────── 骨架屏 / 空态 */
@@ -244,7 +244,7 @@
   margin-bottom: 20px;
   padding: 28px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: 32px;
 }
 
@@ -263,7 +263,7 @@
   display: block;
   text-align: center;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .mfb__emptypad {

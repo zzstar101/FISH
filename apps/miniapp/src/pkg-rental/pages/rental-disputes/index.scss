@@ -22,7 +22,7 @@
 .rdsp__footer {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   flex-wrap: wrap;
 }
 
@@ -41,7 +41,7 @@
 .rdsp__more,
 .rdsp__link {
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   color: var(--muted-2);
   overflow-wrap: anywhere;
 }
@@ -56,7 +56,7 @@
 
 .rdsp__link {
   color: var(--brand-deep-2);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .rdsp__more {

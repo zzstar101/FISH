@@ -53,14 +53,14 @@
 .lc__name {
   margin-top: 28px;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--fg);
 }
 
 .lc__headline {
   margin-top: 40px;
   font-size: var(--fs-lg);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -80,7 +80,7 @@
   align-items: center;
   justify-content: center;
   background: var(--accent-faint);
-  border: 2px solid var(--line);
+  border: var(--stroke) solid var(--line);
 
   &--ok {
     background: var(--grad-icon);
@@ -111,7 +111,7 @@
 .lc__acts {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 32px 40px calc(48px + env(safe-area-inset-bottom));
 }
 
@@ -121,15 +121,15 @@
   justify-content: center;
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 
   &.is-off {
     background: var(--accent-faint);
-    color: var(--muted);
+    color: var(--text-caption);
     box-shadow: none;
   }
 
@@ -145,8 +145,8 @@
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   color: var(--fg);
   font-size: 29px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
