@@ -176,6 +176,7 @@ jobs:
         if: steps.guard.outputs.should_upload_miniapp == 'true'
         env:
           TARO_APP_VERSION: ${{ steps.guard.outputs.miniapp_version }}
+          TARO_APP_RELEASE_VERSION: ${{ steps.guard.outputs.version }}
           TARO_APP_ID: ${{ env.MINIAPP_APPID }}
           TARO_APP_API_BASE: ${{ env.MINIAPP_API_BASE }}
         run: |
