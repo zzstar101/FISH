@@ -43,6 +43,11 @@
   font-size: var(--fs-h3);
 }
 
+.rd-av__icon {
+  width: 40px;
+  height: 40px;
+}
+
 .rd-av__body {
   height: 59vh;
   max-height: 750px;
@@ -91,22 +96,6 @@
   font-weight: 600;
 }
 
-.rd-av__month-ctrl {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.rd-av__month--titled .rd-av__month-ctrl {
-  flex: 0 0 auto;
-  gap: 8px;
-}
-
-.rd-av__month-title {
-  @include rental.heading;
-}
-
 .rd-av__month-label {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -140,11 +129,15 @@
     opacity: 0.53;
   }
 
+  &.is-return,
+  &.is-between {
+    background: var(--accent-weak);
+    color: var(--brand-deep);
+    opacity: 1;
+  }
+
   &.is-between {
     border-radius: 0;
-    background: linear-gradient(90deg, #2563eb, #0ea5e9);
-    color: #fff;
-    opacity: 1;
   }
 
   &.is-on {
@@ -194,102 +187,88 @@
   margin: 0 auto 14px;
 }
 
-.rd-av--embedded {
-  background: transparent;
+.rd-av--picker {
+  border-radius: 36px 36px 0 0;
+  overflow: hidden;
 
-  .rd-av__header,
-  .rd-av__selection {
-    display: none;
+  .rd-av__header {
+    padding: 16px 28px 0;
+    border: none;
   }
 
-  .rd-av__body {
-    height: auto;
-    max-height: none;
-    overflow: visible;
+  .rd-av__close,
+  .rd-av__month-nav {
+    width: var(--btn-h-md);
+    height: var(--btn-h-md);
+    background: transparent;
+  }
+
+  .rd-av__date {
+    padding: 16px 22px;
+    background: var(--bg);
+    border-color: transparent;
+
+    &.is-on {
+      color: var(--brand-deep);
+      background: var(--accent-weak);
+      border-color: var(--brand);
+    }
   }
 
   .rd-av__month {
-    padding-top: 4px;
-  }
-
-  .rd-av__month--titled .rd-av__month-nav {
-    width: 68px;
-    height: 68px;
+    padding: 12px 24px 0;
   }
 
   .rd-av__calendar {
     column-gap: 0;
-    row-gap: 8px;
+    row-gap: 6px;
   }
 
   .rd-av__day {
-    border-radius: 14px;
-  }
+    min-height: 72px;
 
-  .rd-av__day.is-between {
-    border-radius: 0;
-  }
-
-  .rd-av__day.is-start {
-    border-radius: var(--r-pill) 0 0 var(--r-pill);
-  }
-
-  .rd-av__day.is-end {
-    border-radius: 0 var(--r-pill) var(--r-pill) 0;
-  }
-
-  .rd-av__day.is-single {
-    border-radius: var(--r-pill);
-  }
-
-  .rd-av__footer {
-    padding: 16px 28px 0;
-    border-top: 0;
+    &:not([disabled]):not(.is-on):not(.is-between):not(.is-return) {
+      background: transparent;
+      font-weight: 600;
+    }
   }
 }
 
-.rd-av__summary {
+.rd-av__checkout {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-top: 18px;
-  border-top: 2px solid var(--border);
+  gap: 24px;
+
+  .rd-av__continue {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
-.rd-av__summary-left {
+.rd-av__cost {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.rd-av__summary-dates {
-  color: var(--fg);
+  flex-direction: column;
+  gap: 4px;
+  min-width: 40%;
+  max-width: 50%;
   font-size: var(--fs-xs);
-  font-weight: 500;
+  color: var(--muted-2);
   font-variant-numeric: tabular-nums;
 }
 
-.rd-av__summary-reset {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: 88px;
-  padding: 0 14px;
-  margin: -24px 0;
-  color: var(--brand);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
+.rd-av__rent {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--fg);
 }
 
-.rd-av__summary-price {
-  color: var(--gold);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-lg);
+.rd-av__amount {
+  font-size: var(--fs-h3);
+  line-height: 1.15;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  color: var(--price-hot);
 }
 
 .rd-av__day--manage {

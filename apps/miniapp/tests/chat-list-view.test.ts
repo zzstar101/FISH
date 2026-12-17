@@ -4,6 +4,7 @@ import type { TransactionDto } from '@fish/contracts/transactions/schema'
 import {
   badgeText,
   chatListState,
+  conversationReadAction,
   conversationTimeLabel,
   EMPTY_PREVIEW,
   previewOf,
@@ -40,6 +41,15 @@ function dto(overrides: Partial<ConversationDto> = {}): ConversationDto {
     ...overrides,
   }
 }
+
+test('批量已读只操作消息列表中已加载的会话，通知和搜索不提供该操作', () => {
+  const input = { filter: 'all', searching: false, unreadCount: 2, hasMore: false } as const
+  expect(conversationReadAction(input)).toBe('全部已读')
+  expect(conversationReadAction({ ...input, hasMore: true })).toBe('本页已读')
+  expect(conversationReadAction({ ...input, filter: 'system' })).toBeNull()
+  expect(conversationReadAction({ ...input, searching: true })).toBeNull()
+  expect(conversationReadAction({ ...input, unreadCount: 0 })).toBeNull()
+})
 
 describe('badgeText —— 角标数字上限', () => {
   test('99 及以下原样显示，超过显示 99+', () => {
@@ -220,8 +230,9 @@ describe('conversationTimeLabel —— 会话行时间文案', () => {
     expect(conversationTimeLabel(new Date(NOW - 12 * 60_000).toISOString(), NOW)).toBe('12 分钟前')
   })
 
-  test('同一天但超过一小时 → 今天（不是「N 小时前」）', () => {
-    expect(conversationTimeLabel(at(2026, 8, 21, 9, 0), NOW)).toBe('今天')
+  test('同一天满一小时后显示本地时分，区分今天的多条会话', () => {
+    expect(conversationTimeLabel(at(2026, 8, 21, 9, 5), NOW)).toBe('09:05')
+    expect(conversationTimeLabel(at(2026, 8, 21, 11, 0), NOW)).toBe('11:00')
   })
 
   test('昨天按本地日历日判定，不按「距今 24 小时」', () => {
@@ -232,8 +243,8 @@ describe('conversationTimeLabel —— 会话行时间文案', () => {
   test('一周内 → 周X；超过一周 → M 月 D 日', () => {
     expect(conversationTimeLabel(at(2026, 8, 18, 10, 0), NOW)).toBe('周五')
     expect(conversationTimeLabel(at(2026, 8, 15, 10, 0), NOW)).toBe('周二')
-    expect(conversationTimeLabel(at(2026, 8, 14, 10, 0), NOW)).toBe('9 月 14 日')
-    expect(conversationTimeLabel(at(2026, 8, 1, 10, 0), NOW)).toBe('9 月 1 日')
+    expect(conversationTimeLabel(at(2026, 8, 14, 10, 0), NOW)).toBe('9月14日')
+    expect(conversationTimeLabel(at(2026, 8, 1, 10, 0), NOW)).toBe('9月1日')
   })
 
   test('未来时间戳（时钟偏差）夹到「刚刚」，不出负数', () => {

@@ -1,102 +1,15 @@
 /* biome-ignore-all lint/correctness/noUnknownUnit: Biome treats hex colors starting with digits in these Sass custom properties as dimensions. */
-.profile__panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 36px;
-}
+@use "@/styles/mixins" as *;
 
-/* ---- 个人通行证卡片（V3.1 LV.1–LV.6） ---- */
-.profile__pass {
-  position: relative;
-  overflow: hidden;
-  padding-bottom: 26px;
-  border-radius: 32px;
-}
-
-.profile__pass-wm {
-  position: absolute;
-  right: -4px;
-  top: calc(100% + var(--pass-progress-bottom-gap));
-  width: 176px;
-  height: 176px;
-  transform: translateY(-100%);
-  opacity: 0.095;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.profile__exp-track + .profile__pass-wm {
-  top: calc(100% - var(--pass-track-height));
-}
-
-.profile__pass-top {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: calc(var(--btn-h-sm) + 34px);
-  padding: 24px 28px 10px;
-  box-sizing: border-box;
-
-  &:active {
-    opacity: 0.78;
-  }
-}
-
-.profile__pass-brand {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 8px;
+.profile__identity {
   min-width: 0;
-  flex: 1 1 auto;
-}
-
-.profile__pass-logo {
-  flex: 0 0 auto;
-  width: 34px;
-  height: 24px;
-}
-
-.profile__pass-title {
-  flex: 0 0 auto;
-  font-size: var(--fs-body);
-  font-weight: 700;
-  color: var(--pass-fg, var(--fg));
-  white-space: nowrap;
-}
-
-.profile__tier-pill {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--btn-h-sm);
-}
-
-.profile__tier-txt {
-  display: inline-flex;
-  align-items: center;
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
-  background: var(--pass-pill-bg);
-  border: 1px solid var(--pass-pill-edge);
-  box-sizing: border-box;
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  color: var(--pass-pill-fg);
-  white-space: nowrap;
 }
 
 .profile__head {
-  position: relative;
-  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 18px 28px 22px;
+  gap: 24px;
+  padding: 24px 8px 0;
 }
 
 .profile__avatar-frame {
@@ -104,55 +17,66 @@
   padding: 4px;
   border-radius: 50%;
   background: var(--pass-ring);
-  box-shadow: 0 6px 16px -8px rgba(66, 133, 255, 0.36);
+  box-shadow: 0 12px 28px -12px rgba(37, 99, 235, 0.28);
+}
+
+.profile__avatar,
+.profile__avatar-artwork {
+  width: 136px;
+  height: 136px;
 }
 
 .profile__avatar {
-  flex: 0 0 auto;
-  width: 108px;
-  height: 108px;
+  box-sizing: border-box;
   border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--grad-ph);
-  border: 2px solid var(--surface);
+  background: var(--surface);
+  border: 5px solid var(--surface);
   overflow: hidden;
 }
 
-.profile__avatar-artwork {
-  width: 108px;
-  height: 108px;
-  flex: 0 0 auto;
-}
-
 .profile__info {
-  flex: 1 1 auto;
+  flex: 1;
   min-width: 0;
-  padding-top: 2px;
 }
 
-.profile__name-row {
+.profile__name-row,
+.profile__edit,
+.profile__sig,
+.profile__uid {
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
   min-width: 0;
+  gap: 8px;
 }
 
-.profile__name {
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--pass-fg, var(--fg));
-  /* 昵称可截断：长昵称省略号收尾，不挤压同行的小箭头与右侧元素 */
-  flex: 0 1 auto;
+.profile__edit,
+.profile__sig,
+.profile__uid,
+.profile__auth,
+.profile__pass {
+  &:active {
+    opacity: 0.75;
+  }
+}
+
+.profile__name,
+.profile__sig-txt,
+.profile__tier-name,
+.profile__pass-status {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 昵称右侧的小箭头：提示「昵称可点，进编辑资料」（#86 B） */
-.profile__name-chev {
+.profile__name {
+  font-size: var(--fs-h3);
+  line-height: 1.35;
+  font-weight: 700;
+  color: #102a49;
+}
+
+.profile__name-chev,
+.profile__sig-ic {
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
@@ -162,10 +86,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-
-  &:active {
-    opacity: 0.82;
-  }
+  min-height: var(--btn-h-sm);
 }
 
 .profile__auth-badge {
@@ -176,8 +97,8 @@
 .profile__auth-badge--pending {
   display: inline-flex;
   align-items: center;
-  min-height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
+  min-height: var(--btn-h-label);
+  padding: 0 var(--btn-px-label);
   box-sizing: border-box;
   border: 2px dashed #f59e0b;
   border-radius: var(--r-pill);
@@ -188,125 +109,94 @@
   white-space: nowrap;
 }
 
-/* 签名行（稿 .psig）：纯文字一排，无胶囊无描边。
-   契约暂无签字段，默认文案与入口说明见 index.tsx */
-.profile__sig {
-  display: flex;
-  flex-direction: row-reverse;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  margin-top: 8px;
-  min-height: 40px;
-  box-sizing: border-box;
-
-  &:active {
-    opacity: 0.7;
-  }
-}
-
-.profile__sig-ic {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-}
-
-/* UID（#703）：严禁截断，整行可点复制。 */
 .profile__uid {
   display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
   min-height: 44px;
-  gap: 10px;
-  box-sizing: border-box;
-
-  &:active {
-    opacity: 0.7;
-  }
-}
-
-.profile__uid-label {
-  color: var(--pass-uid);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-/* 次级文本（签名 / UID）共用同一档：字号 --fs-xs / --fs-sm。 */
-.profile__sig-txt {
+  color: #426183;
   font-size: var(--fs-xs);
-  color: var(--pass-secondary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  letter-spacing: 0.03em;
 }
 
 .profile__uid-txt {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  color: var(--pass-uid);
-  white-space: nowrap;
 }
 
-/* 没设置过签名：渲染「设置个性签名」占位。刻意用比其它页面 placeholder 惯例
-   （`--muted-2`）更浅一档的 `--muted` —— `--muted-2`(#3e4b66) 与真实签名色
-   (#36435d) 几乎同色，占位会被看成用户自己写的签名 */
-.profile__sig-txt.is-ph {
-  color: var(--muted);
+.profile__copy {
+  width: 24px;
+  height: 24px;
 }
 
-.profile__pass-progress {
-  --pass-progress-bottom-gap: 20px;
-  --pass-track-height: 4px;
+.profile__sig {
+  min-height: 48px;
+  font-size: var(--fs-body);
+  color: #304e70;
+}
+
+.profile__panel--stats {
+  margin: 28px 0 30px;
+}
+
+.profile__pass {
   position: relative;
-  margin: 4px 28px var(--pass-progress-bottom-gap);
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.profile__pass-credential {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
+  overflow: hidden;
+  gap: 20px;
+  padding: 24px 28px;
+  border-radius: 32px;
+}
+
+.profile__pass-wm {
+  position: absolute;
+  right: 128px;
+  bottom: -38px;
+  width: 194px;
+  height: 194px;
+  opacity: 0.095;
+  pointer-events: none;
+}
+
+.profile__pass-info {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.profile__pass-level {
+  display: flex;
+  align-items: center;
   gap: 12px;
 }
 
-.profile__pass-status {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-height: 44px;
-  min-width: 0;
-  margin: 0;
-  box-sizing: border-box;
-
-  &.is-clickable:active {
-    opacity: 0.72;
-  }
+.profile__tier-name {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--pass-fg);
 }
 
-.profile__pass-stxt {
+.profile__tier-txt {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  line-height: var(--btn-h-label);
+  border-radius: var(--r-pill);
+  background: var(--pass-pill-bg);
+  border: 1px solid var(--pass-pill-edge);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--pass-pill-fg);
+}
+
+.profile__pass-status {
+  display: block;
+  margin-top: 6px;
   font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--pass-status);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--pass-secondary);
 }
 
 .profile__exp-track {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  height: var(--pass-track-height);
+  margin-top: 12px;
+  height: 6px;
   border-radius: var(--r-pill);
   background: rgba(128, 145, 175, 0.24);
   overflow: hidden;
@@ -318,42 +208,21 @@
   background: var(--pass-exp);
 }
 
-.profile__panel--stats {
+.profile__pass-action {
   position: relative;
-  z-index: 2;
-  margin: 0 28px;
-  padding: 18px 0 4px;
-  border-radius: 0;
-  background: transparent;
-  border: none;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  flex: 0 0 auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
 
-  .profile__cell {
-    min-height: 76px;
-    gap: 6px;
-  }
+.profile__checkin {
+  @include primary-action;
+  @include btn-layout(var(--btn-h-sm), var(--btn-px-sm));
+  box-shadow: var(--shadow-btn);
+}
 
-  .profile__cell-num {
-    font-size: var(--fs-lg);
-  }
-
-  .profile__cell-label {
-    font-size: var(--fs-xs);
-  }
-
-  .profile__cell + .profile__cell {
-    position: relative;
-  }
-
-  .profile__cell + .profile__cell::before {
-    content: "";
-    position: absolute;
-    left: -1px;
-    top: 14px;
-    bottom: 14px;
-    width: 1px;
-    background: rgba(15, 23, 42, 0.08);
-  }
+.profile__pass-link {
+  color: var(--pass-fg);
 }
 
 .profile__grid {
@@ -381,15 +250,15 @@
 }
 
 .profile__cell-num {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-h3);
   font-weight: 700;
-  line-height: 1.1;
-  color: var(--pass-fg, var(--fg));
+  line-height: 1.15;
+  color: #102a49;
 }
 
 .profile__cell-label {
-  font-size: var(--fs-xs);
-  color: var(--pass-secondary, var(--muted-2));
+  font-size: var(--fs-body);
+  color: var(--fg-2);
   white-space: nowrap;
 }
 
@@ -543,7 +412,7 @@ $pass-ripple: repeating-radial-gradient(
   --pass-ring: linear-gradient(135deg, #2563eb, #54f5d0, #f6c465);
 }
 
-.profile__pass .profile__avatar-frame--equipped {
+.profile__avatar-frame--equipped {
   background: transparent;
   box-shadow: none;
 }

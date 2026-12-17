@@ -12,6 +12,7 @@ import Taro, {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
+import { HOME_PAGE_ICONS } from '@/assets/page-illustrations/home'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import InviteLandingSheet from '@/components/invite-landing-sheet'
@@ -1218,8 +1219,8 @@ export default function Home() {
         className={`${className} ${className}--${key}${key === selectedCategory ? ' is-on' : ''}`}
         onClick={() => onCategoryTap(key)}
       >
-        {className === 'home__cat' && key === 'RENTAL' ? (
-          <View className="home__rental-dot" />
+        {className === 'home__cat' ? (
+          <Image className="home__cat-icon" src={HOME_PAGE_ICONS[key]} mode="aspectFit" />
         ) : null}
         <Text className={labelClass}>
           {className === 'home__catnav-item' ? (pinnedLabel ?? label) : label}
@@ -1362,9 +1363,11 @@ export default function Home() {
                           </View>
                           <View className="home__hero-price">
                             <Text>{formatYuan(banner.listing.priceCents)}</Text>
-                            <Text className="home__hero-price-chevron" aria-hidden>
-                              ›
-                            </Text>
+                            <Image
+                              className="home__hero-price-chevron"
+                              src={ICONS.chevronRightMuted}
+                              mode="aspectFit"
+                            />
                           </View>
                         </View>
                       </View>

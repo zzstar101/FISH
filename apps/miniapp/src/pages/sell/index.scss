@@ -1,25 +1,13 @@
 @use "@/styles/mixins" as *;
 
-/**
- * 「出物」页（含 D1 增补三块）。数值 = 设计稿 pt × 2（见 DESIGN.md）。
- *
- * 页头（kicker + 标题 + 副标题）→ [审核失败提示条] → 表单卡（图片 / 标题 / 描述 /
- * 价格 / 成色）→ 角标开关卡（急出 / 0 元送 / 议价 + 角标落位预览）→ 规范提示 → 提交。
- *
- * 两块容易写歪的地方：
- * 1. 「润色」按钮**绝对定位在描述框右下角**（不是字段行的右侧）——它是描述这个输入域的
- *    附属动作，飘在字段标签那行会让人以为它作用于整个表单。
- * 2. 审核错误块必须贴在自己的输入框下方（而不是统一弹一个 toast）：用户要能一眼看到
- *    「哪个字段、哪个词」有问题。
- */
+@use "@/styles/publish" as publish;
 
 .sell {
   position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  /* 本页是二级页（#629：不在 tabBar.list 里），框架不渲染自定义底栏，底部只需让出安全区 */
-  padding-bottom: calc(48px + env(safe-area-inset-bottom));
+  background: var(--bg);
 }
 
 .sell__hero-bg {
@@ -29,12 +17,7 @@
 .sell__body {
   position: relative;
   z-index: 1;
-  /* 顶部避让交给 `TopBar` 的 spacer（它按运行时读到的状态栏 + 胶囊高度顶出等高留白），
-     这里只留设计稿 `.body` 那 14pt 间距 */
-  padding: 28px 32px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  @include publish.body;
 }
 
 .sell__head {
@@ -55,12 +38,6 @@
   letter-spacing: 0.01em;
   line-height: 1.14;
   color: var(--fg);
-}
-
-.sell__sub {
-  font-size: 24px;
-  line-height: 1.6;
-  color: var(--muted-2);
 }
 
 /* ------------------------------------------------------ 审核失败提示条 */
@@ -104,14 +81,7 @@
 /* ---------------------------------------------------------------- 表单卡 */
 
 .sell__card {
-  background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow-card);
-  padding: 32px 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 34px;
+  @include publish.group;
 }
 
 .sell__card--flags {
@@ -119,27 +89,14 @@
   gap: 0;
 }
 
-/* ---- 图片位 ---- */
-
-/**
- * 四列网格（稿子第 01 帧）。
- *
- * 卡片内宽实测 626rpx（页边距 32×2 + 卡片内边距 28×2 + 卡片边框 2×2），
- * 所以 4 列只能取 147rpx + 12rpx 间隙（4×147 + 3×12 = 624 ≤ 626，余 2rpx）。
- * 之前用 14rpx 间隙时是 630 > 626，第 4 张会被挤到第二行——这类「差几个 rpx 就换行」
- * 的坑靠肉眼看不出来，必须实测容器宽度。
- */
 .sell__photos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 4px;
+  @include publish.choices;
 }
 
 .sell__photo {
   position: relative;
-  width: 147px;
-  height: 147px;
+  aspect-ratio: 1;
+  min-height: 140px;
   border-radius: 20px;
   background: var(--grad-ph);
   border: 2px solid var(--accent-faint);
@@ -214,68 +171,39 @@
   height: 24px;
 }
 
-.sell__photo--add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--line);
-  background: var(--ice);
-}
-
-.sell__photo-add-img {
-  width: 48px;
-  height: 48px;
-}
-
-/* ---- 字段 ---- */
-
 .sell__field {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
+  gap: 14px;
 
-/* 标签行：左标签 + 右说明（必填/字数、或成色的「必选」） */
-.sell__frow {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.sell__label {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted-2);
-}
-
-.sell__fhint {
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
-}
-
-/* 必填但还没填：用危险色提示（填了之后转回灰） */
-.sell__freq {
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
-
-  &.is-req {
-    color: var(--danger-ink);
+  & + & {
+    border-top: 2px solid var(--border);
+    padding-top: 20px;
   }
 }
 
-/* 标签 +「AI 生成」角标 */
-.sell__label-row {
+.sell__frow,
+.sell__label-row,
+.sell__pricing,
+.sell__free,
+.sell__tools {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 
-/* 标题行右侧：字数提示 + 自动识别按钮 */
-.sell__frow-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.sell__frow {
+  justify-content: space-between;
+}
+
+.sell__label {
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.sell__tools {
+  flex-wrap: wrap;
 }
 
 /* 自动识别写过的字段：小圆角标签，用户手动编辑后由页面移除 */
@@ -297,124 +225,34 @@
   font-size: var(--fs-2xs);
 }
 
-.sell__input {
-  height: 96px;
-  padding: 0 24px;
-  border-radius: 24px;
-  background: var(--ice);
-  border: 2px solid transparent;
-  font-size: var(--fs-body);
-  color: var(--fg);
-
-  &::placeholder {
-    color: var(--muted-2);
-  }
-
-  /* 审核命中：浅红底 + 红描边（与错误块同一语义色） */
-  &.is-err {
-    background: var(--danger-weak);
-    border-color: var(--danger);
-  }
-}
-
-.sell__input--area {
-  height: 224px;
-  /* Textarea 多行文本：贴左上排、超宽自动换行（组件默认行为），行高照稿子 .ta 的 1.62 */
-  padding: 20px 24px 84px;
-  line-height: 1.62;
-}
-
-/* ---- 描述框 + 右下角「润色」按钮 ---- */
-
-.sell__desc-wrap {
-  position: relative;
-}
-
-.sell__polish {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
-  color: var(--brand-deep-2);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-
-  /* 生成中：降透明度，避免连点 */
-  &.is-busy {
-    opacity: 0.7;
-  }
-
-  /* 429 冷却中（「今日次数已用完」/「请稍后再试」）：置灰，与可点状态明显区分 */
-  &.is-off {
-    background: var(--ice);
-    border-color: var(--border);
-    color: var(--muted);
-    font-weight: 500;
-  }
-}
-
-.sell__polish-ic {
-  width: 24px;
-  height: 24px;
-}
-
-/* ---- 标题行「自动识别」按钮（与润色同族：次要、品牌浅底） ---- */
-
+.sell__polish,
 .sell__draft {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
-  color: var(--brand-deep-2);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  @include btn-sm(var(--accent-weak), var(--brand-deep));
 
   &.is-busy {
     opacity: 0.7;
   }
 
   &.is-off {
-    background: var(--ice);
-    border-color: var(--border);
+    background: var(--bg);
     color: var(--muted);
-    font-weight: 500;
   }
 }
 
-.sell__draft-ic {
-  width: 24px;
-  height: 24px;
+.sell__draft-ic,
+.sell__polish-ic {
+  width: 28px;
+  height: 28px;
 }
 
-/* 按钮下方那行浅色说明（#735 验收） */
 .sell__draft-note {
-  margin-top: -6px;
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
+  font-size: var(--fs-xs);
+  margin-top: -8px;
+  color: var(--muted);
 }
-
-/* ---- 审核错误块 ---- */
 
 .sell__err {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 18px 20px;
-  border-radius: 24px;
-  background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
-  color: var(--danger-ink);
+  @include field-error;
 }
 
 .sell__err-ic {
@@ -425,29 +263,23 @@
 }
 
 .sell__err-tx {
-  flex: 1;
   min-width: 0;
-  font-size: var(--fs-xs);
-  line-height: 1.65;
+  color: var(--danger-ink);
+  font-size: var(--fs-sm);
 }
-
-/* ---- 价格 ---- */
 
 .sell__price-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 96px;
-  padding: 0 24px;
-  border-radius: 24px;
-  background: var(--ice);
-  border: 2px solid transparent;
+  @include input-box;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+  height: var(--btn-h-md);
 }
 
-/* 0 元送锁定态：底色更淡、整体降透明度（稿子的 price-wrap.is-off） */
-.sell__price-row.is-off {
-  background: var(--accent-faint);
-  opacity: 0.72;
+.sell__free {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  min-height: var(--btn-h-md);
 }
 
 .sell__price-cur {
@@ -463,8 +295,10 @@
 .sell__price-input {
   flex: 1;
   min-width: 0;
-  height: 96px;
-  font-size: 40px;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  font-size: var(--fs-h3);
   font-weight: 700;
   color: var(--price);
 }
@@ -478,28 +312,12 @@
 /* ---- 成色胶囊 ---- */
 
 .sell__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
+  @include publish.choices;
 }
 
 .sell__chip {
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  display: flex;
-  align-items: center;
-  border-radius: var(--r-pill);
-  border: 2px solid var(--border);
-  background: var(--surface);
-  font-size: 26px;
-  color: var(--fg);
-
-  &.is-on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: #fff;
-    font-weight: 500;
-  }
+  @include choice-chip;
+  padding: 0 4px;
 }
 
 /* ------------------------------------------------------ 角标开关（D1 新增） */
@@ -509,16 +327,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  min-height: 128px;
+  min-height: 110px;
 
   & + & {
     border-top: 2px solid var(--accent-faint);
-  }
-
-  /* 锁定行（0 元送开启后的议价）：整行降对比度 */
-  &.is-locked .sell__swlab,
-  &.is-locked .sell__swdesc {
-    color: var(--muted);
   }
 }
 
@@ -542,34 +354,14 @@
   color: var(--muted-2);
 }
 
-/* 开关：与 B4 设置页同一套外观（92×52，滑块 44） */
-.sell__sw {
-  flex: 0 0 auto;
-  width: 92px;
-  height: 52px;
-  padding: 4px;
-  border-radius: var(--r-pill);
-  background: var(--accent-faint);
-  border: 2px solid var(--border);
-  box-sizing: border-box;
-
-  &.is-on {
-    background: var(--brand);
-    border-color: var(--brand-deep);
-
-    .sell__sw-knob {
-      transform: translateX(40px);
-    }
-  }
+.sell__swrow.is-locked .sell__swlab,
+.sell__swrow.is-locked .sell__swdesc {
+  color: var(--muted);
 }
 
-.sell__sw-knob {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 2px 6px rgba(23, 35, 61, 0.18);
-  transition: transform 0.18s ease;
+/* 开关：与 B4 设置页同一套外观（92×52，滑块 44） */
+.sell__sw {
+  @include switch(".sell__sw-knob");
 }
 
 /* ---- 角标落位预览：让「开关」和「卡片上的样子」同屏可见 ---- */
@@ -691,40 +483,26 @@
   margin: 8px 8px 0;
 }
 
-/* 审核失败后的并列按钮：「存为草稿」次 + 「修改后重新提交」主 */
-.sell__acts {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  margin: 8px 8px 0;
+.sell__bar {
+  @include publish.dock;
+
+  .sell__submit {
+    margin: 0;
+    flex: 1;
+  }
 }
 
-.sell__submit--inline {
-  flex: 1.4;
-  margin: 0;
+.sell__trade {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 172px;
 }
 
 .sell__btn-line {
+  @include btn-ghost;
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* border-box：结果卡里这枚钮宽度由内容决定（#632 起是 `width: auto`），保留 border-box 让
-     内边距算在内容宽里，按钮间距不随内边距翻倍 */
-  box-sizing: border-box;
-  height: var(--btn-h-lg);
-  padding: 0 var(--btn-px-lg);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: 2px solid var(--border);
-  color: var(--fg);
   font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-.sell__submit-icon {
-  width: 40px;
-  height: 40px;
 }
 
 .sell__submit-text {

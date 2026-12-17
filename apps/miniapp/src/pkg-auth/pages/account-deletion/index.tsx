@@ -5,11 +5,11 @@ import {
   ACCOUNT_DELETION_COOLING_OFF_DAYS,
 } from '@fish/contracts/account-deletion/schema'
 import { Image, Input, Text, View } from '@tarojs/components'
-import Taro, { usePageScroll } from '@tarojs/taro'
+import Taro from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
-import NavBar from '@/components/nav-bar'
+import TopBar from '@/components/top-bar'
 import {
   fetchAccountDeletionStatus,
   requestAccountDeletion,
@@ -19,6 +19,7 @@ import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import {
   beginDeletionTask,
+  confirmPhraseMismatch,
   deletionErrorMessage,
   deletionOwnerChanged,
   isConfirmPhrase,
@@ -56,10 +57,6 @@ export default function AccountDeletion() {
   const [withdrawing, setWithdrawing] = useState(false)
   const [purgeAt, setPurgeAt] = useState<string | null>(null)
   const [offlined, setOfflined] = useState<number | null>(null)
-
-  const REVEAL_AT = 40
-  const [revealed, setRevealed] = useState(false)
-  usePageScroll(({ scrollTop }) => setRevealed(scrollTop > REVEAL_AT))
 
   /**
    * 换号时**在渲染期**同步清场：effect 要等这一帧提交之后才跑，中间那一帧 B 的界面会带着
@@ -180,19 +177,7 @@ export default function AccountDeletion() {
 
   return (
     <View className="ad">
-      <View className="ad__bg" />
-
-      <NavBar fixed glass={revealed} title={revealed ? '注销账号' : undefined} />
-
-      <View className="ad__head">
-        <Text className="ad__title">
-          注销<Text className="ad__title-hl">账号</Text>
-        </Text>
-        <Text className="ad__meta num">
-          提交后 {ACCOUNT_DELETION_COOLING_OFF_DAYS} 天内可撤回 · 到期不可恢复
-        </Text>
-      </View>
-
+      <TopBar back spacer title="注销账号" />
       <View className="ad__content">
         {stage === 'loading' ? (
           <View className="ad__hint">
@@ -213,6 +198,12 @@ export default function AccountDeletion() {
 
         {stage === 'active' ? (
           <>
+            <View className="ad__warning">
+              <Image className="ad__warning-icon" src={ICONS.warnDanger} mode="aspectFit" />
+              <Text>
+                提交后 {ACCOUNT_DELETION_COOLING_OFF_DAYS} 天内可撤回，到期后无法恢复账号。
+              </Text>
+            </View>
             <View className="ad__card">
               <Text className="ad__card-title">注销前请确认</Text>
               {DELETION_CONSEQUENCES.map((item) => (
@@ -223,26 +214,37 @@ export default function AccountDeletion() {
               ))}
             </View>
 
-            <Text className="ad__grouplabel">输入确认词</Text>
             <View className="ad__confirm">
+              <Text className="ad__card-title">输入确认词</Text>
               <Text className="ad__confirm-label">
-                请输入「{ACCOUNT_DELETION_CONFIRMATION_PHRASE}」以确认这不是误触
+                如要申请注销，请手动输入「{ACCOUNT_DELETION_CONFIRMATION_PHRASE}」
               </Text>
               <Input
                 className="ad__input"
                 type="text"
                 value={typed}
-                placeholder={ACCOUNT_DELETION_CONFIRMATION_PHRASE}
+                disabled={submitting}
+                aria-label="注销确认词"
+                placeholder="请输入确认词"
+                cursorSpacing={100}
                 placeholderClass="ad__ph"
                 onInput={(event) => {
                   setTyped(event.detail.value)
                   setNotice(null)
                 }}
               />
+              {confirmPhraseMismatch(typed) ? (
+                <Text className="ad__mismatch">确认词不一致，请核对后再试</Text>
+              ) : null}
             </View>
 
             <View className={`ad__danger-card${confirmed && !submitting ? '' : ' is-off'}`}>
-              <View className="ad__danger-row" onClick={onSubmit}>
+              <View
+                className="ad__danger-row"
+                aria-role="button"
+                aria-disabled={!confirmed || submitting}
+                onClick={onSubmit}
+              >
                 {submitting ? (
                   <View className="ad__spin" />
                 ) : (

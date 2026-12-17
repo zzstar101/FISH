@@ -1,0 +1,267 @@
+@use "@/styles/mixins" as *;
+
+.market__header .topbar {
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.market__header .topbar__row {
+  padding-left: 20px;
+  gap: 14px;
+}
+
+.market__title {
+  color: var(--fg);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.market__share {
+  width: var(--btn-h-md);
+  height: var(--btn-h-md);
+  border-radius: var(--r-pill);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-sizing: border-box;
+  line-height: 1;
+
+  &::after {
+    border: none;
+  }
+
+  &:active {
+    opacity: 0.75;
+  }
+}
+
+.market__share-icon {
+  width: 38px;
+  height: 38px;
+}
+
+.market__post {
+  padding: 0 32px 32px;
+  background: var(--surface);
+}
+
+.market__publisher {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.market__avatar {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--ice);
+}
+
+.market__identity {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.market__name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.market__nickname {
+  min-width: 0;
+  color: var(--fg);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  @include ellipsis;
+}
+
+.market__verified {
+  width: 70px;
+  height: 28px;
+  flex: none;
+}
+
+.market__summary {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-2);
+  font-size: var(--fs-2xs);
+  @include ellipsis;
+}
+
+.market__chevron {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.market__price-line,
+.market__tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.market__price {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1.1;
+  font-size: var(--fs-h1);
+  font-weight: 700;
+  color: var(--price-hot);
+  font-variant-numeric: tabular-nums;
+}
+
+.market__currency {
+  font-size: var(--fs-lg);
+}
+
+.market__unit {
+  font-size: var(--fs-body);
+  font-weight: 500;
+}
+
+.market__name {
+  display: block;
+  margin: 14px 0;
+  font-size: var(--fs-h3);
+  font-weight: 700;
+  color: var(--fg);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.market__tag {
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+}
+
+.market__tag + .market__tag::before {
+  content: "·";
+  margin-right: 14px;
+  color: var(--muted);
+}
+
+.market__highlight {
+  padding: 6px 14px;
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--brand-deep);
+  background: var(--accent-weak);
+}
+
+.market__gallery,
+.market__no-image {
+  margin: 0 -32px 28px;
+}
+
+.market__gallery {
+  position: relative;
+  overflow: hidden;
+  max-height: 51vh;
+  background: var(--bg);
+}
+
+.market__backdrop {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  pointer-events: none;
+  filter: blur(32px) brightness(0.78);
+}
+
+.market__no-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 180px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+
+.market__swiper,
+.market__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.market__photo-count,
+.market__viewer-count {
+  position: absolute;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: rgba(10, 15, 24, 0.58);
+  color: #fff;
+  pointer-events: none;
+}
+
+.market__photo-count {
+  bottom: 20px;
+  right: 24px;
+  padding: 6px 18px;
+}
+
+.market__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.market__viewer-count {
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 24px;
+  pointer-events: none;
+}
+
+.market__description {
+  display: block;
+  margin-top: 22px;
+  font-size: var(--fs-lead);
+  line-height: 1.7;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.market__dock {
+  position: fixed;
+  z-index: 100;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 24px calc(16px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 32px rgba(24, 46, 88, 0.05);
+}

@@ -1,5 +1,21 @@
-import { addRentalDays, type RentalAvailability, rentalDays } from '@fish/contracts/rentals/orders'
+import {
+  addRentalDays,
+  type RentalAvailability,
+  type RentalAvailabilityQuery,
+  rentalDays,
+} from '@fish/contracts/rentals/orders'
 import { RENTAL_MAX_DAYS } from '@fish/contracts/rentals/schema'
+
+export type RentalSelection = RentalAvailabilityQuery & { days: number; rentCents: number }
+
+export function rentalSelection(
+  startDate: string,
+  endDateExclusive: string,
+  dailyPriceCents: number,
+): RentalSelection {
+  const days = rentalDays(startDate, endDateExclusive)
+  return { startDate, endDateExclusive, days, rentCents: days * dailyPriceCents }
+}
 
 export function pickupMonthQuery(windowStart: string) {
   const pickupEnd = `${addRentalDays(windowStart, 32).slice(0, 7)}-01`

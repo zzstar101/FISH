@@ -14,7 +14,7 @@
  * | ------------------------------- | --------------------------------------------- | ------- | ------------------------------------------- |
  * | `badge-master.png` 275×108      | `src/assets/badge/verified-badge@3x.png`      | 275×108 | `09f84c2a` 原图，通行证 127×50、行内 61×24 |
  * | `campus-crest-master.png` 512²  | `src/assets/page-illustrations/campus-crest.png` | 96×96 | 通行证水印与认证页 64rpx 立体校徽印章      |
- * | `profile-*-master.png` 256²     | `src/assets/page-illustrations/profile-*.png` | 72×72   | `pages/profile` 的 `.profile__cell-ic` 48rpx |
+ * | Kubai Icons SVG | 首页分类、个人中心、空状态 | 72² / 96² / 144² | 显示尺寸 × 1.5 |
  * | `wish-pool-floor-master.svg`    | `src/assets/page-illustrations/wish-pool-floor.png` | 540×465 | 许愿池底鹅卵石与池角琉璃荷叶（PNG-8，≤ 35 KiB） |
  * | `wish-koi-gold-master.svg`      | `src/assets/page-illustrations/wish-koi-gold.png` | 198×99 | 许愿池鎏金锦鲤（显示 132×66rpx）           |
  * | `wish-koi-ice-master.svg`       | `src/assets/page-illustrations/wish-koi-ice.png` | 198×99 | 许愿池冰蓝锦鲤（显示 132×66rpx）           |
@@ -26,6 +26,7 @@
  */
 import { readdirSync, unlinkSync } from 'node:fs'
 import { initWasm, Resvg } from '@resvg/resvg-wasm'
+import { TONES } from '../icons/manifest'
 import { indexedPng } from './indexed-png'
 
 const HERE = import.meta.dir
@@ -39,15 +40,37 @@ const BADGE_MASTER = 'badge-master.png'
 const CAMPUS_CREST_MASTER = 'campus-crest-master.png'
 const CAMPUS_CREST_SIZE = 96
 
-/** 「我的」交易入口图：母版 256×256，显示 48rpx */
-const PROFILE_ICONS = [
-  'profile-onsale',
-  'profile-sold',
-  'profile-bought',
-  'profile-review',
-  'profile-reports',
+const KUBAI_ARTWORKS = [
+  { name: 'home-recommend', source: 'svg/crown', width: 96 },
+  { name: 'home-rental', source: 'svg/calendar-clock', width: 144 },
+  { name: 'home-books', source: 'svg/book-stack', width: 96 },
+  { name: 'home-digital', source: 'svg/headphones', width: 96 },
+  { name: 'home-transport', source: 'svg/bicycle', width: 96 },
+  { name: 'home-daily', source: 'svg/mug', width: 96 },
+  { name: 'home-sports', source: 'svg/dumbbell', width: 96 },
+  { name: 'home-apparel', source: 'svg/shirt', width: 96 },
+  { name: 'home-beauty', source: 'svg/lipstick', width: 96 },
+  { name: 'home-other', source: 'svg/gift', width: 96 },
+  { name: 'empty-box', source: 'svg/package', width: 144 },
+  { name: 'empty-search', source: 'svg/search', width: 144 },
+  { name: 'empty-message', source: 'svg/message-square', width: 144 },
+  { name: 'empty-bell', source: 'svg/bell', width: 144 },
+  { name: 'empty-users', source: 'svg/users', width: 144 },
+  { name: 'empty-shield', source: 'svg/shield', width: 144 },
+  { name: 'empty-clock', source: 'svg/clock', width: 144 },
+  { name: 'empty-heart', source: 'svg/heart', width: 144 },
+  { name: 'empty-order', source: 'svg/receipt', width: 144 },
+  { name: 'profile-onsale', source: 'svg/store', width: 96 },
+  { name: 'profile-sold', source: 'svg/package-right', width: 96 },
+  { name: 'profile-bought', source: 'svg/shopping-bag', width: 96 },
+  { name: 'profile-rental', source: 'svg/calendar-clock', width: 96 },
+  { name: 'profile-review', source: 'svg/messages-star', width: 96 },
+  { name: 'profile-verify', source: 'svg-duotone-mono/badge-verified', width: 72 },
+  { name: 'profile-cosmetics', source: 'svg-duotone-mono/shirt', width: 72 },
+  { name: 'profile-ledger', source: 'svg-duotone-mono/book-text', width: 72 },
+  { name: 'profile-invite', source: 'svg-duotone-mono/users-round', width: 72 },
+  { name: 'profile-reports', source: 'svg-duotone-mono/flag', width: 72 },
 ] as const
-const PROFILE_ICON_SIZE = 72
 
 /** 许愿池矢量装饰母版与输出画布尺寸（显示 rpx × 1.5） */
 const WISH_ARTWORKS = [
@@ -69,16 +92,16 @@ await Bun.write(
 )
 console.log(`campus-crest.png       ${CAMPUS_CREST_SIZE}×${CAMPUS_CREST_SIZE}`)
 
-for (const name of PROFILE_ICONS) {
-  await Bun.write(
-    `${ICON_OUT_DIR}/${name}.png`,
-    await resize(`${HERE}/${name}-master.png`, PROFILE_ICON_SIZE, PROFILE_ICON_SIZE),
-  )
-  console.log(`${`${name}.png`.padEnd(22)}${PROFILE_ICON_SIZE}×${PROFILE_ICON_SIZE}`)
+for (const { name, source, width } of KUBAI_ARTWORKS) {
+  const path = Bun.resolveSync(`kubai-icons-static/${source}.svg`, HERE)
+  const svg = await Bun.file(path).text()
+  const png = renderSvg(svg.replaceAll('currentColor', TONES.brand), width)
+  await Bun.write(`${ICON_OUT_DIR}/${name}.png`, png)
+  console.log(`${name}.png  ${png.length} B`)
 }
 
 for (const item of WISH_ARTWORKS) {
-  const png = await renderSvg(`${HERE}/${item.name}-master.svg`, item.width)
+  const png = renderSvg(await Bun.file(`${HERE}/${item.name}-master.svg`).text(), item.width)
   if (png.length > item.maxBytes) {
     throw new Error(`${item.name}.png: ${png.length} B exceeds ${item.maxBytes} B`)
   }
@@ -86,14 +109,12 @@ for (const item of WISH_ARTWORKS) {
   console.log(`${`${item.name}.png`.padEnd(22)}${png.length} B`)
 }
 
-// 只清理本生成器负责的 `profile-*.png` 与 `wish-*.png`（同目录还有首页分类图与 banner，不归这里管）：
-// 母版改名 / 退役后不会留下没人引用的旧图
 const keep = new Set([
-  ...PROFILE_ICONS.map((name) => `${name}.png`),
+  ...KUBAI_ARTWORKS.map(({ name }) => `${name}.png`),
   ...WISH_ARTWORKS.map((item) => `${item.name}.png`),
 ])
 for (const f of readdirSync(ICON_OUT_DIR)) {
-  if ((f.startsWith('profile-') || (f.startsWith('wish-') && f.endsWith('.png'))) && !keep.has(f)) {
+  if (/^(home|profile|empty|wish)-.*\.png$/.test(f) && !keep.has(f)) {
     unlinkSync(`${ICON_OUT_DIR}/${f}`)
   }
 }
@@ -102,8 +123,7 @@ for (const f of readdirSync(ICON_OUT_DIR)) {
  * 把矢量 SVG 母版光栅化到目标宽度。
  * 同样走 resvg，确保 macOS / Linux CI 产物逐字节一致。
  */
-async function renderSvg(path: string, width: number): Promise<Uint8Array> {
-  const svg = await Bun.file(path).text()
+function renderSvg(svg: string, width: number): Uint8Array {
   const resvg = new Resvg(svg, {
     fitTo: { mode: 'width', value: width },
     font: { loadSystemFonts: false },

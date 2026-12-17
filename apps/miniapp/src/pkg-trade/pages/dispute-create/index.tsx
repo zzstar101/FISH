@@ -1,16 +1,17 @@
 import { type DisputeType, MAX_DISPUTE_DETAIL_LENGTH } from '@fish/contracts/disputes/schema'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
-import { Text, Textarea, View } from '@tarojs/components'
+import { Text, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
+import { CaseActions, CaseFields } from '@/components/case-form'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import { createDispute } from '@/features/disputes/api'
+import { DISPUTE_FIELDS, disputeFieldErrors } from '@/features/disputes/form'
 import {
   DISPUTE_TYPE_META,
   DISPUTE_TYPE_ORDER,
@@ -23,7 +24,10 @@ import { fetchTransaction } from '@/features/transaction/api'
 import { formatYuan } from '@/lib/money'
 import { goBackOrHome } from '@/lib/nav-back'
 import { isApiError } from '@/lib/request'
+import { useFormErrors } from '@/lib/use-form-errors'
 import './index.scss'
+
+const OPTIONS = DISPUTE_TYPE_ORDER.map((key) => ({ key, label: DISPUTE_TYPE_META[key].label }))
 
 /**
  * 发起交易争议（#497）。
@@ -57,11 +61,9 @@ export default function DisputeCreatePage() {
   const [tx, setTx] = useState<TransactionDto | null>(null)
   const [type, setType] = useState<DisputeType | null>(null)
   const [detailText, setDetailText] = useState('')
-  const [typeError, setTypeError] = useState(false)
-  const [detailError, setDetailError] = useState<string | null>(null)
+  const { fieldErrors, setFieldErrors, showErrors, clearError } = useFormErrors(DISPUTE_FIELDS)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [focused, setFocused] = useState(false)
 
   const loadEpoch = useRef(0)
 
@@ -95,7 +97,6 @@ export default function DisputeCreatePage() {
   const nowMs = Date.now()
   const windowClosed = tx !== null && disputeWindowClosed(tx, nowMs)
   const chosenMeta = type === null ? null : DISPUTE_TYPE_META[type]
-  const detailLength = detailText.trim().length
 
   const submit = () => {
     if (tx === null || submitting) return
@@ -104,16 +105,8 @@ export default function DisputeCreatePage() {
       return
     }
     const chosen = type
-    if (chosen === null) {
-      setTypeError(true)
-      return
-    }
     const trimmed = detailText.trim()
-    if (chosen === 'OTHER' && trimmed === '') {
-      setDetailError('类型选「其他」时必须填写说明')
-      return
-    }
-    setDetailError(null)
+    if (showErrors(disputeFieldErrors(chosen, trimmed)) || chosen === null) return
     setSubmitError(null)
     setSubmitting(true)
     void (async () => {
@@ -166,7 +159,7 @@ export default function DisputeCreatePage() {
             <EmptyState
               title={notFound.title}
               text={notFound.text}
-              icon={ICONS.shieldFg}
+              icon="shield"
               actionText="返回"
               onAction={goBackOrHome}
             />
@@ -211,77 +204,28 @@ export default function DisputeCreatePage() {
               </View>
             ) : (
               <>
-                <View className={`dsc__card${typeError ? ' is-err' : ''}`}>
-                  <View className="dsc__card-head">
-                    <Text className="dsc__card-h">争议类型</Text>
-                    <Text className="dsc__req">*</Text>
-                  </View>
-                  <Text className="dsc__card-sub">选择最接近的一项，平台会按类型核查。</Text>
-                  <View className="dsc__opts">
-                    {DISPUTE_TYPE_ORDER.map((key) => {
-                      const meta = DISPUTE_TYPE_META[key]
-                      const on = type === key
-                      return (
-                        <View
-                          key={key}
-                          className={`dsc__opt${on ? ' is-on' : ''}`}
-                          onClick={() => {
-                            setType(key)
-                            setTypeError(false)
-                            setDetailError(null)
-                          }}
-                        >
-                          <View className={`dsc__radio${on ? ' is-on' : ''}`} />
-                          <View className="dsc__opt-main">
-                            <Text className="dsc__opt-label">{meta.label}</Text>
-                            <Text className="dsc__opt-hint">{meta.hint}</Text>
-                          </View>
-                        </View>
-                      )
-                    })}
-                  </View>
-                  {typeError ? (
-                    <View className="dsc__err">
-                      <Text>请先选择争议类型</Text>
-                    </View>
-                  ) : null}
-                </View>
-
-                <View className="dsc__card">
-                  <View className="dsc__card-head">
-                    <Text className="dsc__card-h">详细说明</Text>
-                    <Text className="dsc__opt-label">
-                      {type === 'OTHER' ? '必填' : '选填'}
-                      {` · 最多 ${MAX_DISPUTE_DETAIL_LENGTH} 字`}
-                    </Text>
-                  </View>
-                  <Text className="dsc__card-sub">
-                    {chosenMeta?.hint ?? '选一个类型后，这里会提示该写哪些细节。'}
-                  </Text>
-                  <View className={`dsc__field${focused ? ' is-focus' : ''}`}>
-                    <Textarea
-                      className="dsc__ta"
-                      value={detailText}
-                      maxlength={MAX_DISPUTE_DETAIL_LENGTH}
-                      placeholder={chosenMeta?.placeholder ?? '写下发生了什么、你的诉求是什么。'}
-                      onInput={(event) => {
-                        setDetailText(event.detail.value)
-                        setDetailError(null)
-                      }}
-                      onFocus={() => setFocused(true)}
-                      onBlur={() => setFocused(false)}
-                    />
-                    <View className="dsc__fieldfoot">
-                      <Text className="dsc__kb">{`${detailLength} / ${MAX_DISPUTE_DETAIL_LENGTH}`}</Text>
-                    </View>
-                  </View>
-                  {detailError !== null ? (
-                    <View className="dsc__err">
-                      <Text>{detailError}</Text>
-                    </View>
-                  ) : null}
-                </View>
-
+                <CaseFields<DisputeType>
+                  label="争议类型"
+                  choices={OPTIONS}
+                  selected={type}
+                  onSelect={(key) => {
+                    setType(key)
+                    setFieldErrors({})
+                    setSubmitError(null)
+                  }}
+                  detailLabel="详细说明"
+                  detail={detailText}
+                  minimum={type === 'OTHER' ? 1 : 0}
+                  maximum={MAX_DISPUTE_DETAIL_LENGTH}
+                  hint={chosenMeta?.hint}
+                  placeholder={chosenMeta?.placeholder ?? '写下发生了什么、你希望如何处理。'}
+                  onInput={(value) => {
+                    setDetailText(value)
+                    clearError('detail')
+                  }}
+                  errors={fieldErrors}
+                  busy={submitting}
+                />
                 <View className="dsc__note">
                   <Text className="dsc__note-t">
                     提交后管理员会核查双方材料，结论以「我的争议」里的处理结果为准；同一交易同方向只会有一条未决争议。
@@ -294,12 +238,7 @@ export default function DisputeCreatePage() {
                   </View>
                 ) : null}
 
-                <View
-                  className={`dsc__submit${type !== null && !submitting ? '' : ' is-off'}`}
-                  onClick={submit}
-                >
-                  <Text>{submitting ? '提交中…' : '提交争议'}</Text>
-                </View>
+                <CaseActions label="提交争议" busy={submitting} onSubmit={submit} />
               </>
             )}
           </View>

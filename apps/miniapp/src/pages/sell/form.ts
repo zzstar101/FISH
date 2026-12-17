@@ -28,23 +28,21 @@ export function parsePriceToCents(price: string, free: boolean): number | null {
   return Math.round(Number(trimmed) * 100)
 }
 
-/**
- * 提交前的本地校验，返回**第一条**错误文案（页面用 toast 展示）。
- * 服务端仍会独立校验一遍：这里只是少打一次注定失败的请求。
- */
 export function validateSellForm(input: {
   title: string
   description: string
   priceCents: number | null
   category: ListingCategory | null
   imageCount: number
-}): string | null {
-  if (input.title.trim().length < 2) return '标题至少 2 个字'
-  if (input.description.trim().length < 1) return '请填写描述'
-  if (input.priceCents === null) return '请填写正确价格'
-  if (!input.category) return '请选择分类'
-  if (input.imageCount < 1) return '至少上传 1 张图片'
-  return null
+}): SellFieldErrors {
+  const errors: SellFieldErrors = {}
+  if (input.imageCount < 1) errors.images = '至少上传 1 张图片'
+  if (input.title.trim().length < 2) errors.title = '标题至少 2 个字'
+  if (!input.description.trim()) errors.description = '请填写描述'
+  if (input.priceCents === null) errors.price = '请填写价格，最多两位小数'
+  else if (input.priceCents > 10_000_000) errors.price = '价格不能超过 10 万元'
+  if (!input.category) errors.category = '请选择分类'
+  return errors
 }
 
 /**

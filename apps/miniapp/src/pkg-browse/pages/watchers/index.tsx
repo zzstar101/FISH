@@ -6,6 +6,7 @@ import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import { ICONS } from '@/assets/lib-icons'
+import { EMPTY_ICONS } from '@/assets/page-illustrations/empty'
 import AuthRequired from '@/components/auth-required'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import NavBar from '@/components/nav-bar'
@@ -250,7 +251,7 @@ export default function Watchers() {
         ) : null}
         {page.phase === 'forbidden' || page.phase === 'not-found' ? (
           <View className="wt__empty">
-            <Image className="wt__empty-ic" src={ICONS.infoFg} mode="aspectFit" />
+            <Image className="wt__empty-ic" src={EMPTY_ICONS.box} mode="aspectFit" />
             <Text className="wt__empty-title">无法查看</Text>
             <Text className="wt__empty-text">
               {page.phase === 'forbidden' ? '只有商品卖家可以查看想要的人' : '商品不存在或无法查看'}
@@ -280,7 +281,7 @@ export default function Watchers() {
               </View>
             ) : page.items.length === 0 ? (
               <View className="wt__empty">
-                <Image className="wt__empty-ic" src={ICONS.starBrand} mode="aspectFit" />
+                <Image className="wt__empty-ic" src={EMPTY_ICONS.users} mode="aspectFit" />
                 <Text className="wt__empty-title">还没有人想要</Text>
                 <Text className="wt__empty-text">还没有同学为这件商品发起聊天</Text>
               </View>

@@ -4,7 +4,6 @@ import { MAX_DISPUTE_ATTACHMENTS } from '@fish/contracts/disputes/schema'
 import { Image, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
@@ -647,7 +646,7 @@ export default function DisputeDetailPage() {
             <EmptyState
               title={notFound.title}
               text={notFound.text}
-              icon={ICONS.shieldFg}
+              icon="shield"
               actionText="返回"
               onAction={goBackOrHome}
             />

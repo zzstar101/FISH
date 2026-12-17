@@ -11,7 +11,8 @@
  * 箭头用**单枚**向上折角（45° 折角，CSS 画法；Owner 拍板：不要双箭头/竖杆变体）。
  * 原生组件的返回按钮（顶栏那类）与本组件无关，不在统一范围。
  */
-import { View } from '@tarojs/components'
+import { Image, View } from '@tarojs/components'
+import { ICONS } from '@/assets/lib-icons'
 import './index.scss'
 
 /** 出现阈值（逻辑 px = 设计稿 pt，**不是** rpx，不 ×2）：滚过约一屏后浮现 */
@@ -51,7 +52,7 @@ export default function BackTop({ show, onTop, bottom, right }: Props) {
       style={{ ...(bottom ? { bottom } : {}), ...(right ? { right } : {}) }}
       onClick={onTop}
     >
-      <View className="backtop__arrow" />
+      <Image className="backtop__arrow" src={ICONS.chevronUpBrand} mode="aspectFit" />
     </View>
   )
 }

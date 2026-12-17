@@ -1,9 +1,20 @@
 import { describe, expect, test } from 'bun:test'
+import { rentalSelection } from '../src/pkg-rental/pages/rental-detail/availability'
 import {
   canBookRental,
   rentalCalendarDateIntent,
   rentalTopNotice,
 } from '../src/pkg-rental/pages/rental-detail/state'
+
+test('选定租期后按实际天数展示租金，归还日不计费，保留完整预约日期', () => {
+  expect(rentalSelection('2026-12-17', '2026-12-20', 3900)).toEqual({
+    startDate: '2026-12-17',
+    endDateExclusive: '2026-12-20',
+    days: 3,
+    rentCents: 11700,
+  })
+  expect(rentalSelection('2026-12-31', '2027-01-01', 1250).rentCents).toBe(1250)
+})
 
 describe('出租详情预约判定与顶部状态文案', () => {
   test('非出租人视角下 moderationStatus 为 null 或 APPROVED 允许预约，其余拒绝分支全部拦截', () => {
@@ -67,9 +78,10 @@ describe('出租详情预约判定与顶部状态文案', () => {
   })
 })
 
-test('页内日历优先调整合法归还日，保留已选取物日', () => {
-  const day = { selectingEnd: true, embedded: true, validStart: true, validReturn: true }
-  expect(rentalCalendarDateIntent(day)).toBe('return')
-  expect(rentalCalendarDateIntent({ ...day, validReturn: false })).toBe('pickup')
-  expect(rentalCalendarDateIntent({ ...day, validReturn: false, embedded: false })).toBeNull()
+test('选择租期时按当前步骤选取还日期，不能因归还日无效而意外重选取物日', () => {
+  const day = { selectingEnd: false, validStart: true, validReturn: true }
+  expect(rentalCalendarDateIntent(day)).toBe('pickup')
+  expect(rentalCalendarDateIntent({ ...day, validStart: false })).toBeNull()
+  expect(rentalCalendarDateIntent({ ...day, selectingEnd: true })).toBe('return')
+  expect(rentalCalendarDateIntent({ ...day, selectingEnd: true, validReturn: false })).toBeNull()
 })

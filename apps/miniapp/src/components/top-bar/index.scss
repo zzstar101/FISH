@@ -128,11 +128,3 @@
     background: #fff;
   }
 }
-
-/* 箭头几何（边长 / 描边宽 / 旋转补偿）同样由组件按胶囊高等比行内下发，这里只留颜色 */
-.topbar__chevron {
-  border-left-style: solid;
-  border-left-color: var(--fg);
-  border-bottom-style: solid;
-  border-bottom-color: var(--fg);
-}

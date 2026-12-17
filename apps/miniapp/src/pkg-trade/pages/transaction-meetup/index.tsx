@@ -5,13 +5,14 @@ import type {
   MeetupVerificationResponse,
   TransactionDto,
 } from '@fish/contracts/transactions/schema'
-import { Image, Input, Text, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, useLoad, useRouter } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
-import NavBar from '@/components/nav-bar'
-import { scanPageUrl } from '@/components/scan-tabs/tabs'
+import OrderReference from '@/components/order-reference'
+import { MANUAL_CODE_EVENT, scanPageUrl } from '@/components/scan-tabs/tabs'
+import TopBar from '@/components/top-bar'
 import {
   CAMPUS_VERIFY_ACTION,
   CAMPUS_VERIFY_PAGE,
@@ -49,15 +50,19 @@ import {
   normalizeMeetupCode,
 } from '@/features/transaction/meetup-code'
 import { finishMeetupVerification } from '@/features/transaction/meetup-verify'
+import { conversationUrlOf } from '@/features/transaction/order-links'
 import { qrDataUrl } from '@/features/transaction/qr'
+import { formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
 import { routeParam } from '@/lib/route-param'
+import BuyerVerification from './buyer-verification'
 import MeetupReviewBlock from './review-block'
 import {
   canAcquire,
   classifyConfirmFailure,
   nextConfirmPending,
   nextPendingSync,
+  orderTime,
   pendingAfterTerminalRefetch,
   playsCompletionFx,
   releaseLock,
@@ -79,10 +84,6 @@ import './index.scss'
  * - `?code=<QR 原文>`：扫码页交付的鱼小应交易码原文，自带 transactionId
  *   （契约 `meetup-qr`），可独立定位交易。扫码页已做形状 gate，此处再解析一次，
  *   解析失败（不该发生）按「无效码」展示。
- *
- * 两个视角（稿 ①）：买家页只有 6 位输入格；卖家页只有 6 位码 + 二维码 + 「请对方用
- * 微信扫码」，没有输入。商品摘要卡两个视角都有，只把对方称谓按视角对调；顶栏标题也
- * 按视角给「输入交易码」/「交易码」。
  *
  * 消费语义（后端 #70 冻结契约）：核销成功 = 买家侧凭证消费 + 卖家面交确认被盖上，
  * 响应 `nextAction: 'CONFIRM_DELIVERY'` —— 本页随后调 confirm；双侧确认齐 →
@@ -113,29 +114,6 @@ import './index.scss'
 
 /** 核验态最短展示时长：秒回时不闪一下（见文件头「核验态」） */
 const VERIFY_MIN_MS = 420
-
-function formatAmount(cents: number): string {
-  const yuan = cents / 100
-  const text = Number.isInteger(yuan) ? String(yuan) : yuan.toFixed(2)
-  return text.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-}
-
-/** 「订单创建 3 小时前」式的相对时间（列表行口径，同 fetchers.ts）。 */
-function relativeLabel(iso: string, now: number = Date.now()): string {
-  const at = Date.parse(iso)
-  if (!Number.isFinite(at)) return ''
-  const hours = Math.max(0, (now - at) / 3600000)
-  if (hours < 1) return `${Math.max(1, Math.floor(hours * 60))} 分钟前`
-  if (hours < 24) return `${Math.floor(hours)} 小时前`
-  return `${Math.floor(hours / 24)} 天前`
-}
-
-/**
- * 6 位码的显示槽位 / 输入格子：两处都是「位置即身份」，
- * 在模块级生成一次稳定 id，避免拿渲染下标当 key（`noArrayIndexKey`）。
- */
-const CODE_SLOTS = [0, 1, 2, 3, 4, 5].map((index) => ({ id: `meetup-digit-${index}`, index }))
-const INPUT_CELLS = [0, 1, 2, 3, 4, 5].map((index) => ({ id: `meetup-cell-${index}`, index }))
 
 /** 完成动效的 26 颗粒子：几何全在 SCSS 的 `@for` 里，这里只要稳定 key 与顺序 */
 const FX_PARTICLES = Array.from({ length: 26 }, (_, index) => `meetup-fx-p-${index}`)
@@ -181,8 +159,8 @@ export default function TransactionMeetup() {
   const needsVerification =
     needsCampusVerify(user) || (user !== null && campusVerifyRequiredFor === user)
   const [scannedInvalid, setScannedInvalid] = useState(false)
-  /** 手动输入：6 位数字的字符数组，索引即格子位置 */
-  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', ''])
+  const [manualCode, setManualCode] = useState<string | null>(null)
+  const manualReturnEpoch = useRef<number | null>(null)
   /** 手动输入的错误提示（码错误 / 已被使用 / 次数过多），空串表示无错误 */
   const [inputError, setInputError] = useState('')
   /** 提交中的**渲染态**（按钮文案与 is-off）；真正的防重入在 `submitLock` ref 上 */
@@ -331,7 +309,8 @@ export default function TransactionMeetup() {
     setToken(null)
     setLoadError(null)
     setConfirmPending(false)
-    setDigits(['', '', '', '', '', ''])
+    setManualCode(null)
+    manualReturnEpoch.current = null
     setInputError('')
     // 上面自增代次后，上一账号在飞的操作链连 `finally` 都不会再落地 ——
     // 这些 loading / 动效开关必须在这里一并清掉：否则新账号页面会停在核验态
@@ -729,6 +708,11 @@ export default function TransactionMeetup() {
       submitInFlight: submitLock.current === bootEpoch.current,
     })
     skipFirstShow.current = false
+    if (manualReturnEpoch.current === bootEpoch.current && decision !== 'skip') {
+      setManualCode('')
+      setInputError('')
+    }
+    manualReturnEpoch.current = null
     if (decision === 'skip') return
     // 真实返回（含在飞写入被挂起的那次）：评价对账块随之重读（见 showTick 的说明）
     setShowTick((tick) => tick + 1)
@@ -756,43 +740,37 @@ export default function TransactionMeetup() {
   }
 
   const openScanner = () => {
-    // 带 from=meetup：扫码页据此给出「输入 6 位码」（点了返回本页输入）
-    void Taro.navigateTo({ url: scanPageUrl('scan', { fromMeetup: true }) })
+    const epoch = bootEpoch.current
+    void Taro.navigateTo({
+      url: scanPageUrl('scan', { fromMeetup: true }),
+      events: {
+        [MANUAL_CODE_EVENT]: () => {
+          if (!isStale(epoch)) manualReturnEpoch.current = epoch
+        },
+      },
+    })
   }
 
-  /**
-   * 手动输入 6 格。
-   *
-   * 支持整串粘贴：输入框 maxlength=6，一次粘进来的多位会在 `onInput` 里逐格分配，
-   * 与设计稿「6 个独立格子」的观感一致，又不必依赖六个真实输入框。
-   */
-  const onDigitsInput = (raw: string) => {
-    // 归一规则与相机页浮层同源（去非数字、截 6 位）：见 `normalizeMeetupCode`
-    const clean = normalizeMeetupCode(raw)
-    const next = ['', '', '', '', '', '']
-    clean.split('').forEach((ch, i) => {
-      next[i] = ch
-    })
-    setDigits(next)
+  const changeManualCode = (raw: string | null) => {
+    setManualCode(raw === null ? null : normalizeMeetupCode(raw))
     setInputError('')
   }
 
-  const joined = digits.join('')
   /**
    * 格式校验与相机页的交易码浮层同源（#674）：位数不足的文案只有 `meetup-code` 一份。
    * 不足 6 位时按钮仍是「关」的样子，但点下去要给一句为什么（光按钮不响应等于没校验）。
    */
-  const formatError = meetupCodeInputError(joined)
+  const formatError = meetupCodeInputError(manualCode ?? '')
   const canSubmit = formatError === null && !submitting
 
   const submit = () => {
-    if (!tx) return
+    if (!tx || manualCode === null) return
     if (formatError !== null) {
       setInputError(formatError)
       return
     }
     if (!canSubmit) return
-    void consumeCode(tx.id, joined, bootEpoch.current)
+    void consumeCode(tx.id, manualCode, bootEpoch.current)
   }
 
   /* ------------------------------------------------- 派生视图状态 */
@@ -807,21 +785,22 @@ export default function TransactionMeetup() {
   /** 核验态只在买家侧出现（卖家不提交交易码） */
   const showVerify = verifying && !isSeller && !done && !cancelled
 
-  const statusPill = done
-    ? { label: '已完成', cls: 'is-done', note: '本单已归档 · 交易码已失效' }
-    : cancelled
-      ? { label: '已取消', cls: 'is-cancel', note: '本单已取消 · 交易码已失效' }
-      : {
-          label: '待面交',
-          cls: 'is-pending',
-          // 稿的 mono 备注行：买家「扫码进入本单」/ 卖家「本单一次性凭证 · 面交后失效」
-          note: isSeller ? '本单一次性凭证 · 面交后失效' : '扫码进入本单',
-        }
-
-  /** 完成页文案按视角分（稿 ⑤：双方同构，只有文字不同） */
-  const doneText = isSeller
-    ? '本次面交已确认，对方已确认收到本单商品，本单已归档。感谢你在鱼小应完成当面交易。'
-    : '本次面交已确认，你已收到本单商品，本单已归档。感谢你在鱼小应完成当面交易。'
+  const heading = cancelled
+    ? '交易已取消'
+    : needsVerification
+      ? '待校园认证'
+      : confirmPending
+        ? '待确认面交'
+        : '待面交'
+  const instruction = cancelled
+    ? '订单已关闭，交易码已失效。'
+    : needsVerification
+      ? '完成校园认证后，即可继续面交。'
+      : confirmPending
+        ? '交易码已验证，无需再次输入。'
+        : isSeller
+          ? '确认收到款项后，再当面向买家出示交易码。'
+          : '请先验货并付款，验码成功即确认收货。'
 
   /**
    * 完成动效的光爆原点：必须量 `.meetup__suc-stage`（不带动画的定位盒），
@@ -852,16 +831,12 @@ export default function TransactionMeetup() {
               setFxTop(Math.round(rect.top + rect.height / 2))
               return
             }
-            // 量不到（节点还没上屏）：按布局算一遍兜底 —— 完成后徽章中心 =
-            // 168(页头) + 24 + 46(状态行) + 252(成功区上留白) + 82(徽章半径) = 572rpx，
-            // rpx → px 用 windowWidth / 750 换算（不能用 statusBarHeight 相加，
-            // 那 168rpx 里已经含了状态栏）。绝不把原点留在 0。
             try {
               const info = Taro.getWindowInfo()
               const width = info.windowWidth || 390
-              setFxTop(Math.round((572 * width) / 750))
+              setFxTop(Math.round((260 * width) / 750))
             } catch {
-              setFxTop(280)
+              setFxTop(136)
             }
           })
       })
@@ -892,15 +867,27 @@ export default function TransactionMeetup() {
   const dealCard = tx ? (
     <View className="meetup__deal">
       <View className="meetup__deal-thumb">
-        <Image className="meetup__deal-img" src={tx.listing.coverUrl ?? ''} mode="aspectFill" />
+        {tx.listing.coverUrl ? (
+          <Image className="meetup__deal-img" src={tx.listing.coverUrl} mode="aspectFill" />
+        ) : null}
       </View>
       <View className="meetup__deal-info">
         <Text className="meetup__deal-title">{tx.listing.title}</Text>
-        <Text className="meetup__deal-sub num">
-          {`${tx.role === 'buyer' ? '卖家' : '买家'} ${tx.counterpart.nickname} · 订单创建 ${relativeLabel(tx.createdAt)}`}
+        <Text className="meetup__partner">
+          {isSeller ? '买家' : '卖家'} · {tx.counterpart.nickname}
         </Text>
+        <Text className="meetup__deal-amount">{formatYuan(tx.amountCents)}</Text>
       </View>
-      <Text className="meetup__deal-amount num">¥{formatAmount(tx.amountCents)}</Text>
+      <View
+        className="meetup__contact"
+        onClick={() => {
+          const url = conversationUrlOf({ source: 'real', conversationId: tx.conversationId })
+          if (url) void Taro.navigateTo({ url })
+        }}
+      >
+        <Image className="meetup__icon" src={ICONS.chatFg} mode="aspectFit" />
+        <Text>{isSeller ? '联系买家' : '联系卖家'}</Text>
+      </View>
     </View>
   ) : null
 
@@ -942,16 +929,15 @@ export default function TransactionMeetup() {
   const disputeSecondary = disputeEntry === null ? null : disputeSecondaryOf(disputeEntry)
 
   return (
-    <View className="meetup">
-      <View className="meetup__bg" />
-
-      {/* 顶栏标题按视角不同（稿 ①）：买家「输入交易码」/ 卖家「交易码」。
-          交易还没读回来时**不给标题** —— 按 `isSeller` 猜会把卖家的页面临时显示成
-          「输入交易码」（isSeller 在 tx 为 null 时是 false）；报错态也不该有标题。 */}
-      <NavBar
-        title={tx ? (isSeller ? '交易码' : '输入交易码') : undefined}
+    <View
+      className={`meetup${done || cancelled || needsVerification || confirmPending || token?.state === 'ready-to-issue' ? ' has-bar' : ''}`}
+    >
+      <TopBar
+        variant="glass"
+        spacer
+        back
         titleAlign="center"
-        glass
+        title={isSeller && !done && !cancelled ? '交易码' : '订单详情'}
       />
 
       {/* 完成动效的全屏特效层：铺满视口、按屏缘裁切（稿 `.fx` 挂在 `.screen` 直下）。
@@ -973,40 +959,13 @@ export default function TransactionMeetup() {
         </View>
       ) : null}
 
-      <View className="meetup__head">
-        <View className="meetup__statusrow">
-          {tx ? <Text className={`meetup__st ${statusPill.cls}`}>{statusPill.label}</Text> : null}
-          {tx ? <Text className="meetup__statusnote num">{statusPill.note}</Text> : null}
-        </View>
-        {/* 完成页由摘要卡承担商品信息，其余状态都挂商品卡（稿：完成态摘掉页头商品卡） */}
-        {done ? null : dealCard}
-      </View>
-
-      {/* ---------- 交易争议入口（#497）：本人未决优先「查看」，窗口内都可发起（含撤回/驳回后
-          重新发起），窗口外只给只读提示（不给点不动的入口） ---------- */}
-      {loadError === null && disputeEntryCopy !== null ? (
+      {tx && !done && !showVerify ? (
         <>
-          <View
-            className={`meetup__dispute${disputeEntryCopy.off ? ' is-off' : ''}`}
-            onClick={disputeEntryCopy.off ? undefined : openDispute}
-          >
-            <View className="meetup__dispute-ic">
-              <Image className="meetup__dispute-ic-img" src={ICONS.shieldFg} mode="aspectFit" />
-            </View>
-            <View className="meetup__dispute-main">
-              <Text className="meetup__dispute-title">{disputeEntryCopy.title}</Text>
-              <Text className="meetup__dispute-sub">{disputeEntrySub}</Text>
-            </View>
-            <Text className="meetup__dispute-act">{disputeEntryCopy.act}</Text>
+          <View className="meetup__head">
+            <Text className="meetup__heading">{heading}</Text>
+            <Text className="meetup__instruction">{instruction}</Text>
           </View>
-          {disputeSecondary !== null ? (
-            <Text
-              className="meetup__dispute-sec"
-              onClick={() => openDisputeDetail(disputeSecondary.dispute.id)}
-            >
-              {disputeSecondary.label}
-            </Text>
-          ) : null}
+          {dealCard}
         </>
       ) : null}
 
@@ -1096,32 +1055,11 @@ export default function TransactionMeetup() {
                   </View>
                 </View>
                 <Text className="meetup__suc-title">交易已完成</Text>
-                <Text className="meetup__suc-text">{doneText}</Text>
+                <Text className="meetup__suc-text">
+                  {isSeller ? '买家已确认收货' : '你已确认收货'}，交易码已失效。
+                </Text>
               </View>
-
-              <View className="meetup__sumcard">
-                <View className="meetup__sum-thumb">
-                  <Image
-                    className="meetup__sum-img"
-                    src={tx.listing.coverUrl ?? ''}
-                    mode="aspectFill"
-                  />
-                </View>
-                <View className="meetup__sum-info">
-                  <Text className="meetup__sum-title">{tx.listing.title}</Text>
-                  {/* 完成页摘要卡的称谓按视角对调（稿 ⑤） */}
-                  <Text className="meetup__sum-sub num">
-                    {`与 ${tx.role === 'buyer' ? '卖家' : '买家'} ${tx.counterpart.nickname} · 已完成面交`}
-                  </Text>
-                </View>
-                <Text className="meetup__sum-amount num">¥{formatAmount(tx.amountCents)}</Text>
-              </View>
-
-              {/* 终态后凭证行已随交易同事务删除（#147），取码接口也只会拿到 409：
-                  这里如实展示「已失效」。明文只由卖家的取码响应给出，买家侧没有任何接口能回显数字。 */}
-              <Text className="meetup__dead num">
-                本单交易码 <Text className="meetup__dead-code">已失效</Text>
-              </Text>
+              {dealCard}
             </View>
 
             {/* 交易评价（#195 两方读路径 + #475 写入口）：完成态的对账块。
@@ -1147,21 +1085,14 @@ export default function TransactionMeetup() {
                   没有白色的首页/订单图标，灰色图标压在蓝底上是缺陷（稿里的 SVG
                   继承 currentColor 才有白图标）。 */}
               <View className="meetup__bar-btn meetup__btn--main" onClick={goOrders}>
-                <Text>查看订单</Text>
+                <Text>我的订单</Text>
               </View>
             </View>
           </>
         ) : (
-          <View className="meetup__varcard">
-            <View className="meetup__vdisc meetup__vdisc--warn">
-              <Image className="meetup__vdisc-ic" src={ICONS.warnDanger} mode="aspectFit" />
-            </View>
-            <Text className="meetup__varcard-title">交易已取消</Text>
-            <Text className="meetup__varcard-text">本单已被取消，交易码随之失效。</Text>
-            <View className="meetup__varcard-acts">
-              <View className="meetup__btn meetup__btn--sec" onClick={goOrders}>
-                <Text>返回我的订单</Text>
-              </View>
+          <View className="meetup__bar">
+            <View className="meetup__bar-btn meetup__btn--main" onClick={goOrders}>
+              <Text>返回我的订单</Text>
             </View>
           </View>
         )
@@ -1179,136 +1110,91 @@ export default function TransactionMeetup() {
             </View>
           </View>
         ) : isSeller ? (
-          <>
-            <View className="meetup__sec">
-              <Text className="meetup__sec-title">我的交易码</Text>
-              <Text className="meetup__sec-note num">6 位数字</Text>
+          token?.state === 'ready-to-issue' ? (
+            <View className="meetup__bar">
+              <View
+                className="meetup__bar-btn meetup__btn--main"
+                onClick={() => void ensureToken(tx.id, bootEpoch.current)}
+              >
+                <Text>出示交易码</Text>
+              </View>
             </View>
-
-            {token?.state === 'ready-to-issue' ? (
-              <View className="meetup__bar">
-                <View
-                  className="meetup__bar-btn meetup__btn--main"
-                  onClick={() => void ensureToken(tx.id, bootEpoch.current)}
-                >
-                  <Text>出示交易码</Text>
-                </View>
+          ) : unavailable ? (
+            <View className="meetup__varcard">
+              <View className="meetup__vdisc meetup__vdisc--warn">
+                <Image className="meetup__vdisc-ic" src={ICONS.warnDanger} mode="aspectFit" />
               </View>
-            ) : unavailable ? (
-              <View className="meetup__varcard">
-                <View className="meetup__vdisc meetup__vdisc--warn">
-                  <Image className="meetup__vdisc-ic" src={ICONS.warnDanger} mode="aspectFit" />
-                </View>
-                <Text className="meetup__varcard-title">这是你出示的交易码</Text>
-                <Text className="meetup__varcard-text">
-                  交易码不能由你本人核销。点「重新取码」即可取回本单的同一枚码 ——
-                  交易码不会变，也不存在「旧码作废」。
-                </Text>
-                <View className="meetup__varcard-acts">
-                  {/* #176 起取码幂等（确保并读取）：这里重新取到的是**同一枚**码，
+              <Text className="meetup__varcard-title">这是你出示的交易码</Text>
+              <Text className="meetup__varcard-text">
+                交易码不能由你本人核销。点「重新取码」即可取回本单的同一枚码 ——
+                交易码不会变，也不存在「旧码作废」。
+              </Text>
+              <View className="meetup__varcard-acts">
+                {/* #176 起取码幂等（确保并读取）：这里重新取到的是**同一枚**码，
                       既不会换码、也不会作废对方手里的那枚；取码同时清零失败计数与锁定。 */}
-                  <View
-                    className="meetup__btn meetup__btn--sec"
-                    onClick={() => void ensureToken(tx.id, bootEpoch.current, true)}
-                  >
-                    <Text>重新取码</Text>
-                  </View>
+                <View
+                  className="meetup__btn meetup__btn--sec"
+                  onClick={() => void ensureToken(tx.id, bootEpoch.current, true)}
+                >
+                  <Text>重新取码</Text>
                 </View>
               </View>
-            ) : readyToken ? (
-              <>
-                <View className="meetup__codecard">
-                  <View className="meetup__digits">
-                    {CODE_SLOTS.map((slot) => (
-                      <Text key={slot.id} className="meetup__digit num">
-                        {readyToken.code[slot.index] ?? ''}
-                      </Text>
-                    ))}
-                  </View>
-                  <Text className="meetup__code-ttl num">本单交易码 · 面交完成后自动失效</Text>
-
-                  <View className="meetup__hair" />
-
-                  <View className="meetup__qr">
-                    <View className="meetup__qr-box">
-                      <Image className="meetup__qr-ic" src={qrImage} mode="aspectFit" />
-                    </View>
-                    <Text className="meetup__qr-cap">请对方在鱼小应内扫码</Text>
-                  </View>
-                </View>
-
-                <View className="meetup__notice">
-                  <Image className="meetup__notice-ic" src={ICONS.lockFg} mode="aspectFit" />
-                  <Text className="meetup__notice-tx">
-                    交易码一次性有效，面交完成后自动失效；请勿截图或转发，仅当面出示。
-                  </Text>
-                </View>
-
-                {/* 卖家等待条：稿 ④ 的双机联动在小程序里无数据来源，改成如实语义 */}
-                <View className="meetup__waitline">
-                  <View className="meetup__wait-dot" />
-                  <Text>等待对方扫码或输入交易码</Text>
-                </View>
-
-                {/* 取码幂等（#176）：重复取回**同一枚**码，同时清零 failed_attempts /
-                    locked_until —— 对方连续输错被锁后，卖家在这里点一下即可解锁，
-                    码值不变、买家手里的码也不会作废。 */}
-                <View className="meetup__codeact">
-                  <View
-                    className="meetup__btn meetup__btn--sec"
-                    onClick={() => void ensureToken(tx.id, bootEpoch.current, true)}
-                  >
-                    <Text>重新取码</Text>
-                  </View>
-                </View>
-                <Text className="meetup__hint">
-                  对方连续输错被锁定后，点「重新取码」即可解锁；交易码不会变。
-                </Text>
-              </>
-            ) : token === null || token.state === 'issuing' ? (
-              <View className="meetup__codecard">
-                <View className="meetup__digits">
-                  {CODE_SLOTS.map((slot) => (
-                    <Text key={slot.id} className="meetup__digit num">
-                      ·
-                    </Text>
-                  ))}
-                </View>
-                <Text className="meetup__code-ttl num">交易码加载中…</Text>
+            </View>
+          ) : readyToken ? (
+            <View className="meetup__codecard">
+              <Text className="meetup__ticket-title">请买家用鱼小应扫码</Text>
+              <Image className="meetup__qr" src={qrImage} mode="aspectFit" />
+              <View className="meetup__divider">
+                <Text>或输入 6 位交易码</Text>
               </View>
-            ) : (
-              /* 兜底：凡是「不是加载中、不是就绪、也不是暂不展示」的凭证态都落到这张卡，
+              <Text className="meetup__digits num">
+                {readyToken.code.slice(0, 3)} {readyToken.code.slice(3)}
+              </Text>
+              <View className="meetup__notice">
+                <Image className="meetup__icon" src={ICONS.shieldCheckBrand} mode="aspectFit" />
+                <Text>仅限当面出示，请勿截图或转发</Text>
+              </View>
+              <View
+                className="meetup__unlock"
+                onClick={() => void ensureToken(tx.id, bootEpoch.current, true)}
+              >
+                <Text>买家输错被锁？</Text>
+                <Text className="meetup__unlock-act">重新取码解锁（码不变）</Text>
+              </View>
+            </View>
+          ) : token === null || token.state === 'issuing' ? (
+            <View className="meetup__codecard">
+              <Text className="meetup__ticket-title">交易码加载中…</Text>
+            </View>
+          ) : (
+            /* 兜底：凡是「不是加载中、不是就绪、也不是暂不展示」的凭证态都落到这张卡，
                  而这张卡必定带「重新取码」入口。取码失败原本落回 `null`、与「还没开始取码」
                  共用加载屏，卖家只能干等 —— 把重试入口放在兜底分支，以后新增凭证状态
                  也不可能再卡在「加载中…」上。 */
-              <View className="meetup__varcard">
-                <View className="meetup__vdisc meetup__vdisc--warn">
-                  <Image className="meetup__vdisc-ic" src={ICONS.warnDanger} mode="aspectFit" />
-                </View>
-                <Text className="meetup__varcard-title">交易码没能取回来</Text>
-                <Text className="meetup__varcard-text">
-                  网络或服务异常，本单交易码暂时取不到。点「重新取码」重试即可 ——
-                  交易码不会变，取回的仍是同一枚。
-                </Text>
-                <View className="meetup__varcard-acts">
-                  {/* 与 unavailable 那条同一枚按钮、同一份幂等语义（#176）：
+            <View className="meetup__varcard">
+              <View className="meetup__vdisc meetup__vdisc--warn">
+                <Image className="meetup__vdisc-ic" src={ICONS.warnDanger} mode="aspectFit" />
+              </View>
+              <Text className="meetup__varcard-title">交易码没能取回来</Text>
+              <Text className="meetup__varcard-text">
+                网络或服务异常，本单交易码暂时取不到。点「重新取码」重试即可 ——
+                交易码不会变，取回的仍是同一枚。
+              </Text>
+              <View className="meetup__varcard-acts">
+                {/* 与 unavailable 那条同一枚按钮、同一份幂等语义（#176）：
                       重试取回的是**同一枚**码，不换码、不作废，同时清零失败计数与锁定。 */}
-                  <View
-                    className="meetup__btn meetup__btn--sec"
-                    onClick={() => void ensureToken(tx.id, bootEpoch.current, true)}
-                  >
-                    <Text>重新取码</Text>
-                  </View>
+                <View
+                  className="meetup__btn meetup__btn--sec"
+                  onClick={() => void ensureToken(tx.id, bootEpoch.current, true)}
+                >
+                  <Text>重新取码</Text>
                 </View>
               </View>
-            )}
-          </>
+            </View>
+          )
         ) : confirmPending ? (
           <>
-            {/* 凭证已核销（含跨页面/重启后从服务端状态恢复，审查 P1-2）：
-                一次性 token 已 CONSUMED，再输入只会得到 CONSUMED —— 只给确认出口。 */}
             <Text className="meetup__hint">{MEETUP_CONFIRM_HINT}</Text>
-            <Text className="meetup__flash">等待你确认完成面交。</Text>
             <View className="meetup__bar">
               <View
                 className={`meetup__bar-btn meetup__btn--main${submitting ? ' is-off' : ''}`}
@@ -1320,71 +1206,58 @@ export default function TransactionMeetup() {
             </View>
           </>
         ) : (
-          <>
-            <View className="meetup__sec">
-              <Text className="meetup__sec-title">输入对方的交易码</Text>
-              <Text className="meetup__sec-note num">6 位数字</Text>
-            </View>
-            <Text className="meetup__hint">
-              请对方在 TA 的「交易码」页面出示二维码或 6 位数字，扫码或输入后即可完成核销。
-            </Text>
-
-            {/*
-                六个格子视觉上是独立的，但只挂一个透明输入框：
-                六个真实 Input 在小程序里会各自弹键盘、光标乱跳，且整串粘贴无法分配。
-                这里用一个覆盖整行、字号透明的 Input 承接输入与粘贴，下面画格子。
-              */}
-            <View className="meetup__cells">
-              {INPUT_CELLS.map((cell) => {
-                const ch = digits[cell.index] ?? ''
-                return (
-                  <View
-                    key={cell.id}
-                    className={`meetup__cell${ch ? ' is-filled' : ''}${
-                      inputError && ch ? ' is-bad' : ''
-                    }${cell.index === joined.length && !inputError ? ' is-focus' : ''}`}
-                  >
-                    <Text className="meetup__cell-tx num">{ch}</Text>
-                  </View>
-                )
-              })}
-              <Input
-                className="meetup__cells-input"
-                type="number"
-                maxlength={6}
-                value={joined}
-                onInput={(event) => onDigitsInput(event.detail.value)}
-              />
-            </View>
-
-            {inputError ? (
-              <View className="meetup__errbox">
-                <Image className="meetup__err-ic" src={ICONS.warnDanger} mode="aspectFit" />
-                <Text className="meetup__err-tx">{inputError}</Text>
-              </View>
-            ) : null}
-
-            <View className="meetup__bar">
-              <View className="meetup__bar-btn meetup__btn--sec" onClick={openScanner}>
-                <Image className="meetup__bar-ic" src={ICONS.qrFg} mode="aspectFit" />
-                <Text>扫码验证</Text>
-              </View>
-              <View
-                className={`meetup__bar-btn meetup__btn--main${canSubmit ? '' : ' is-off'}`}
-                onClick={submit}
-              >
-                <Text>确认</Text>
-              </View>
-            </View>
-
-            <View className="meetup__notice">
-              <Image className="meetup__notice-ic" src={ICONS.lockFg} mode="aspectFit" />
-              <Text className="meetup__notice-tx">
-                交易码一次性有效，核销成功即完成面交确认；重复提交不会重复成交。
-              </Text>
-            </View>
-          </>
+          <BuyerVerification
+            title={tx.listing.title}
+            amount={formatYuan(tx.amountCents)}
+            code={manualCode}
+            error={inputError}
+            canSubmit={canSubmit}
+            onScan={openScanner}
+            onChange={changeManualCode}
+            onSubmit={submit}
+          />
         )
+      ) : null}
+      {tx && !showVerify ? (
+        <View className="meetup__details">
+          <Text className="meetup__ticket-title">订单信息</Text>
+          <View className="meetup__detail">
+            <Text>创建时间</Text>
+            <Text className="meetup__value">{orderTime(tx.createdAt)}</Text>
+          </View>
+          {tx.completedAt || tx.cancelledAt ? (
+            <View className="meetup__detail">
+              <Text>{done ? '完成时间' : '取消时间'}</Text>
+              <Text className="meetup__value">{orderTime(tx.completedAt ?? tx.cancelledAt)}</Text>
+            </View>
+          ) : null}
+          <OrderReference id={tx.id} />
+        </View>
+      ) : null}
+      {tx && !showVerify && loadError === null && disputeEntryCopy !== null ? (
+        <>
+          <View
+            className={`meetup__dispute${disputeEntryCopy.off ? ' is-off' : ''}`}
+            onClick={disputeEntryCopy.off ? undefined : openDispute}
+          >
+            <View className="meetup__dispute-ic">
+              <Image className="meetup__dispute-ic-img" src={ICONS.shieldMuted} mode="aspectFit" />
+            </View>
+            <View className="meetup__dispute-main">
+              <Text className="meetup__dispute-title">{disputeEntryCopy.title}</Text>
+              <Text className="meetup__dispute-sub">{disputeEntrySub}</Text>
+            </View>
+            <Text className="meetup__dispute-act">{disputeEntryCopy.act}</Text>
+          </View>
+          {disputeSecondary !== null ? (
+            <Text
+              className="meetup__dispute-sec"
+              onClick={() => openDisputeDetail(disputeSecondary.dispute.id)}
+            >
+              {disputeSecondary.label}
+            </Text>
+          ) : null}
+        </>
       ) : null}
     </View>
   )

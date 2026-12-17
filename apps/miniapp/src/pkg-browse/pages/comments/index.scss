@@ -79,14 +79,7 @@
 
 /* 分段轨道：三段互斥（全部 = 商品留言 ∪ 交易评价），所以摆计数 */
 .cmt__seg {
-  display: flex;
-  gap: 8px;
-  height: 88px;
-  padding: 8px;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 2px var(--border), var(--shadow-card);
-  box-sizing: border-box;
+  @include segment-track;
 }
 
 /*
@@ -94,23 +87,7 @@
  * 收藏页踩过这个坑 —— 删掉一个分段后网格列数没跟着改，两个胶囊只占 2/3、右边空一格。
  */
 .cmt__seg-item {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--r-pill);
-  font-size: 26px;
-  font-weight: 600;
-  color: var(--muted-2);
-  white-space: nowrap;
-
-  &.is-on {
-    /* #658：顶部 tab 高光改蓝（原 var(--ink) 黑底） */
-    background: var(--brand-deep);
-    color: var(--surface);
-  }
+  @include segment-item;
 }
 
 .cmt__seg-n {

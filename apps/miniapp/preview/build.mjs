@@ -140,6 +140,9 @@ function shellHtml() {
          而 1rpx 在 375pt 屏上 = 0.5 CSS 像素 → 帧宽必须写成 750 才能与真机等比。
          写成 375 会让所有尺寸、字号、间距显示成真机的 2 倍。 */
       * { box-sizing: border-box; }
+      :where(input, textarea) {
+        border: 0; padding: 0; background: transparent; font-family: inherit; resize: none;
+      }
       html, body {
         margin: 0; padding: 0; background: #e9eef7;
         font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;

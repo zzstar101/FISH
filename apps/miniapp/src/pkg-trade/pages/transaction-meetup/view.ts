@@ -13,6 +13,14 @@
 /** 同步提交锁的持有者：持锁那条操作链所属的账号代次；`null` = 空闲。 */
 export type SubmitLock = number | null
 
+export function orderTime(iso: string | null) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 /**
  * 同 tick 双击 / 换账号后重入能否取锁（#147 P2）。
  *

@@ -103,7 +103,7 @@ export function MeetupReviewSections({
   const row = (view: ReviewRowView | null, label: string, isMine: boolean) => {
     const chip = view !== null ? ratingViewOf(view.rating) : null
     return (
-      <View className="meetup__rv-row">
+      <View className={view === null ? 'meetup__rv-row is-empty' : 'meetup__rv-row'}>
         <View className="meetup__rv-rowhead">
           <Text className="meetup__rv-label">{label}</Text>
           {chip !== null ? (

@@ -7,6 +7,7 @@ import { Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, usePageScroll, usePullDownRefresh, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
+import { EMPTY_ICONS } from '@/assets/page-illustrations/empty'
 import AuthRequired from '@/components/auth-required'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import LoadError from '@/components/load-error'
@@ -1061,7 +1062,7 @@ export default function MyList() {
             {!failed && shown.length === 0 ? (
               <View className="ml__empty">
                 <View className="ml__empty-disc">
-                  <Image className="ml__empty-ic" src={ICONS.boxMuted} mode="aspectFit" />
+                  <Image className="ml__empty-ic" src={EMPTY_ICONS.box} mode="aspectFit" />
                 </View>
                 {/*
                   列表不完整时不能说「这个状态下还没有东西」—— 那是拿一份已知不完整的数据

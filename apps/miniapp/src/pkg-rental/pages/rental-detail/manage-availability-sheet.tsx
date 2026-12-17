@@ -5,8 +5,9 @@ import {
   shanghaiRentalDate,
 } from '@fish/contracts/rentals/orders'
 import { RENTAL_MAX_DAYS } from '@fish/contracts/rentals/schema'
-import { Button, ScrollView, Text, View } from '@tarojs/components'
+import { Button, Image, ScrollView, Text, View } from '@tarojs/components'
 import { useEffect, useRef, useState } from 'react'
+import { ICONS } from '@/assets/lib-icons'
 import {
   guardCampusVerified,
   handleCampusVerificationError,
@@ -207,7 +208,7 @@ export default function ManageAvailabilitySheet({
       <View className="rd-av__header">
         <Text className="rd-av__title">管理可租日期</Text>
         <Button className="rd-av__close" aria-label="关闭" onClick={onClose}>
-          ×
+          <Image className="rd-av__icon" src={ICONS.closeFg} mode="aspectFit" />
         </Button>
       </View>
       <ScrollView className="rd-av__body" scrollY>

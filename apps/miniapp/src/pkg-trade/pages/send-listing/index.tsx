@@ -173,7 +173,6 @@ export default function SendListing() {
     <View className="sl">
       <TopBar variant="glass" spacer back title="发送" titleEm="商品" />
 
-      {/* 双 tab（我的宝贝 / TA的宝贝）：与消息页/关注页的两档下划线 tab 同一套观感 */}
       <View className="sl__tabs">
         {(['mine', 'theirs'] as const).map((tab) => (
           <View

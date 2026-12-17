@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import type { RentalOrder } from '@fish/contracts/rentals/orders'
 import {
   applyRentalHandoverStatus,
+  receiptAmount,
   rentalOrderActions,
   rentalStatusLabel,
   rentalTermsChanges,
@@ -36,6 +37,26 @@ const order: RentalOrder = {
   acceptedAt: null,
   canCancel: false,
 }
+
+test('租赁小票保留两位小数和千分位，免押金也显示零元', () => {
+  expect(receiptAmount(0)).toBe('¥0.00')
+  expect(receiptAmount(3900)).toBe('¥39.00')
+  expect(receiptAmount(123450)).toBe('¥1,234.50')
+  expect(receiptAmount(1)).toBe('¥0.01')
+})
+
+test('进单只走纸一次，减少动态效果时直接显示完整小票', async () => {
+  const sheet = await Bun.file(
+    new URL('../src/pkg-rental/pages/rental-order/receipt.scss', import.meta.url),
+  ).text()
+  expect(sheet).toMatch(/\.rental-printer__feed\s*\{[^}]*overflow:\s*hidden/)
+  const animation = sheet.match(/\.rental-receipt\s*\{[^}]*animation:\s*([^;]+);/)?.[1]
+  expect(animation).toContain('rental-paper-feed')
+  expect(animation).not.toContain('infinite')
+  expect(sheet).toMatch(
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{\s*\.rental-receipt\s*\{\s*animation:\s*none/,
+  )
+})
 
 test('重确认展示金额与规则差异，只有承租人能确认新条款', () => {
   const latest = { ...terms, termsVersion: 2, dailyPriceCents: 700, rules: '面交时检查' }

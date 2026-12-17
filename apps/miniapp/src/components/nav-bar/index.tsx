@@ -6,9 +6,10 @@
  *
  * 高度用 `Taro.getWindowInfo().statusBarHeight` 顶出状态栏，避免刘海遮挡。
  */
-import { Text, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import type { ReactNode } from 'react'
 import { useMemo } from 'react'
+import { ICONS } from '@/assets/lib-icons'
 import { goBackOrHome } from '@/lib/nav-back'
 import { backButtonGeometry, readNavMetrics } from '@/lib/nav-metrics'
 import './index.scss'
@@ -154,7 +155,7 @@ export default function NavBar({
     >
       {back ? (
         <View className="navfloat__btn" style={backGeo.btnStyle} onClick={handleBack}>
-          <View className="navfloat__chevron" style={backGeo.chevronStyle} />
+          <Image src={ICONS.backFg} style={backGeo.chevronStyle} mode="aspectFit" />
         </View>
       ) : (
         <View className="navfloat__spacer" style={backGeo.btnStyle} />

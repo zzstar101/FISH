@@ -73,7 +73,13 @@ function mapEvents(props: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(props)) {
     if (key.startsWith('on') && typeof value === 'function') {
-      out[key] = value
+      out[key] =
+        key === 'onScroll'
+          ? ({ currentTarget }: { currentTarget: HTMLElement }) => {
+              const { scrollTop, scrollLeft, scrollWidth, scrollHeight } = currentTarget
+              value({ detail: { scrollTop, scrollLeft, scrollWidth, scrollHeight } })
+            }
+          : value
     } else if (key === 'hoverClass' || key === 'hoverStartTime' || key === 'hoverStayTime') {
     } else {
       out[key] = value
@@ -108,7 +114,7 @@ export const ScrollView = makeComponent('div', (props) => ({
   // 小程序 ScrollView 自带滚动容器语义，浏览器里要显式给 overflow，否则横向内容会把整页撑宽
   style: {
     overflowX: 'auto',
-    overflowY: 'hidden',
+    overflowY: props.scrollY ? 'auto' : 'hidden',
     width: '100%',
     ...normalizeStyle(props.style),
   },
@@ -178,13 +184,20 @@ export const SwiperItem = (props: BaseProps) => {
 }
 
 export const Image = (props: BaseProps) => {
-  const { src, mode, className, style, children, ...rest } = props
+  const { src, mode, className, style, children, onLoad, ...rest } = props
   void children
   const fit = mode === 'aspectFit' ? 'contain' : mode === 'aspectFill' ? 'cover' : 'fill'
   const heightFix = mode === 'heightFix'
   return createElement('img', {
     ...mapEvents(rest as Record<string, unknown>),
     src: typeof src === 'string' ? src : '',
+    onLoad: ({ currentTarget }: { currentTarget: HTMLImageElement }) => {
+      if (typeof onLoad === 'function') {
+        onLoad({
+          detail: { width: currentTarget.naturalWidth, height: currentTarget.naturalHeight },
+        })
+      }
+    },
     className,
     style: {
       // heightFix = 定高、按原比例定宽（小程序语义），预览里用 contain + width:auto 等价实现
@@ -286,15 +299,24 @@ export function isOverlayTap(target: unknown, currentTarget: unknown): boolean {
 export const PageContainer = (props: BaseProps) => {
   const { children, show, className, style, zIndex, onClickOverlay } = props
   if (!show) return null
+  const bottomSheet = props.round && (!props.position || props.position === 'bottom')
   return createElement(
     'div',
     {
       className: className ? `pc ${className}` : 'pc',
       'data-page-container': '',
       style: {
-        position: 'absolute',
+        position: bottomSheet ? 'fixed' : 'absolute',
         inset: 0,
         zIndex: typeof zIndex === 'number' ? zIndex : 100,
+        ...(bottomSheet
+          ? {
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'flex-end',
+              background: 'rgba(0, 0, 0, 0.5)',
+            }
+          : {}),
         ...normalizeStyle(style),
       },
       onClick: (event: MouseEvent<HTMLDivElement>) => {
@@ -362,6 +384,8 @@ const noop = () => undefined
 const events = new Map<string, Set<() => void>>()
 
 const Taro = {
+  getEnterOptionsSync: () => ({ query: {} }),
+  connectSocket: () => Promise.reject(new Error('预览模式不连接消息服务')),
   navigateTo: ({ url }: { url: string }) => {
     navigate(url, 'push')
     return Promise.resolve()
@@ -387,6 +411,10 @@ const Taro = {
     return Promise.resolve()
   },
   hideToast: noop,
+  setClipboardData: async ({ data }: { data: string }) => {
+    await navigator.clipboard.writeText(data)
+    await Taro.showToast({ title: '内容已复制' })
+  },
   /* 页面实例：预览没有「页面对象」，曝光观察器（use-impressions）拿到 undefined 会
      继续走 createIntersectionObserver → wx → null 的降级链，视觉评审不需要它。 */
   getCurrentInstance: () => ({ page: undefined, router: undefined, app: undefined }),
@@ -423,10 +451,27 @@ const Taro = {
    * 真机上两者都是页面级、口径一致，这个偏差只影响预览。桩里缺本方法的话，
    * 用到它的页面（首页切分类回顶、消息页回顶）在预览里会直接抛 `TypeError`。
    */
-  pageScrollTo: ({ scrollTop = 0 }: { scrollTop?: number; duration?: number }) => {
+  pageScrollTo: ({
+    scrollTop = 0,
+    selector,
+    offsetTop = 0,
+  }: {
+    scrollTop?: number
+    duration?: number
+    selector?: string
+    offsetTop?: number
+  }) => {
     const frame = document.querySelector('.page-frame')
-    if (frame && frame.scrollHeight > frame.clientHeight) frame.scrollTo({ top: scrollTop })
-    else window.scrollTo(0, scrollTop)
+    const container = frame && frame.scrollHeight > frame.clientHeight ? frame : null
+    const target = selector ? document.querySelector(selector) : null
+    const top = target
+      ? target.getBoundingClientRect().top -
+        (container?.getBoundingClientRect().top ?? 0) +
+        (container?.scrollTop ?? window.scrollY) +
+        offsetTop
+      : scrollTop
+    if (container) container.scrollTo({ top })
+    else window.scrollTo(0, top)
     return Promise.resolve()
   },
   getCurrentPages: () => [{}, {}],
@@ -487,25 +532,29 @@ const Taro = {
    */
   createSelectorQuery: () => {
     let selector = ''
-    let rect: { top: number; left: number; width: number; height: number } | null = null
+    const results: (DOMRect | { scrollTop: number } | null)[] = []
     const query = {
       select: (sel: string) => {
         selector = sel
         return query
       },
-      boundingClientRect: (cb?: (res: typeof rect) => void) => {
+      boundingClientRect: (cb?: (res: DOMRect | null) => void) => {
         const el = selector ? document.querySelector(selector) : null
-        if (el) {
-          const box = el.getBoundingClientRect()
-          rect = { top: box.top, left: box.left, width: box.width, height: box.height }
-        } else {
-          rect = null
-        }
+        const rect = el?.getBoundingClientRect() ?? null
+        results.push(rect)
         if (cb) cb(rect)
         return query
       },
-      exec: (cb?: (res: (typeof rect)[]) => void) => {
-        if (cb) cb([rect])
+      selectViewport: () => {
+        selector = '.page-frame'
+        return query
+      },
+      scrollOffset: () => {
+        results.push({ scrollTop: document.querySelector(selector)?.scrollTop ?? 0 })
+        return query
+      },
+      exec: (cb?: (res: typeof results) => void) => {
+        if (cb) cb(results)
         return query
       },
     }

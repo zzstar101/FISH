@@ -6,7 +6,7 @@
  *
  * 结构（**顶栏形态照消息页**，Owner 2026-09-23 定版）：
  * 冰蓝页头渐变 → `components/top-bar` 的玻璃主行（返回钮 + 两段式标题「历史浏览」
- * + 右端「清空」）+ **副行**三档下划线 tab（同一个 `below` 槽，与主行共用一块玻璃）
+ * + 右端「清空」）+ **副行**三档 tab（同一个 `below` 槽，与主行共用一块玻璃）
  * → 内容区（全部浏览＝按天分组 + 三列格；我收藏的＝三列格；我留言的＝整宽行）
  * → 骨架屏 / 空态 / 底部说明 / 到底提示 → 回到顶部钮。
  *
@@ -52,9 +52,6 @@
 }
 
 /**
- * 三档下划线 tab：与 `pages/chat` 的 `.chat__tab` / `pages/wish` 的 `.wish__tab`
- * 逐字同一套样式（稿决策②：三份**不同**的数据 → tab，不是分段胶囊）。
- *
  * 它现在挂在 `components/top-bar` 的 `below` 槽里，与主行**共用同一块玻璃** ——
  * 所以这里只给内边距与排列，底与描边由 `.topbar--glass` 铺在整块容器上。
  */
@@ -66,37 +63,7 @@
 }
 
 .hist__tab {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 68px;
-  padding: 0 24px;
-  color: var(--muted);
-  font-size: var(--fs-body);
-  transition: color 0.18s;
-
-  &::after {
-    content: "";
-    position: absolute;
-    left: 24px;
-    right: 24px;
-    bottom: 8px;
-    height: 4px;
-    border-radius: 999px;
-    background: transparent;
-    transition: background 0.18s;
-  }
-
-  &.is-on {
-    color: var(--fg);
-    font-weight: 600;
-
-    &::after {
-      background: var(--grad-brand);
-    }
-  }
+  @include filter-tab;
 }
 
 /**

@@ -33,35 +33,15 @@ export type NavMetrics = {
 /**
  * 左上角返回钮的规格（2026-10-02 拍板）：**与右侧微信原生胶囊等高、同一行居中**。
  *
- * 不再沿用设计稿的两档固定值（漂浮钮 36pt / 栏内钮 32pt）—— 那两档与胶囊都不严格
- * 等高（iPhone 胶囊 32pt，安卓机型各异），只有按运行时胶囊矩形下发行内 px 才能在
- * 所有机型上精确等高对齐。箭头按 0.28 钮径比（延续 64px 钮配 18px 箭头的原比例）。
+ * 箭头占钮径的 75%，触控范围仍为整个圆钮。
  */
-const BACK_BTN_CHEVRON_RATIO = 0.28
-/** 描边随钮径等比（原 64px 钮 4px 描边） */
-const BACK_BTN_CHEVRON_BORDER_RATIO = 4 / 64
-
 export function backButtonGeometry(capsuleHeight: number) {
   const size = Math.round(capsuleHeight)
-  const chevron = Math.round(size * BACK_BTN_CHEVRON_RATIO)
-  const chevronBorder = Math.max(2, Math.round(size * BACK_BTN_CHEVRON_BORDER_RATIO))
-  const chevronShift = Math.round((chevron / 6) * 2) / 2
+  const arrow = Math.round(size * 0.75)
   return {
     size,
-    chevron,
-    chevronBorder,
-    chevronShift,
-    /** 返回钮的行内 style（width/height，设备 px） */
     btnStyle: { width: `${size}px`, height: `${size}px` },
-    /** 标准圆钮内 CSS 箭头的行内 style（几何随胶囊高等比） */
-    chevronStyle: {
-      width: `${chevron}px`,
-      height: `${chevron}px`,
-      borderLeftWidth: `${chevronBorder}px`,
-      borderBottomWidth: `${chevronBorder}px`,
-      borderRadius: '1px',
-      transform: `translateX(${chevronShift}px) rotate(45deg)`,
-    },
+    chevronStyle: { width: `${arrow}px`, height: `${arrow}px` },
   }
 }
 

@@ -13,8 +13,8 @@ export type ScanTabKey = 'scan' | 'photo'
 /** 扫码页路由（扫一扫 / 拍图搜共用这一页） */
 export const SCAN_PAGE = '/pkg-vision/pages/scan/index'
 
-/** 「从面交页进来」的标记参数值：只有它才显示「输入 6 位交易码」（点了返回面交页输入） */
 const FROM_MEETUP = 'meetup'
+export const MANUAL_CODE_EVENT = 'requestManualMeetupCode'
 
 export const SCAN_TABS: { key: ScanTabKey; label: string }[] = [
   { key: 'scan', label: '扫一扫' },

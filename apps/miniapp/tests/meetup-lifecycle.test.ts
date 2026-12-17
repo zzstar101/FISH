@@ -4,6 +4,7 @@ import {
   classifyConfirmFailure,
   nextConfirmPending,
   nextPendingSync,
+  orderTime,
   pendingAfterTerminalRefetch,
   playsCompletionFx,
   releaseLock,
@@ -11,6 +12,12 @@ import {
   sequenceSuperseded,
   showSync,
 } from '../src/pkg-trade/pages/transaction-meetup/view'
+
+test('订单时间按设备本地日期显示到分钟，不补造缺失时间', () => {
+  expect(orderTime(new Date(2026, 0, 3, 9, 5).toISOString())).toBe('2026-01-03 09:05')
+  expect(orderTime(null)).toBe('')
+  expect(orderTime('invalid')).toBe('')
+})
 
 /**
  * transaction-meetup 页的时序回归（#147 P2 与 #170 D 的判据层）。

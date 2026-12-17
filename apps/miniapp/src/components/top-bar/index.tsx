@@ -19,8 +19,9 @@
  * - `plain`：透明底，靠页面自己的页头渐变。**目前没有调用方**：透明顶栏会让滚动内容
  *   直接穿过标题（踩过这个坑），保留它只是为了「确实需要全透明」的版式，用时想清楚。
  */
-import { Text, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import { type ReactNode, useMemo } from 'react'
+import { ICONS } from '@/assets/lib-icons'
 import { goBackOrHome } from '@/lib/nav-back'
 import { backButtonGeometry, readNavMetrics } from '@/lib/nav-metrics'
 import './index.scss'
@@ -123,7 +124,7 @@ export default function TopBar({
                   （pxtransform 只处理样式表；内联 px 原样下发）。
                 */
                 <View className="topbar__back" style={backGeo.btnStyle} onClick={handleBack}>
-                  <View className="topbar__chevron" style={backGeo.chevronStyle} />
+                  <Image src={ICONS.backFg} style={backGeo.chevronStyle} mode="aspectFit" />
                 </View>
               ) : null}
               {title ? (

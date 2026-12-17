@@ -16,24 +16,16 @@ function NotificationIcon({ item }: { item: MockNotification }) {
 
 export function NotificationList({
   items,
-  unreadCount,
   now,
   onOpen,
 }: {
   items: MockNotification[]
-  unreadCount: number
   now: number
   onOpen: (item: MockNotification) => void
 }) {
   const { featured, groups } = notificationFeed(items, now)
   return (
     <>
-      <View className="notif__heading">
-        <Text className="notif__heading-title">近期动态</Text>
-        <Text className={`notif__unread${unreadCount === 0 ? ' is-clear' : ''}`}>
-          {unreadCount > 0 ? `${unreadCount} 条未读` : '全部已读'}
-        </Text>
-      </View>
       {featured ? (
         <View
           className="notif__featured"
@@ -56,7 +48,7 @@ export function NotificationList({
             <Text className="notif__status is-attention">待查看</Text>
             <View className="notif__cta" aria-hidden>
               <Text>查看详情</Text>
-              <Text className="notif__cta-arrow">→</Text>
+              <Image className="notif__cta-arrow" src={ICONS.arrowRightWhite} mode="aspectFit" />
             </View>
           </View>
         </View>
@@ -64,7 +56,7 @@ export function NotificationList({
       {groups.map((group) => (
         <View key={group.key} className="notif__group">
           <Text className="notif__date">{group.label}</Text>
-          <View className="notif__group-card">
+          <View>
             {group.items.map((item) => {
               const appearance = notificationAppearance(item)
               return (

@@ -188,31 +188,12 @@
 }
 
 .rental-order__seg {
-  display: flex;
-  box-sizing: border-box;
-  height: 88px;
-  padding: 8px;
-  border-radius: var(--r-pill);
-  background: var(--accent-faint);
+  @include segment-track;
 }
 
 .rental-order__tab {
+  @include segment-item;
   @include rental.native-button;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--muted-2);
-  font-size: var(--fs-lead);
-  font-weight: 600;
-
-  &.is-on {
-    background: var(--surface);
-    color: var(--brand-deep-2);
-    box-shadow: var(--shadow-card);
-  }
 }
 
 .rental-order__help {

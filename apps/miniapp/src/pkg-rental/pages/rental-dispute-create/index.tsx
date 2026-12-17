@@ -3,14 +3,16 @@ import { MAX_RENTAL_DISPUTE_DETAIL_LENGTH } from '@fish/contracts/rentals/disput
 import { type RentalOrder, RentalOrderSchema } from '@fish/contracts/rentals/orders'
 import { RENTAL_ORDER_ROUTES } from '@fish/contracts/rentals/routes'
 import { RentalOrderIdSchema } from '@fish/contracts/system/public-id'
-import { Button, Text, Textarea, View } from '@tarojs/components'
+import { Text, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AuthRequired from '@/components/auth-required'
+import { CaseActions, CaseFields } from '@/components/case-form'
 import LoadError from '@/components/load-error'
 import TopBar from '@/components/top-bar'
 import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
+import { DISPUTE_FIELDS, disputeFieldErrors } from '@/features/disputes/form'
 import { createRentalDispute } from '@/features/rental/disputes-api'
 import {
   RENTAL_DISPUTE_TYPE_META,
@@ -19,7 +21,13 @@ import {
 } from '@/features/rental/disputes-meta'
 import { formatYuan } from '@/lib/money'
 import { apiRequest, isApiError } from '@/lib/request'
+import { useFormErrors } from '@/lib/use-form-errors'
 import './index.scss'
+
+const OPTIONS = RENTAL_DISPUTE_TYPE_ORDER.map((key) => ({
+  key,
+  label: RENTAL_DISPUTE_TYPE_META[key].label,
+}))
 
 /**
  * 发起租赁争议（#710 RNT-06）。
@@ -58,6 +66,7 @@ function Form() {
   const [order, setOrder] = useState<RentalOrder | null>(null)
   const [type, setType] = useState<RentalDisputeType | null>(null)
   const [detailText, setDetailText] = useState('')
+  const { fieldErrors, setFieldErrors, showErrors, clearError } = useFormErrors(DISPUTE_FIELDS)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const loadEpoch = useRef(0)
@@ -88,11 +97,8 @@ function Form() {
   }, [load])
 
   async function submit() {
-    if (!type || submitting || orderId === null) return
-    if (type === 'OTHER' && detailText.trim().length === 0) {
-      setError('选择「其他」时必须填写说明')
-      return
-    }
+    if (submitting || orderId === null) return
+    if (showErrors(disputeFieldErrors(type, detailText)) || !type) return
     setSubmitting(true)
     setError(null)
     try {
@@ -132,9 +138,10 @@ function Form() {
     )
   }
 
+  const chosenMeta = type === null ? null : RENTAL_DISPUTE_TYPE_META[type]
   return (
     <View className="rdc__body">
-      <View className="rdc__card rdc__card--ticket">
+      <View className="rdc__card">
         <Text className="rdc__muted">关联订单</Text>
         <Text className="rdc__title">{order.title}</Text>
         <Text className="rdc__line">
@@ -143,55 +150,33 @@ function Form() {
         <Text className="rdc__line">租金 {formatYuan(order.rentCents)}</Text>
       </View>
 
-      <View className="rdc__card">
-        <Text className="rdc__section">发生了什么？</Text>
-        {RENTAL_DISPUTE_TYPE_ORDER.map((item) => {
-          const meta = RENTAL_DISPUTE_TYPE_META[item]
-          return (
-            <View
-              key={item}
-              className={`rdc__option${type === item ? ' is-on' : ''}`}
-              onClick={() => {
-                setType(item)
-                setError(null)
-              }}
-            >
-              <View className="rdc__choice-dot" />
-              <View className="rdc__choice">
-                <Text className="rdc__option-label">{meta.label}</Text>
-                <Text className="rdc__option-hint">{meta.hint}</Text>
-              </View>
-            </View>
-          )
-        })}
-      </View>
-
-      <View className="rdc__card">
-        <Text className="rdc__section">补充说明{type === 'OTHER' ? '（必填）' : '（选填）'}</Text>
-        <Textarea
-          className="rdc__textarea"
-          value={detailText}
-          maxlength={MAX_RENTAL_DISPUTE_DETAIL_LENGTH}
-          placeholder={type ? RENTAL_DISPUTE_TYPE_META[type].placeholder : '先选择上面的类型'}
-          onInput={(event) => setDetailText(event.detail.value)}
-        />
-        <Text className="rdc__count">
-          {detailText.length}/{MAX_RENTAL_DISPUTE_DETAIL_LENGTH}
-        </Text>
-      </View>
-
+      <CaseFields<RentalDisputeType>
+        label="争议类型"
+        choices={OPTIONS}
+        selected={type}
+        onSelect={(key) => {
+          setType(key)
+          setFieldErrors({})
+          setError(null)
+        }}
+        detailLabel="详细说明"
+        detail={detailText}
+        minimum={type === 'OTHER' ? 1 : 0}
+        maximum={MAX_RENTAL_DISPUTE_DETAIL_LENGTH}
+        hint={chosenMeta?.hint}
+        placeholder={chosenMeta?.placeholder ?? '写下发生了什么、你希望如何处理。'}
+        onInput={(value) => {
+          setDetailText(value)
+          clearError('detail')
+        }}
+        errors={fieldErrors}
+        busy={submitting}
+      />
       <Text className="rdc__notice">
         平台只记录争议与处理结论，不代收、不托管押金，也不执行自动赔付。请如实陈述。
       </Text>
       {error ? <Text className="rdc__error">{error}</Text> : null}
-      <Button
-        className="rdc__button"
-        disabled={!type || submitting}
-        loading={submitting}
-        onClick={() => void submit()}
-      >
-        提交争议
-      </Button>
+      <CaseActions label="提交争议" busy={submitting} onSubmit={submit} />
     </View>
   )
 }

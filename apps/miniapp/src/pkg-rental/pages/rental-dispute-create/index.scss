@@ -1,8 +1,9 @@
-@use "@/styles/mixins" as *;
+@use "@/styles/publish" as publish;
 @use "../../rental-theme" as rental;
 
 .rdc {
   @include rental.page;
+  padding-bottom: 0;
 }
 
 .rdc__nav-title {
@@ -10,99 +11,33 @@
 }
 
 .rdc__body {
-  @include rental.stack;
+  @include publish.body;
 }
 
 .rdc__card {
-  @include rental.panel;
+  @include publish.group;
+  gap: 8px;
 }
 
-.rdc__card--ticket {
-  @include rental.ticket;
-}
-
-.rdc__title,
-.rdc__section {
-  @include rental.heading;
+.rdc__title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .rdc__line,
 .rdc__muted,
-.rdc__count {
+.rdc__notice {
   font-size: var(--fs-sm);
   line-height: 1.6;
   color: var(--muted-2);
 }
 
-.rdc__option {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  min-height: 88px;
-  padding: 12px 18px;
-  border-radius: 18px;
-  border: 2px solid var(--border);
-  background: var(--surface);
-
-  &.is-on {
-    border-color: var(--line);
-    background: var(--accent-weak);
-  }
-}
-
-.rdc__choice-dot {
-  width: 23px;
-  height: 23px;
-  flex: 0 0 23px;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-}
-
-.rdc__option.is-on .rdc__choice-dot {
-  border-color: var(--brand-deep-2);
-  background: var(--brand-deep-2);
-  box-shadow: inset 0 0 0 4px var(--surface);
-}
-
-.rdc__choice {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 6px;
-}
-
-.rdc__option-label {
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-.rdc__option-hint {
-  font-size: var(--fs-sm);
-  color: var(--muted-2);
-  line-height: 1.45;
-}
-
-.rdc__textarea {
-  @include input-box;
-  width: 100%;
-  min-height: 210px;
-  box-sizing: border-box;
-}
-
-.rdc__count {
-  text-align: right;
-}
-
 .rdc__notice {
-  @include rental.notice;
+  padding: 0 8px;
 }
 
 .rdc__error {
   color: var(--danger-ink);
   font-size: var(--fs-sm);
-}
-
-.rdc__button {
-  @include btn-brand;
-  @include rental.native-button;
 }

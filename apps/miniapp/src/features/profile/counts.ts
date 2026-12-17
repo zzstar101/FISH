@@ -33,6 +33,7 @@ export type RealCounts = {
   pendingMeetupSell: number | null
   /** 图标栏「买入」格的待面交角标（#431 任务二） */
   pendingMeetupBuy: number | null
+  pendingMeetupTotal: number | null
 }
 
 export function realCounts(profile: ProfileCounts | null): RealCounts {
@@ -42,5 +43,6 @@ export function realCounts(profile: ProfileCounts | null): RealCounts {
     activeListings: profile?.stats.activeListings ?? null,
     pendingMeetupSell: profile?.pendingMeetupSell ?? null,
     pendingMeetupBuy: profile?.pendingMeetupBuy ?? null,
+    pendingMeetupTotal: profile ? profile.pendingMeetupSell + profile.pendingMeetupBuy : null,
   }
 }

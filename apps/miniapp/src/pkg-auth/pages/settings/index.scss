@@ -192,44 +192,15 @@
 /* 右箭头：CSS 画的直角折线，展开时旋转 90° */
 .st__arrow {
   flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
+  width: 32px;
+  height: 32px;
   margin-left: 8px;
-  border-top: 4px solid var(--muted);
-  border-right: 4px solid var(--muted);
-  border-radius: 2px;
-  transform: rotate(45deg);
-  transition: transform 0.18s ease;
 }
 
 /* ---- 开关 ---- */
 
 .st__sw {
-  flex: 0 0 auto;
-  width: 92px;
-  height: 52px;
-  border-radius: var(--r-pill);
-  background: var(--border);
-  padding: 4px;
-  box-sizing: border-box;
-  transition: background 0.18s ease;
-
-  &.is-on {
-    background: var(--brand);
-
-    .st__sw-knob {
-      transform: translateX(40px);
-    }
-  }
-}
-
-.st__sw-knob {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(23, 35, 61, 0.2);
-  transition: transform 0.18s ease;
+  @include switch(".st__sw-knob");
 }
 
 .st__note {

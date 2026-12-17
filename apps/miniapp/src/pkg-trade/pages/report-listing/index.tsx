@@ -1,10 +1,11 @@
 import { ListingIdSchema } from '@fish/contracts/listings/schema'
 import type { ListingReportReason, ReportCreateResponse } from '@fish/contracts/reports/schema'
-import { Image, Text, Textarea, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
+import { CaseActions, CaseFields } from '@/components/case-form'
 import EmptyState from '@/components/empty-state'
 import NavBar from '@/components/nav-bar'
 import { DEMO_AUTH_ENABLED } from '@/features/auth/demo'
@@ -40,6 +41,7 @@ import { goBackOrHome } from '@/lib/nav-back'
 import { readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError } from '@/lib/request'
 import { routeParam } from '@/lib/route-param'
+import { useFormErrors } from '@/lib/use-form-errors'
 import './index.scss'
 
 /**
@@ -109,6 +111,7 @@ import './index.scss'
 
 const REASONS = reasonsOf('LISTING')
 const REASON_MAX = 200
+const REPORT_FIELDS = ['type'] as const
 /** 演示构建口径：mock 回退与演示登录态**都要**开（两个注入点可单独打开，只认 MOCK_FALLBACK 会顶掉真实空态） */
 const DEMO_MODE = MOCK_FALLBACK_ENABLED && DEMO_AUTH_ENABLED
 
@@ -182,8 +185,7 @@ export default function ReportListing() {
 
   const [chosen, setChosen] = useState<string | null>(null)
   const [desc, setDesc] = useState('')
-  const [typeErr, setTypeErr] = useState(false)
-  const [fieldFocus, setFieldFocus] = useState(false)
+  const { fieldErrors, clearError, showErrors } = useFormErrors(REPORT_FIELDS)
   /** 提交在飞：防重复提交（#252） */
   const [busy, setBusy] = useState(false)
   /** null = 还在表单；非 null = 成功态已落定（整页切换，不再回到表单） */
@@ -215,7 +217,7 @@ export default function ReportListing() {
     setLookupDone(!wantsRecord || DEMO_MODE)
     setChosen(null)
     setDesc('')
-    setTypeErr(false)
+    clearError('type')
     setBusy(false)
     setDone(null)
   }
@@ -261,8 +263,7 @@ export default function ReportListing() {
   const submit = () => {
     if (busy || done !== null) return
     if (chosen === null) {
-      setTypeErr(true)
-      toast('请先选择举报类型')
+      showErrors({ type: '请选择举报类型' })
       return
     }
     // 身份没就绪就不发：`busy` 锁与成功态都归属当前账号，没有账号就没有归属
@@ -461,7 +462,7 @@ export default function ReportListing() {
             <EmptyState
               title={unavailableCopy(DEMO_MODE).title}
               text={unavailableCopy(DEMO_MODE).text}
-              icon={ICONS.shieldMuted}
+              icon="shield"
             />
           </View>
           <View className="rpl__acts">
@@ -538,112 +539,50 @@ export default function ReportListing() {
         </View>
       ) : (
         /* ═══ 新建态（01）：入口 = 商品详情「举报商品」 ═══ */
-        <View className="rpl__content">
-          <View className="rpl__head">
-            <View className="rpl__kicker">
-              <Image className="rpl__kicker-ic" src={ICONS.shieldBrand} mode="aspectFit" />
-              <Text>Report · 举报商品</Text>
-            </View>
-            <Text className="rpl__title">举报这个商品</Text>
-            <Text className="rpl__sub">
-              平台会在核实后处理被举报商品，处理进度与结果可以在「我的举报」中查看。
-            </Text>
-          </View>
-
-          <View className="rpl__card">
-            <View className="rpl__card-hd">
-              <Text className="rpl__card-h2">举报对象</Text>
-              <Text className="rpl__opt">由入口带入</Text>
-            </View>
-            <Text className="rpl__card-sub">对象来自你点击「举报」的商品详情页，不能修改。</Text>
-            <View className="rpl__obj">
-              {target.cover ? (
-                <Image className="rpl__obj-img" src={target.cover} mode="aspectFill" />
-              ) : (
-                <View className="rpl__obj-ph">
-                  <Image className="rpl__obj-ph-ic" src={ICONS.imageMuted} mode="aspectFit" />
-                </View>
-              )}
-              <View className="rpl__obj-main">
-                <Text className="rpl__obj-name">{target.title || '（未带出商品标题）'}</Text>
-                <Text className="rpl__obj-sub">
-                  {target.price ? (
-                    <Text className="rpl__obj-price">{`¥${target.price}`}</Text>
-                  ) : null}
-                  {' · 由商品详情带入'}
-                </Text>
+        <View className="rpl__form">
+          <View className="rpl__obj">
+            {target.cover ? (
+              <Image className="rpl__obj-img" src={target.cover} mode="aspectFill" />
+            ) : (
+              <View className="rpl__obj-ph">
+                <Image className="rpl__obj-ph-ic" src={ICONS.imageMuted} mode="aspectFit" />
               </View>
-              <Text className="rpl__obj-tag">不可修改</Text>
+            )}
+            <View className="rpl__obj-main">
+              <Text className="rpl__obj-name">{target.title || '（未带出商品标题）'}</Text>
+              {target.price ? <Text className="rpl__obj-price">{`¥${target.price}`}</Text> : null}
             </View>
+            <Text className="rpl__obj-tag">举报对象</Text>
           </View>
-
-          <View className={`rpl__card${typeErr ? ' is-err' : ''}`}>
-            <View className="rpl__card-hd">
-              <Text className="rpl__card-h2">举报类型</Text>
-              <Text className="rpl__req">*</Text>
-              <Text className="rpl__opt">必填</Text>
-            </View>
-            <Text className="rpl__card-sub">选择最接近的一项，平台会按类型核查。</Text>
-            <View className="rpl__pills">
-              {REASONS.map((reason) => (
-                <View
-                  key={reason.key}
-                  className={`rpl__pill${chosen === reason.key ? ' is-on' : ''}`}
-                  onClick={() => {
-                    setChosen(reason.key)
-                    setTypeErr(false)
-                  }}
-                >
-                  <Text>{reason.label}</Text>
-                </View>
-              ))}
-            </View>
-            {typeErr ? (
-              <View className="rpl__err">
-                <Text>请先选择举报类型</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View className="rpl__card">
-            <View className="rpl__card-hd">
-              <Text className="rpl__card-h2">补充说明</Text>
-              <Text className="rpl__opt">选填 · 最多 200 字</Text>
-            </View>
-            <Text className="rpl__card-sub">
-              {chosenHint ?? '补充时间、对方言行等细节，能让核查更快。'}
-            </Text>
-            <View className={`rpl__field${fieldFocus ? ' is-focus' : ''}`}>
-              <Textarea
-                className="rpl__ta"
-                value={desc}
-                maxlength={REASON_MAX}
-                placeholder={chosenHint ?? REPORT_DESC_DEFAULT_HINT}
-                onInput={(e) => setDesc(e.detail.value)}
-                onFocus={() => setFieldFocus(true)}
-                onBlur={() => setFieldFocus(false)}
-              />
-              <View className="rpl__fieldfoot">
-                <Text className="rpl__kb">最多 200 字</Text>
-                <Text className="rpl__count num">{`${desc.length} / ${REASON_MAX}`}</Text>
-              </View>
-            </View>
-          </View>
-
-          <View className="rpl__note">
-            <Image className="rpl__note-ic" src={ICONS.shieldMuted} mode="aspectFit" />
-            <Text className="rpl__note-tx">
-              提交后平台会核查被举报内容；恶意举报可能影响你的账号信用。
-            </Text>
-          </View>
-
-          <View
-            className={`rpl__submit${chosen !== null && !busy ? '' : ' is-off'}`}
-            onClick={submit}
-          >
-            <Text>{busy ? '提交中…' : '提交举报'}</Text>
-          </View>
-          <Text className="rpl__formfoot">重复举报不会加快处理 · 结果请在「我的举报」查看</Text>
+          <CaseFields
+            label="举报类型"
+            choices={REASONS}
+            selected={chosen}
+            onSelect={(key) => {
+              setChosen(key)
+              clearError('type')
+            }}
+            detailLabel="补充说明"
+            detail={desc}
+            placeholder={chosenHint ?? REPORT_DESC_DEFAULT_HINT}
+            minimum={0}
+            maximum={REASON_MAX}
+            onInput={setDesc}
+            busy={busy}
+            errors={fieldErrors}
+          />
+          <Text className="rpl__note">
+            平台会核查举报，进度和结果可在「我的举报」查看。请勿重复提交，恶意举报可能影响账号信用。
+          </Text>
+          <CaseActions
+            label="提交举报"
+            busy={busy}
+            onSubmit={submit}
+            history={{
+              label: '我的举报',
+              open: () => void Taro.navigateTo({ url: '/pkg-trade/pages/my-reports/index' }),
+            }}
+          />
         </View>
       )}
     </View>

@@ -1,0 +1,22 @@
+.order-reference {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.order-reference__id {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  word-break: break-all;
+  color: var(--fg-2);
+  text-align: right;
+}
+
+.order-reference__copy {
+  color: var(--brand-deep);
+  font-weight: 600;
+}

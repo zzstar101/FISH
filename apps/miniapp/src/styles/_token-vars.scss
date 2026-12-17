@@ -60,10 +60,6 @@
   --ink-weak-2: rgba(23, 35, 61, 0.1);
   /* 搜索页清空钮按下态：设计稿 color-mix(in oklch, --fg 18%, transparent)，预计算成 rgba */
   --ink-weak-3: rgba(23, 35, 61, 0.18);
-  /* 搜索页「搜索」按钮按下态：设计稿 color-mix(in oklch, --ink 82%, #fff) */
-  --ink-press: #45506a;
-  /* 搜索页输入胶囊描边：设计稿 color-mix(in oklch, --brand 16%, #fff) */
-  --field-line: #e8efff;
   /* 详情页派生色：listing.html 的 color-mix/oklch 预计算值（WXSS 不支持，页面里别现调） */
   /* oklch(0.60 0.205 28.5)：设计稿详情页 --price，¥160 大号价格 */
   --price-hot: #e0392f;
@@ -248,7 +244,10 @@
   /* 搜索页输入胶囊投影：设计稿 0 12px 26px -20px rgba(65,70,78,.6)（换算后的 rpx 数值同源） */
   --shadow-field: 0 24px 52px -40px rgba(65, 70, 78, 0.6);
   --shadow-float: 0 36px 84px -36px rgba(23, 35, 61, 0.52), 0 4px 12px -4px rgba(23, 35, 61, 0.16);
-  --shadow-btn: 0 24px 48px -28px rgba(66, 133, 255, 0.7);
+  --shadow-btn: 0 10px 24px -12px rgba(29, 86, 216, 0.44), inset 0 2px 0 rgba(255, 255, 255, 0.2);
+  --shadow-selected: 0 4px 12px -4px rgba(30, 76, 144, 0.22);
+  --shadow-focus: 0 0 0 6px var(--accent-soft);
+  --field-bg: #f7faff;
   --shadow-soft: 0 12px 28px -18px rgba(66, 133, 255, 0.45);
   /* 底部弹层向上投影（B4 退出确认 / C4 下架确认 / D1 润色候选卡 / D2 面板） */
   --shadow-sheet: 0 -16px 48px -20px rgba(23, 35, 61, 0.28);

@@ -1,125 +1,51 @@
 @use "../../components/campus-pass-card/index";
 @use "@/styles/mixins" as *;
 
-/* 「我的」页：身份白卡、单行交易卡、独立胶囊菜单。 */
 .profile {
   position: relative;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  box-sizing: border-box;
   padding-bottom: 148px;
-  background: var(--grad-page-glass);
+  background: #f4f7fc;
 }
 
 .profile__hero-bg {
-  @include page-hero(500px, 64px);
+  position: absolute;
+  inset: 0 0 auto;
+  height: 620px;
   overflow: hidden;
-  -webkit-transform: translateZ(0);
-  /* 六层冰蓝到薄荷渐变。 */
+  pointer-events: none;
   background:
-    radial-gradient(160% 122% at 6% -10%, #6ca0ff 0%, #a8c7ff 36%, rgba(247, 250, 255, 0) 82%),
-    radial-gradient(145% 115% at 97% -6%, #5ec1ff 0%, #acdfff 42%, rgba(247, 250, 255, 0) 86%),
-    radial-gradient(130% 106% at 33% 31%, #8cf2ff 0%, rgba(247, 250, 255, 0) 76%),
-    radial-gradient(140% 112% at 105% 50%, #b0fae9 0%, rgba(247, 250, 255, 0) 80%),
-    linear-gradient(180deg, rgba(247, 250, 255, 0) 68%, #f7faff 100%),
-    linear-gradient(180deg, #91b8ff 0%, #cfe3ff 100%);
-}
+    radial-gradient(
+      circle at 87% 41%,
+      #fffce3 0,
+      #fff2b5 44px,
+      rgba(255, 250, 207, 0.52) 46px,
+      transparent 108px
+    ),
+    linear-gradient(170deg, #68afff 0%, #a9dcff 33%, #e0f3ff 72%);
 
-/* 降低页头高光强度，保留离页暂停和系统弱动效行为。 */
-.profile__hero-bg::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 100%;
-  pointer-events: none;
-  background: radial-gradient(
-    70% 46% at 50% -8%,
-    rgba(255, 255, 255, 0.52) 0%,
-    rgba(255, 255, 255, 0) 72%
-  );
-  opacity: 0.15;
-  animation: heroGlow 7s ease-in-out infinite alternate;
-}
-
-@keyframes heroGlow {
-  from {
-    opacity: 0.15;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
 
-  to {
-    opacity: 0.3;
-  }
-}
-
-/* 流光扫过：斜向白色高光带，只动 transform（translateX + skewX，不动 left）；
-   关键帧聚簇——0~70% 原地停在画外，最后 30% 才扫过一遍，避免匀速跑马灯感 */
-.profile__hero-bg::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 50%;
-  height: 100%;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.14) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  transform: translateX(-130%) skewX(-18deg);
-  animation: heroSweep 9s ease-in-out infinite;
-}
-
-@keyframes heroSweep {
-  0%,
-  70% {
-    transform: translateX(-130%) skewX(-18deg);
+  &::before {
+    background:
+      radial-gradient(ellipse 98px 74px at 103% 44%, #fff 80%, transparent 83%),
+      radial-gradient(circle 64px at 93% 50%, #fff 96%, transparent 100%),
+      radial-gradient(circle 46px at 84% 54%, #fff 96%, transparent 100%),
+      radial-gradient(ellipse 114px 56px at 82% 61%, white 96%, transparent 100%),
+      radial-gradient(ellipse 238px 92px at 98% 64%, #fff 97%, transparent 100%),
+      radial-gradient(ellipse 160px 98px at -5% 57%, #fff 94%, transparent 98%),
+      radial-gradient(circle 58px at 17% 61%, #fff 96%, transparent 100%);
+    opacity: 0.78;
   }
 
-  100% {
-    transform: translateX(260%) skewX(-18deg);
-  }
-}
-
-/**
- * 页面切走后暂停页头动效。tab 页常驻不销毁（`useDidShow`/`useDidHide` 只切显隐），
- * 切走的页面里 `heroGlow`(opacity) / `heroSweep`(transform) 仍会按帧推进，白占合成器。
- * `animation-play-state: paused` 从当前帧冻结，回到本页继续跑。
- * class 由页面按 `useDidHide`/`useDidShow` 切换（见 index.tsx）。
- *
- * **靠特异性赢，不靠源序**：`animation` 简写会把 `animation-play-state` 重置成 `running`，
- * 但每条选择器都带两个类（外层暂停类 + `__hero-bg`），比基础规则的单个类更高，层叠里
- * 无论写在文件哪一段都赢。桌面 Chromium 实测两种源序都读到 `paused`
- * （`%TEMP%/perf-check/order-vs-specificity.html`）。测试锚点见
- * `tests/profile-hero-anim-pause.test.ts`。
- *
- * 已验证：编译后 `dist/pages/profile/index.wxss` 保留了这条声明（WXSS 接受该属性）。
- * 未验证：微信 WebView 里动画是否真的停帧、暂停/恢复衔接是否肉眼无感 —— 需真机
- * （开发者工具取不到被盖住页面的节点，取证记录见 PR #624）。
- */
-.profile--anim-paused .profile__hero-bg,
-.profile--anim-paused .profile__hero-bg::before,
-.profile--anim-paused .profile__hero-bg::after {
-  animation-play-state: paused;
-}
-
-/* 弱动效偏好：全部动画关闭，静态呈现定稿配色 */
-@media (prefers-reduced-motion: reduce) {
-  .profile__hero-bg,
-  .profile__hero-bg::before,
-  .profile__hero-bg::after {
-    animation: none;
-  }
-
-  .profile__hero-bg::after {
-    opacity: 0.2;
-  }
-
-  .profile__hero-bg::before {
-    display: none;
+  &::after {
+    background: linear-gradient(180deg, transparent 42%, #ecf7ff 69%, #f4f7fc 100%);
   }
 }
 
@@ -134,7 +60,7 @@
 
 .profile__header-actions {
   position: absolute;
-  left: 20px;
+  left: 28px;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -198,35 +124,59 @@
 .profile__body {
   position: relative;
   z-index: 1;
-  /* padding-top 由页面内联下发（= 顶栏总高 + 8），随机型胶囊位置变化 */
-  padding-right: 20px;
-  padding-left: 20px;
+  padding-right: 28px;
+  padding-left: 28px;
   display: flex;
   flex-direction: column;
 }
 
-.profile__panel--trade {
+.profile__panel {
   margin-top: 24px;
-  padding: 20px 10px 18px;
-  @include surface-glass;
+  padding: 28px 12px 0;
+  background: var(--surface);
+  border-radius: 32px;
+  box-shadow: 0 12px 36px -22px rgba(28, 65, 112, 0.18);
+
+  .profile__cell-label {
+    font-size: var(--fs-sm);
+  }
+}
+
+.profile__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.profile__section-title {
+  display: block;
+  margin: 0 18px;
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.profile__meetups {
+  margin-right: 18px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.profile__panel--trade .profile__grid,
+.profile__tools {
+  padding: 26px 0 28px;
 }
 
 .profile__cell-tile {
   position: relative;
-  width: 74px;
-  height: 74px;
-  border-radius: 22px;
-  background: linear-gradient(145deg, #dcebff 0%, #eff5ff 100%);
-  border: 2px solid #d4e4fc;
-  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.9), 0 6px 14px -8px rgba(66, 133, 255, 0.28);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 64px;
+  height: 64px;
 }
 
 .profile__cell-ic {
-  width: 48px;
-  height: 48px;
+  width: 100%;
+  height: 100%;
 }
 
 /* 真实计数复用共享数量徽标。 */
@@ -237,63 +187,54 @@
   @include num-badge(32px, var(--fs-sm), $ring: 4px);
 }
 
-.profile__settings {
-  margin-top: 20px;
-}
-
-.profile__list {
+.profile__tools {
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 28px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 18px 40px -36px rgba(23, 35, 61, 0.32);
 }
 
-.profile__row-item {
+.profile__tools .profile__cell {
+  flex: 1;
+  gap: 12px;
+}
+
+.profile__service-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.profile__links {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 76px;
-  padding: 0 24px;
-  box-sizing: border-box;
-  background: transparent;
-
-  & + & {
-    border-top: 1px solid rgba(220, 231, 245, 0.72);
-  }
-
-  &:active {
-    background: var(--accent-weak);
-  }
+  min-height: 92px;
+  margin: 0 18px;
 }
 
-.profile__row-title {
+.profile__tools + .profile__links {
+  border-top: 1px solid var(--border);
+}
+
+.profile__links:first-child {
+  margin-top: -28px;
+}
+
+.profile__link {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 92px;
+  gap: 10px;
+  color: var(--muted-2);
   font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--fg);
-  flex: 1 1 auto;
+  white-space: nowrap;
 }
 
-.profile__row-status {
-  flex: 0 0 auto;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--muted);
-
-  &.is-verified {
-    color: var(--brand);
-  }
-
-  &.is-pending {
-    color: var(--gold-ink);
-  }
+.profile__link-icon {
+  width: 32px;
+  height: 32px;
 }
 
-.profile__row-chev {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
+.profile__link:active {
+  opacity: 0.65;
 }
 
 /* ---- 页脚：组合 logo（BRAND.lockup：鱼形标 + 鱼小应 YUXIAOYING）+ 版权行 ---- */
@@ -301,7 +242,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 40px 12px;
+  padding: 40px 40px 24px;
 }
 
 /* lockup 4.21:1（与首页顶栏同一张），定高 48px；盒子沿用 205px，aspectFit 居中 */
@@ -364,109 +305,7 @@
 }
 
 .profile__guest-btn {
+  @include btn-brand;
   margin-top: 36px;
   width: 100%;
-  height: var(--btn-h-lg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--r-pill);
-  background: var(--grad-brand);
-  color: #fff;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  box-shadow: var(--shadow-btn);
-
-  &:active {
-    filter: saturate(1.06) brightness(0.95);
-  }
-}
-
-.profile__bento-icon {
-  display: flex;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--gold-border);
-  border-radius: 12px;
-  background: var(--gold-soft);
-}
-
-.profile__bento-icon-image {
-  width: 24px;
-  height: 24px;
-}
-
-.profile__bento-icon--blue {
-  border-color: var(--accent-mid);
-  background: var(--accent-soft);
-}
-
-.profile__bento {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 20px;
-}
-
-.profile__bento--single {
-  grid-template-columns: 1fr;
-}
-
-.profile__bento-card {
-  @include surface-glass;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 18px 20px 18px;
-  border-radius: 28px;
-  box-sizing: border-box;
-
-  &:active {
-    opacity: 0.82;
-  }
-}
-
-.profile__bento-card--gold {
-  @include surface-glass-gold(28px);
-}
-
-.profile__bento-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 4px;
-}
-
-.profile__bento-tag {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  white-space: nowrap;
-  @include ellipsis;
-}
-
-.profile__bento-tag--blue {
-  background: var(--accent-weak);
-  color: var(--brand);
-}
-
-.profile__bento-tag--gold {
-  background: var(--gold-soft);
-  border: 2px solid var(--gold-border);
-  color: var(--gold-ink);
-}
-
-.profile__bento-title {
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  color: var(--fg);
-  @include ellipsis;
 }

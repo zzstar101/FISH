@@ -1,10 +1,11 @@
 import type { ReportCreateResponse, UserReportReason } from '@fish/contracts/reports/schema'
 import { UserIdSchema } from '@fish/contracts/system/public-id'
-import { Image, Text, Textarea, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
+import { CaseActions, CaseFields } from '@/components/case-form'
 import EmptyState from '@/components/empty-state'
 import NavBar from '@/components/nav-bar'
 import UserAvatar from '@/components/user-avatar'
@@ -41,6 +42,7 @@ import { goBackOrHome } from '@/lib/nav-back'
 import { readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError } from '@/lib/request'
 import { routeParam } from '@/lib/route-param'
+import { useFormErrors } from '@/lib/use-form-errors'
 import './index.scss'
 
 /**
@@ -103,6 +105,7 @@ import './index.scss'
 
 const REASONS = reasonsOf('USER')
 const REASON_MAX = 200
+const REPORT_FIELDS = ['type'] as const
 /** 演示构建口径：mock 回退与演示登录态**都要**开（两个注入点可单独打开，只认 MOCK_FALLBACK 会顶掉真实空态） */
 const DEMO_MODE = MOCK_FALLBACK_ENABLED && DEMO_AUTH_ENABLED
 
@@ -188,8 +191,7 @@ export default function ReportUser() {
 
   const [chosen, setChosen] = useState<string | null>(null)
   const [desc, setDesc] = useState('')
-  const [typeErr, setTypeErr] = useState(false)
-  const [fieldFocus, setFieldFocus] = useState(false)
+  const { fieldErrors, clearError, showErrors } = useFormErrors(REPORT_FIELDS)
   /** 提交在飞：防重复提交（#252） */
   const [busy, setBusy] = useState(false)
   /** null = 还在表单；非 null = 成功态已落定（整页切换，不再回到表单） */
@@ -208,8 +210,7 @@ export default function ReportUser() {
     setLookupDone(!wantsRecord || DEMO_MODE)
     setChosen(null)
     setDesc('')
-    setTypeErr(false)
-    setFieldFocus(false)
+    clearError('type')
     setBusy(false)
     setDone(null)
   }
@@ -238,8 +239,7 @@ export default function ReportUser() {
   const submit = () => {
     if (busy || done !== null) return
     if (chosen === null) {
-      setTypeErr(true)
-      toast('请先选择举报类型')
+      showErrors({ type: '请选择举报类型' })
       return
     }
     // 身份没就绪就不发：`busy` 锁与成功态都归属当前账号，没有账号就没有归属
@@ -430,7 +430,7 @@ export default function ReportUser() {
             <EmptyState
               title={unavailableCopy(DEMO_MODE).title}
               text={unavailableCopy(DEMO_MODE).text}
-              icon={ICONS.shieldMuted}
+              icon="shield"
             />
           </View>
           <View className="rpu__acts">
@@ -506,101 +506,43 @@ export default function ReportUser() {
         </View>
       ) : (
         /* ═══ 新建态（01）：入口 = 他人主页「举报用户」 ═══ */
-        <View className="rpu__content">
-          <View className="rpu__head">
-            <View className="rpu__kicker">
-              <Image className="rpu__kicker-ic" src={ICONS.shieldBrand} mode="aspectFit" />
-              <Text>Report · 举报用户</Text>
+        <View className="rpu__form">
+          <View className="rpu__obj">
+            {avatarOf(target.avatar, 'rpu__ava--obj')}
+            <View className="rpu__obj-main">
+              <Text className="rpu__obj-name">{target.nickname || '（未带出昵称）'}</Text>
             </View>
-            <Text className="rpu__title">举报这个用户</Text>
-            <Text className="rpu__sub">
-              平台会在核实后处理被举报用户，处理进度与结果可以在「我的举报」中查看。
-            </Text>
+            <Text className="rpu__obj-tag">举报对象</Text>
           </View>
-
-          <View className="rpu__card">
-            <View className="rpu__card-hd">
-              <Text className="rpu__card-h2">举报对象</Text>
-              <Text className="rpu__opt">由入口带入</Text>
-            </View>
-            <Text className="rpu__card-sub">对象来自你点击「举报」的对方主页，不能修改。</Text>
-            <View className="rpu__obj">
-              {avatarOf(target.avatar, 'rpu__ava--obj')}
-              <View className="rpu__obj-main">
-                <Text className="rpu__obj-name">{target.nickname || '（未带出昵称）'}</Text>
-                <Text className="rpu__obj-sub">由对方主页带入</Text>
-              </View>
-              <Text className="rpu__obj-tag">不可修改</Text>
-            </View>
-          </View>
-
-          <View className={`rpu__card${typeErr ? ' is-err' : ''}`}>
-            <View className="rpu__card-hd">
-              <Text className="rpu__card-h2">举报类型</Text>
-              <Text className="rpu__req">*</Text>
-              <Text className="rpu__opt">必填</Text>
-            </View>
-            <Text className="rpu__card-sub">选择最接近的一项，平台会按类型核查。</Text>
-            <View className="rpu__pills">
-              {REASONS.map((reason) => (
-                <View
-                  key={reason.key}
-                  className={`rpu__pill${chosen === reason.key ? ' is-on' : ''}`}
-                  onClick={() => {
-                    setChosen(reason.key)
-                    setTypeErr(false)
-                  }}
-                >
-                  <Text>{reason.label}</Text>
-                </View>
-              ))}
-            </View>
-            {typeErr ? (
-              <View className="rpu__err">
-                <Text>请先选择举报类型</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View className="rpu__card">
-            <View className="rpu__card-hd">
-              <Text className="rpu__card-h2">补充说明</Text>
-              <Text className="rpu__opt">选填 · 最多 200 字</Text>
-            </View>
-            <Text className="rpu__card-sub">
-              {chosenHint ?? '补充时间、对方言行等细节，能让核查更快。'}
-            </Text>
-            <View className={`rpu__field${fieldFocus ? ' is-focus' : ''}`}>
-              <Textarea
-                className="rpu__ta"
-                value={desc}
-                maxlength={REASON_MAX}
-                placeholder={chosenHint ?? REPORT_DESC_DEFAULT_HINT}
-                onInput={(e) => setDesc(e.detail.value)}
-                onFocus={() => setFieldFocus(true)}
-                onBlur={() => setFieldFocus(false)}
-              />
-              <View className="rpu__fieldfoot">
-                <Text className="rpu__kb">最多 200 字</Text>
-                <Text className="rpu__count num">{`${desc.length} / ${REASON_MAX}`}</Text>
-              </View>
-            </View>
-          </View>
-
-          <View className="rpu__note">
-            <Image className="rpu__note-ic" src={ICONS.shieldMuted} mode="aspectFit" />
-            <Text className="rpu__note-tx">
-              提交后平台会核查被举报内容；恶意举报可能影响你的账号信用。
-            </Text>
-          </View>
-
-          <View
-            className={`rpu__submit${chosen !== null && !busy ? '' : ' is-off'}`}
-            onClick={submit}
-          >
-            <Text>{busy ? '提交中…' : '提交举报'}</Text>
-          </View>
-          <Text className="rpu__formfoot">重复举报不会加快处理 · 结果请在「我的举报」查看</Text>
+          <CaseFields
+            label="举报类型"
+            choices={REASONS}
+            selected={chosen}
+            onSelect={(key) => {
+              setChosen(key)
+              clearError('type')
+            }}
+            detailLabel="补充说明"
+            detail={desc}
+            placeholder={chosenHint ?? REPORT_DESC_DEFAULT_HINT}
+            minimum={0}
+            maximum={REASON_MAX}
+            onInput={setDesc}
+            busy={busy}
+            errors={fieldErrors}
+          />
+          <Text className="rpu__note">
+            平台会核查举报，进度和结果可在「我的举报」查看。请勿重复提交，恶意举报可能影响账号信用。
+          </Text>
+          <CaseActions
+            label="提交举报"
+            busy={busy}
+            onSubmit={submit}
+            history={{
+              label: '我的举报',
+              open: () => void Taro.navigateTo({ url: '/pkg-trade/pages/my-reports/index' }),
+            }}
+          />
         </View>
       )}
     </View>

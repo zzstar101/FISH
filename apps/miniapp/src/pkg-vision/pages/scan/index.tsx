@@ -1,10 +1,11 @@
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
-import { Camera, Image, Input, Text, View } from '@tarojs/components'
+import { Camera, Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { useMemo, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
 import ScanTabs from '@/components/scan-tabs'
-import { parseScanEntry, type ScanTabKey } from '@/components/scan-tabs/tabs'
+import { MANUAL_CODE_EVENT, parseScanEntry, type ScanTabKey } from '@/components/scan-tabs/tabs'
+import TradeCodeInput from '@/components/trade-code-input'
 import {
   guardCampusVerified,
   handleCampusVerificationError,
@@ -30,7 +31,7 @@ import { pickPhotoOfSource, readFileSize } from '@/features/upload/api'
 import { isChooseMediaCancel } from '@/features/upload/choose-error'
 import { visualSearchErrorMessage } from '@/features/visual-search/api'
 import { submitVisualQuery } from '@/features/visual-search/start'
-import { formatAmount } from '@/lib/money'
+import { formatYuan } from '@/lib/money'
 import { backButtonGeometry, readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError } from '@/lib/request'
 import { type ScanFailure, scanBlockedBy, scanBlockedLater, scanOutcome } from './outcome'
@@ -94,11 +95,22 @@ type ScanCodeDetail = { result?: string }
 /** 导航失败 / 判无效后，同一枚二维码的自动重试冷却时间 */
 const SCAN_RETRY_COOLDOWN_MS = 5000
 
-/**
- * 交易码浮层的 6 个输入格子：位置即身份，模块级生成稳定 id
- * （口径同面交页的 `INPUT_CELLS`，不拿渲染下标当 key）。
- */
-const CODE_CELLS = [0, 1, 2, 3, 4, 5].map((index) => ({ id: `scan-code-cell-${index}`, index }))
+function ScanOrder({ item }: { item: OrderCardView }) {
+  return (
+    <>
+      <View className="scanpage__thumb">
+        {item.listing.coverUrl ? (
+          <Image src={item.listing.coverUrl} mode="aspectFill" className="scanpage__picture" />
+        ) : null}
+      </View>
+      <View className="scanpage__code-row-main">
+        <Text className="scanpage__code-row-title">{item.listing.title}</Text>
+        <Text className="scanpage__code-row-sub">卖家 · {item.counterpart.nickname}</Text>
+      </View>
+      <Text className="scanpage__price">{formatYuan(item.amountCents)}</Text>
+    </>
+  )
+}
 
 export default function Scan() {
   const router = useRouter<Record<string, string | undefined>>()
@@ -383,6 +395,7 @@ export default function Scan() {
    */
   const openTradeCode = () => {
     if (entry.fromMeetup) {
+      Taro.getCurrentInstance().page?.getOpenerEventChannel?.()?.emit?.(MANUAL_CODE_EVENT)
       void Taro.navigateBack()
       return
     }
@@ -674,18 +687,26 @@ export default function Scan() {
         }}
         onClick={goBack}
       >
-        <View className="scanpage__back-chevron" style={backGeo.chevronStyle} />
+        <Image
+          className="scanpage__back-chevron"
+          src={ICONS.backWhite}
+          style={backGeo.chevronStyle}
+          mode="aspectFit"
+        />
       </View>
 
       {/* ---------------- 底部自下而上：tab 行 → 操作行 → 一行提示 ---------------- */}
       {cameraOn ? (
-        <Text className="scanpage__hint">
-          {tab === 'scan' ? '对准对方的交易码，自动识别' : '对准想搜的商品，按下快门'}
-        </Text>
+        <View className="scanpage__hint">
+          <Text>{tab === 'scan' ? '对准卖家交易码' : '对准想搜的商品，按下快门'}</Text>
+          {tab === 'scan' ? (
+            <Text className="scanpage__warning">请先验货付款，扫码成功即确认收货</Text>
+          ) : null}
+        </View>
       ) : null}
 
       {tab === 'scan' ? (
-        <View className="scanpage__actions">
+        <View className="scanpage__actions scanpage__actions--trade">
           <View
             className={`scanpage__act${busy ? ' is-busy' : ''}`}
             onClick={() => void scanAlbum()}
@@ -693,11 +714,10 @@ export default function Scan() {
             <Image className="scanpage__act-ic" src={ICONS.imageWhite} mode="aspectFit" />
             <Text className="scanpage__act-label">相册</Text>
           </View>
-          <View className="scanpage__act-slot" />
           {/* 始终在：相机不可用、没带 from=meetup 时也要能就地输码（#674） */}
           <View className={`scanpage__act${codeOpen ? ' is-busy' : ''}`} onClick={openTradeCode}>
             <Image className="scanpage__act-ic" src={ICONS.keyWhite} mode="aspectFit" />
-            <Text className="scanpage__act-label">输入 6 位码</Text>
+            <Text className="scanpage__act-label">输入交易码</Text>
           </View>
         </View>
       ) : (
@@ -750,7 +770,18 @@ export default function Scan() {
           <View className="scanpage__sheet-dismiss" onClick={closeTradeCode} />
           <View className="scanpage__sheet scanpage__code">
             <View className="scanpage__grab" />
-            <Text className="scanpage__sheet-title">输入交易码</Text>
+            <Text className="scanpage__sheet-title">
+              {codeStage === 'orders'
+                ? '选择面交订单'
+                : codeStage === 'done'
+                  ? '验证成功'
+                  : codeStage === 'confirm'
+                    ? '待确认面交'
+                    : '输入交易码'}
+            </Text>
+            <View className="scanpage__close" onClick={closeTradeCode} aria-label="关闭">
+              <Image className="scanpage__close-icon" src={ICONS.closeFg} mode="aspectFit" />
+            </View>
 
             {codeStage === 'guest' ? (
               <>
@@ -802,13 +833,12 @@ export default function Scan() {
                       className="scanpage__code-row"
                       onClick={() => pickOrder(item)}
                     >
-                      <View className="scanpage__code-row-main">
-                        <Text className="scanpage__code-row-title">{item.listing.title}</Text>
-                        <Text className="scanpage__code-row-sub">
-                          {`${item.counterpart.nickname} · 待面交 · ${formatAmount(item.amountCents)}`}
-                        </Text>
-                      </View>
-                      <View className="scanpage__code-row-chevron" />
+                      <ScanOrder item={item} />
+                      <Image
+                        className="scanpage__code-row-chevron"
+                        src={ICONS.chevronRightMuted}
+                        mode="aspectFit"
+                      />
                     </View>
                   ))}
                 </View>
@@ -818,30 +848,15 @@ export default function Scan() {
             {codeStage === 'input' && pickedOrder !== null ? (
               <>
                 <View className="scanpage__code-picked">
-                  <Text className="scanpage__code-picked-title">{pickedOrder.listing.title}</Text>
-                  <Text className="scanpage__code-picked-sub">
-                    {`${pickedOrder.counterpart.nickname} · 待面交 · ${formatAmount(
-                      pickedOrder.amountCents,
-                    )}`}
-                  </Text>
+                  <ScanOrder item={pickedOrder} />
                 </View>
                 <Text className="scanpage__sheet-sub">{TRADE_CODE_STAGE_TEXT.input}</Text>
-                <View className="scanpage__code-cells">
-                  {CODE_CELLS.map((cell) => (
-                    <View key={cell.id} className="scanpage__code-cell">
-                      <Text>{codeDigits[cell.index] ?? ''}</Text>
-                    </View>
-                  ))}
-                  {/* 透明原生输入框压在上面：真键盘、粘贴、整串归一都交给它 */}
-                  <Input
-                    className="scanpage__code-input"
-                    type="number"
-                    maxlength={6}
-                    value={codeDigits}
-                    focus
-                    onInput={(event) => onCodeInput(event.detail.value)}
-                  />
-                </View>
+                <TradeCodeInput
+                  value={codeDigits}
+                  error={codeMessage !== null}
+                  focus
+                  onInput={onCodeInput}
+                />
                 {codeMessage !== null ? (
                   <Text className="scanpage__code-error">{codeMessage}</Text>
                 ) : null}
@@ -851,7 +866,7 @@ export default function Scan() {
                     if (codeComplete && !codeSubmitting) void submitCode()
                   }}
                 >
-                  <Text>{codeSubmitting ? '核销中…' : '核销'}</Text>
+                  <Text>{codeSubmitting ? '验证中…' : '验证并确认收货'}</Text>
                 </View>
                 <View className="scanpage__code-alt" onClick={changeOrder}>
                   <Text>换一笔订单</Text>
@@ -872,12 +887,7 @@ export default function Scan() {
             {codeStage === 'confirm' && pickedOrder !== null ? (
               <>
                 <View className="scanpage__code-picked">
-                  <Text className="scanpage__code-picked-title">{pickedOrder.listing.title}</Text>
-                  <Text className="scanpage__code-picked-sub">
-                    {`${pickedOrder.counterpart.nickname} · 待面交 · ${formatAmount(
-                      pickedOrder.amountCents,
-                    )}`}
-                  </Text>
+                  <ScanOrder item={pickedOrder} />
                 </View>
                 <Text className="scanpage__sheet-sub">{TRADE_CODE_STAGE_TEXT.confirm}</Text>
                 {codeError !== null ? (

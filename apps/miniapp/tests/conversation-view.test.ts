@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ConversationDto, MediaMessageDto, MessageDto } from '@fish/contracts/chat/schema'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
 import { clockTime, dayLabelOf } from '../src/lib/time'
+import { quickReplies, timelineRows } from '../src/pkg-social/pages/conversation/chat-layout'
 import {
   applyMediaRecalled,
   applyPresenceEvent,
@@ -79,10 +80,10 @@ describe('parseTxEvent —— 交易 SYSTEM 事件解析', () => {
 })
 
 describe('systemPillText —— 灰胶囊文案（#613：灰胶囊即阶段胶囊）', () => {
-  test('proposal 按视角出文案：买家「待对方同意」、卖家「商品被拍下，前往确认」', () => {
+  test('proposal 按视角记录发生过的面交申请，不把历史状态当作待办', () => {
     const proposal = JSON.stringify({ type: 'tx.proposal' })
-    expect(systemPillText(proposal, 'buyer')).toBe('待对方同意')
-    expect(systemPillText(proposal, 'seller')).toBe('商品被拍下，前往确认')
+    expect(systemPillText(proposal, 'buyer')).toBe('你发起了面交申请')
+    expect(systemPillText(proposal, 'seller')).toBe('买家发起了面交申请')
   })
 
   test('rejected 双方同一句「交易被拒绝」', () => {
@@ -229,13 +230,13 @@ describe('txBarView —— 页头商品交易状态条（#551）', () => {
     expect(txBarView(input({ listingStatus: undefined })).status).toBe('商品已下架')
   })
 
-  test('提案待卖家点头：卖家「待确认」按钮，金额取自提案消息', () => {
+  test('提案待卖家点头：卖家「接受」按钮，金额取自提案消息', () => {
     expect(
       txBarView(input({ role: 'seller', lastEvent: { type: 'tx.proposal', amountCents: 12000 } })),
     ).toMatchObject({
       tone: 'is-pending',
       status: '买家已申请面交',
-      label: '待确认',
+      label: '接受',
       action: { kind: 'confirm', amountCents: 12000 },
       // 卖家必须能就地拒绝（#551 Owner 追加）：只有「待确认」时，不想卖的卖家只能装没看见
       secondary: { label: '拒绝', action: { kind: 'reject' } },
@@ -1127,6 +1128,67 @@ describe('keepRecalledMediaTombstones —— 旧媒体快照不能把撤回碑�
     )
     const normal = [picture('m1', '2026-09-21T10:00:00.000Z')]
     expect(keepRecalledMediaTombstones([], normal)).toEqual(normal)
+  })
+})
+
+describe('聊天详情展示', () => {
+  test('连续的文字和图片共用时间，跨午夜或间隔满 15 分钟重新标记', () => {
+    const at = (minute: number) => new Date(2026, 8, 21, 23, minute).toISOString()
+    const entries = mergeTimeline(
+      [text('first', at(58)), text('midnight', at(60)), text('later', at(75))],
+      [picture('pic', at(59))],
+    )
+    expect(timelineRows(entries, 'u-1').map((entry) => entry.keyId)).toEqual([
+      'time-first',
+      'first',
+      'pic',
+      'time-midnight',
+      'midnight',
+      'time-later',
+      'later',
+    ])
+  })
+
+  test('连续聊天满半小时补一条时间，避免长对话看不到时间', () => {
+    const messages = [0, 10, 20, 30].map((minute) =>
+      text(`m${minute}`, new Date(2026, 8, 21, 12, minute).toISOString()),
+    )
+    const rows = timelineRows(mergeTimeline(messages, []), 'u-1')
+    expect(rows.filter((row) => row.kind === 'time').map((row) => row.keyId)).toEqual([
+      'time-m0',
+      'time-m30',
+    ])
+  })
+
+  test('对方待审消息不留下单独的时间标记，自己可见', () => {
+    const hidden = {
+      ...text('hidden', '2026-09-21T10:00:00Z'),
+      visibility: 'PENDING_REVIEW' as const,
+    }
+    const entries = mergeTimeline([hidden], [])
+    expect(timelineRows(entries, 'u-2')).toEqual([])
+    expect(timelineRows(entries, 'u-1')).toHaveLength(2)
+  })
+
+  test('快捷回复区分买卖、租赁和面交，不在结束或状态不明时提示议价', () => {
+    const listing = {
+      id: 'l-1',
+      title: '耳机',
+      status: 'ACTIVE',
+      priceCents: 15000,
+      coverUrl: null,
+    } as const
+    const buyer = { role: 'buyer', listing } as const
+    expect(quickReplies(buyer, 'listing')).toContain('还在吗？')
+    expect(quickReplies(buyer, 'listing', true)).toEqual([])
+    expect(quickReplies({ ...buyer, role: 'seller' }, 'listing')).toContain('还在的')
+    expect(quickReplies({ ...buyer, listingType: 'RENTAL' }, 'listing')).toContain('还有档期吗？')
+    expect(quickReplies(buyer, 'wait')).toContain('在哪面交？')
+    expect(quickReplies(buyer, 'scan')).toContain('我到了')
+    expect(quickReplies(buyer, 'retry')).toEqual([])
+    expect(quickReplies({ ...buyer, listing: { ...listing, status: 'SOLD' } }, 'listing')).toEqual(
+      [],
+    )
   })
 })
 

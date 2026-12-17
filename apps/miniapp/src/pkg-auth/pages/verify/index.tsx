@@ -7,10 +7,12 @@ import { ICONS } from '@/assets/lib-icons'
 import { CAMPUS_ASSETS } from '@/assets/page-illustrations/campus'
 import AuthRequired from '@/components/auth-required'
 import NavBar from '@/components/nav-bar'
+import TopBar from '@/components/top-bar'
 import UserAvatar from '@/components/user-avatar'
 import { useAuthGuard } from '@/features/auth/guard'
 import { applyVerification, useAuth } from '@/features/auth/store'
 import { requestSubscribe } from '@/features/subscribe/request'
+import { campusAddress } from '@/features/verify/address'
 import {
   CAMPUS_EMAIL_DOMAIN,
   fetchVerificationStatus,
@@ -21,7 +23,6 @@ import {
 import {
   sendErrorMessage,
   VERIFY_FOOTNOTE,
-  VERIFY_INTRO_DESC,
   VERIFY_PRIVACY_EMPHASIS,
   VERIFY_PRIVACY_LEAD,
   VERIFY_PRIVACY_TAIL,
@@ -233,8 +234,8 @@ export default function Verify() {
 
   /** 发送验证码：本地按契约校验域名 → 真调后端 → 起 60 秒倒计时 */
   const send = async () => {
-    if (sendingRef.current || left > 0) return
-    const trimmed = email.trim()
+    if (sendingRef.current || submittingRef.current || left > 0) return
+    const trimmed = campusAddress(email)
     if (!trimmed) {
       showSendError('请输入教育邮箱')
       return
@@ -254,6 +255,7 @@ export default function Verify() {
       await sendVerificationCode(trimmed)
       // 换号后 A 的「已发送」不能把 B 推进输码阶段、也不能给 B 起 A 的倒计时
       if (!taskAlive(task)) return
+      setEmail(trimmed)
       setStage('code')
       setLeft(RESEND_SECONDS)
       setCode('')
@@ -292,7 +294,7 @@ export default function Verify() {
    * （见 `features/auth/store.ts` 的 `applyVerification`）。
    */
   const submit = async () => {
-    if (submittingRef.current) return
+    if (submittingRef.current || sendingRef.current) return
     if (code.length !== CODE_LEN) {
       setCodeError(`请输入 ${CODE_LEN} 位验证码`)
       return
@@ -433,206 +435,165 @@ export default function Verify() {
     )
   }
 
-  /* ---------------------------------------------------- 未认证：填邮箱 / 输码 */
+  const pending = sending || submitting
+  const enteringCode = stage === 'code'
 
   return (
     <View className="verify">
       <View className="verify__bg" />
-      <NavBar fixed />
-
-      <View className="verify__head">
-        <Text className="verify__title">
-          教育邮箱<Text className="verify__title-hl">验证</Text>
-        </Text>
-        <Text className="verify__meta num">认证后解锁发布 / 交易 · 当前 UNVERIFIED</Text>
-      </View>
-
-      <View className="verify__content">
-        {/* ---- 两步进度（纯版式，跟着 `stage` 走，不参与任何判据） ---- */}
-        <View className="verify__steps">
-          <View className={`verify__step ${stage === 'code' ? 'is-done' : 'is-on'}`}>
-            <View className="verify__step-dot">
-              <Text className="verify__step-no num">1</Text>
-            </View>
-            <Text className="verify__step-tx">填邮箱</Text>
-          </View>
-          <View className={`verify__step-bar${stage === 'code' ? ' is-done' : ''}`} />
-          <View className={`verify__step ${stage === 'code' ? 'is-on' : ''}`}>
-            <View className="verify__step-dot">
-              <Text className="verify__step-no num">2</Text>
-            </View>
-            <Text className="verify__step-tx">输验证码</Text>
+      <TopBar back spacer title="校园" titleEm="认证" />
+      <View className="verify__form">
+        <View className="verify__intro">
+          <Image className="verify__crest" src={CAMPUS_ASSETS.crest} mode="aspectFit" />
+          <View className="verify__summary">
+            <Text className="verify__title">验证教育邮箱</Text>
+            <Text className="verify__subtitle">认证后即可发布闲置、参与校内交易</Text>
           </View>
         </View>
-
-        {stage === 'email' ? (
-          <>
-            {/* ---- 未认证状态条（暖色档）。已发码换成品牌色回执条、已认证换成薄荷色成功头：
-                    三态三种色调，不再共用「白卡 + 左圆盘 + 右黄胶囊」同一骨架 ---- */}
-            <View className="verify__state">
-              <View className="verify__state-disc">
-                <Image className="verify__state-ic" src={ICONS.shieldBrand} mode="aspectFit" />
+        <View className="verify__panel">
+          <View className="verify__steps">
+            <View className={`verify__step ${stage === 'code' ? 'is-done' : 'is-on'}`}>
+              <View className="verify__step-dot">
+                <Text className="verify__step-no num">1</Text>
               </View>
-              <View className="verify__state-txt">
-                <View className="verify__state-row">
-                  <Text className="verify__state-title">未认证</Text>
-                  <Text className="verify__state-pill">待填写</Text>
-                </View>
-                <Text className="verify__state-desc">{VERIFY_INTRO_DESC}</Text>
-              </View>
+              <Text className="verify__step-tx">填邮箱</Text>
             </View>
-
-            {/* ---- 邮箱（发码后由下面的回执条接管，不再留只读行） ---- */}
-            <View className="verify__field">
-              <View className="verify__flabel">
-                <Text>教育邮箱</Text>
+            <View className={`verify__step-bar${stage === 'code' ? ' is-done' : ''}`} />
+            <View className={`verify__step ${stage === 'code' ? 'is-on' : ''}`}>
+              <View className="verify__step-dot">
+                <Text className="verify__step-no num">2</Text>
               </View>
+              <Text className="verify__step-tx">输验证码</Text>
+            </View>
+          </View>
+
+          {stage === 'email' ? (
+            <>
+              <Text className="verify__label">教育邮箱</Text>
               <View className={`verify__input${emailError ? ' is-error' : ''}`}>
-                <Image className="verify__input-ic" src={ICONS.mailFg} mode="aspectFit" />
                 <Input
                   className="verify__val"
                   type="text"
+                  aria-label="教育邮箱，输入前缀或完整地址"
                   value={email}
-                  placeholder={`yourname${CAMPUS_EMAIL_DOMAIN}`}
-                  placeholderClass="verify__ph"
+                  disabled={pending}
+                  placeholder="输入邮箱前缀"
+                  confirmType="send"
+                  onConfirm={() => void send()}
                   onInput={(event) => {
                     setEmail(event.detail.value)
                     setEmailError('')
                   }}
                 />
+                {!email.includes('@') ? (
+                  <Text className="verify__domain">{CAMPUS_EMAIL_DOMAIN}</Text>
+                ) : null}
               </View>
               {emailError ? (
-                // 行内错误行：与下面的辅助说明同一行位，出现/消失只换内容不换版式骨位
-                <View className="verify__ferr">
-                  <Image className="verify__ferr-ic" src={ICONS.warnDanger} mode="aspectFit" />
-                  <Text className="verify__ferr-tx">{emailError}</Text>
-                </View>
+                <Text className="verify__error">{emailError}</Text>
               ) : (
-                // 5 分钟与后端 `CODE_TTL_MINUTES`（apps/api/src/modules/auth/verification-store.ts，
-                // 邮件正文同源）一致；该常量未进契约，后端改了要同步这里
-                <Text className="verify__fhelp">仅支持校园教育邮箱，验证码 5 分钟内有效。</Text>
+                <Text className="verify__hint">也可以直接粘贴完整的教育邮箱地址</Text>
               )}
-
               <View
-                className={`verify__btn-main${sending ? ' is-off' : ''}`}
+                className={`verify__btn-main${pending ? ' is-off' : ''}`}
+                aria-role="button"
                 onClick={() => void send()}
               >
-                {sending ? <View className="verify__spin" /> : null}
                 <Text>{sending ? '发送中…' : '发送验证码'}</Text>
               </View>
-            </View>
-            {/* ---- 邮箱获取途径：主 CTA 下方留白里的纯文字，与上面的辅助说明同一档，
-                    不做卡片 / 按钮 / 图标容器 ---- */}
-            <View className="verify__where">
-              <Text className="verify__where-lead">教育邮箱在哪儿看</Text>
-              <Text className="verify__where-line">企业微信 → 设置 → 账号与安全</Text>
-              <Text className="verify__where-line">企业微信 → 邮件 → 收件箱</Text>
-            </View>
-          </>
-        ) : (
-          <>
-            {/* ---- 已发码：品牌色回执条突出「验证码已发到 who@…」；「改邮箱」入口仍可点，
-                    点击行为与原只读行的「修改」完全一致 ---- */}
-            <View className="verify__sent">
-              <View className="verify__sent-head">
-                <Image className="verify__sent-ic" src={ICONS.mailFg} mode="aspectFit" />
-                <Text className="verify__sent-lead">验证码已发到</Text>
-              </View>
-              <View className="verify__sent-row">
-                <Text className="verify__sent-mail num">{maskEmail(email)}</Text>
-                <Text
+            </>
+          ) : (
+            <>
+              <View className="verify__sent">
+                <View className="verify__summary">
+                  <Text className="verify__hint">验证码已发送至</Text>
+                  <Text className="verify__label">{maskEmail(email)}</Text>
+                </View>
+                <View
                   className="verify__edit"
+                  aria-role="button"
                   onClick={() => {
+                    if (pending) return
                     setStage('email')
                     setLeft(0)
+                    setCode('')
                     setCodeError('')
                   }}
                 >
-                  改邮箱
-                </Text>
+                  <Text>改邮箱</Text>
+                </View>
               </View>
-              <Text className="verify__sent-note">
-                验证码 5 分钟内有效，没收到可在下方重新发送。
-              </Text>
-            </View>
-
-            {/* ---- 验证码 6 格 ---- */}
-            {stage === 'code' ? (
-              <View className="verify__field">
-                <View className="verify__flabel">
-                  <Text>6 位验证码</Text>
-                  <Text className="verify__opt num">6 位数字</Text>
-                </View>
-
-                <View className="verify__cells">
-                  {CODE_SLOTS.map((slot) => {
-                    const ch = code[slot.index] ?? ''
-                    return (
-                      <View
-                        key={slot.id}
-                        className={`verify__cell${ch ? ' is-filled' : ''}${
-                          codeError ? ' is-bad' : ''
-                        }${slot.index === code.length && !codeError ? ' is-focus' : ''}`}
-                      >
-                        <Text className="verify__cell-tx num">{ch}</Text>
-                      </View>
-                    )
-                  })}
-                  <Input
-                    className="verify__cells-input"
-                    type="number"
-                    maxlength={CODE_LEN}
-                    value={code}
-                    onInput={(event) => {
-                      setCode(event.detail.value.replace(/\D/g, '').slice(0, CODE_LEN))
-                      setCodeError('')
-                    }}
-                  />
-                </View>
-
-                {/* 错误行紧随 6 格下方，按内容自然撑高（Owner 2026-11-07 拍板：不留常驻空白槽）。
-                单行错误约 67px、长文案会换行 —— 固定槽对两行错误本来就兜不住，索性把空白还回去 */}
-                <View className="verify__errslot">
-                  {codeError ? (
-                    <View className="verify__err">
-                      <Image className="verify__err-ic" src={ICONS.warnDanger} mode="aspectFit" />
-                      <Text className="verify__err-tx">{codeError}</Text>
+              <Text className="verify__hint">请输入 6 位数字验证码，5 分钟内有效</Text>
+              <View className="verify__cells">
+                {CODE_SLOTS.map((slot) => {
+                  const ch = code[slot.index] ?? ''
+                  return (
+                    <View
+                      key={slot.id}
+                      className={`verify__cell${ch ? ' is-filled' : ''}${
+                        codeError ? ' is-bad' : ''
+                      }${slot.index === code.length && !codeError ? ' is-focus' : ''}`}
+                    >
+                      <Text className="verify__cell-tx num">{ch}</Text>
                     </View>
-                  ) : null}
-                </View>
+                  )
+                })}
+                <Input
+                  className="verify__cells-input"
+                  type="number"
+                  aria-label="6 位验证码"
+                  disabled={pending}
+                  confirmType="done"
+                  onConfirm={() => void submit()}
+                  maxlength={CODE_LEN}
+                  value={code}
+                  onInput={(event) => {
+                    setCode(event.detail.value.replace(/\D/g, '').slice(0, CODE_LEN))
+                    setCodeError('')
+                  }}
+                />
+              </View>
 
-                {/* 稿 02 帧 `.resend` 是**两个都在**：左侧说明 + 右侧胶囊钮，倒计时期间按钮置灰
-                （`.rb.is-off`）而不是把按钮换成一行字 —— 后者会让这一行在倒计时结束时
-                左右跳一次。按钮的点击在 `send()` 里已有 `left > 0` 守卫，置灰只是外观。 */}
-                <View className="verify__resend">
-                  <Text className="verify__resend-tx num">
-                    {left > 0 ? `没收到？${left}s 后可重新发送` : '没收到？可以重新发送验证码'}
-                  </Text>
-                  <View
-                    className={`verify__resend-btn${left > 0 ? ' is-off' : ''}`}
-                    onClick={() => void send()}
-                  >
-                    <Image className="verify__resend-ic" src={ICONS.clockMuted} mode="aspectFit" />
-                    <Text>重新发送</Text>
-                  </View>
-                </View>
-
+              {codeError ? <Text className="verify__error">{codeError}</Text> : null}
+              <View className="verify__resend">
+                <Text className="verify__resend-tx">
+                  {left > 0 ? `${left} 秒后可重发` : '没收到验证码？'}
+                </Text>
                 <View
-                  className={`verify__btn-main${
-                    code.length === CODE_LEN && !submitting ? '' : ' is-off'
-                  }`}
-                  onClick={() => void submit()}
+                  className={`verify__resend-btn${left > 0 || pending ? ' is-off' : ''}`}
+                  aria-role="button"
+                  onClick={() => void send()}
                 >
-                  {submitting ? <View className="verify__spin" /> : null}
-                  <Text>{submitting ? '认证中…' : '确认认证'}</Text>
+                  <Text>{sending ? '发送中…' : '重新发送'}</Text>
                 </View>
               </View>
-            ) : null}
-          </>
-        )}
-
-        {/* 稿 01 帧把这条说明做成了居中脚注（.fnote 居中变体） */}
-        <Text className="verify__fnote">{VERIFY_FOOTNOTE}</Text>
+              <View
+                className={`verify__btn-main${pending ? ' is-off' : ''}`}
+                aria-role="button"
+                onClick={() => void submit()}
+              >
+                <Text>{submitting ? '认证中…' : '确认认证'}</Text>
+              </View>
+            </>
+          )}
+        </View>
+        <View className="verify__guide">
+          <Text className="verify__label">
+            {enteringCode ? '没找到邮件？' : '在哪里查看教育邮箱？'}
+          </Text>
+          <Text className="verify__hint">
+            {enteringCode
+              ? '在企业微信的「邮件 → 收件箱」查看，也可以检查垃圾邮件。'
+              : '打开企业微信，进入「设置 → 账号与安全」查看邮箱地址。'}
+          </Text>
+          {!enteringCode ? (
+            <Text className="verify__hint">接收验证码：企业微信 → 邮件 → 收件箱</Text>
+          ) : null}
+        </View>
+        <View className="verify__privacy-note">
+          <Image className="verify__shield" src={ICONS.shieldCheckBrand} mode="aspectFit" />
+          <Text>{VERIFY_FOOTNOTE}</Text>
+        </View>
       </View>
     </View>
   )

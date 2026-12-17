@@ -215,7 +215,7 @@ export default function Settings() {
               <Text className="st__rvalue">{verified ? '已验证' : '未验证'}</Text>
             </View>
             <Text className="st__rvalue">编辑资料</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
 
           <View
@@ -227,7 +227,7 @@ export default function Settings() {
             </View>
             <Text className="st__rlabel">教育邮箱</Text>
             <Text className="st__rvalue">{verified ? '已验证' : '去验证'}</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
 
           {/* 手机号（#204）：这里必须是原生 <Button> —— `open-type="getPhoneNumber"`
@@ -303,7 +303,7 @@ export default function Settings() {
             </View>
             <Text className="st__rlabel">微信消息提醒</Text>
             <Text className="st__rvalue">去开启</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
         </View>
 
@@ -354,7 +354,7 @@ export default function Settings() {
             </View>
             <Text className="st__rlabel">谁可以给我留言</Text>
             <Text className="st__rvalue">{commentPolicy}</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
 
           {/* 黑名单管理（#466 端上批次 / #473）：列出我拉黑的人 + 逐行解除。
@@ -367,7 +367,7 @@ export default function Settings() {
               <Image className="st__ric-ic" src={ICONS.shieldFg} mode="aspectFit" />
             </View>
             <Text className="st__rlabel">黑名单</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
         </View>
 
@@ -385,7 +385,7 @@ export default function Settings() {
               <Image className="st__ric-ic" src={ICONS.feedbackFg} mode="aspectFit" />
             </View>
             <Text className="st__rlabel">意见反馈</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
 
           <View
@@ -399,7 +399,7 @@ export default function Settings() {
             <View className="st__rvalue">
               <AppVersion />
             </View>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
 
           <View
@@ -410,7 +410,7 @@ export default function Settings() {
               <Image className="st__ric-ic" src={ICONS.docFg} mode="aspectFit" />
             </View>
             <Text className="st__rlabel">用户协议</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
 
           <View
@@ -421,7 +421,7 @@ export default function Settings() {
               <Image className="st__ric-ic" src={ICONS.docFg} mode="aspectFit" />
             </View>
             <Text className="st__rlabel">隐私政策</Text>
-            <View className="st__arrow" />
+            <Image className="st__arrow" src={ICONS.chevronRightMuted} mode="aspectFit" />
           </View>
         </View>
 

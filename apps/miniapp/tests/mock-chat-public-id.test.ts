@@ -41,12 +41,10 @@ test('演示会话与消息的公开 ID 可用于聊天页跳转和历史查找'
   expect(new Set(USERS.map((item) => mockPublicId('usr', item.id))).size).toBe(USERS.length)
 })
 
-test('演示 tx.accepted 消息正文使用规范 txn_ ID', () => {
-  const accepted = MESSAGES.filter(
-    (item) => item.type === 'SYSTEM' && item.content.includes('"tx.accepted"'),
-  )
-  expect(accepted.length).toBeGreaterThan(0)
-  for (const message of accepted) {
+test('演示交易事件使用契约支持的 JSON，tx.accepted 使用规范 txn_ ID', () => {
+  const events = MESSAGES.filter((item) => item.type === 'SYSTEM' && item.content.startsWith('{'))
+  expect(events.some((item) => item.content.includes('"tx.accepted"'))).toBe(true)
+  for (const message of events) {
     expect(transactionSystemEventSchema.safeParse(JSON.parse(message.content)).success).toBe(true)
   }
 })

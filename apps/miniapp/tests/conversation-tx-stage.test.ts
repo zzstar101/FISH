@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
+import { showHeaderAction } from '../src/pkg-social/pages/conversation/chat-layout'
 import { txStageView } from '../src/pkg-social/pages/conversation/view'
 
 /**
@@ -58,7 +59,7 @@ function input(overrides: Partial<Parameters<typeof txStageView>[0]> = {}) {
 }
 
 describe('txStageView —— ① 拍下待确认（还没有交易行）', () => {
-  test('卖家：胶囊留空（灰胶囊在说「商品被拍下，前往确认」），气泡里「确认 / 拒绝」上下两颗，金额取自提案消息', () => {
+  test('卖家：气泡里并列拒绝和接受，金额取自提案消息', () => {
     const view = txStageView(
       input({ role: 'seller', lastEvent: { type: 'tx.proposal', amountCents: 12000 } }),
     )
@@ -69,7 +70,7 @@ describe('txStageView —— ① 拍下待确认（还没有交易行）', () =>
       listingTitle: 'K380 键盘',
       coverUrl: 'https://cdn.example.com/l-1.jpg',
       amountCents: 12000,
-      detail: '等待我确认 · 商品确认后将锁定',
+      detail: '接受后将为这位买家保留商品',
       actions: [
         { label: '拒绝', variant: 'ghost', action: { kind: 'reject' } },
         { label: '确认接受', variant: 'primary', action: { kind: 'confirm', amountCents: 12000 } },
@@ -77,12 +78,24 @@ describe('txStageView —— ① 拍下待确认（还没有交易行）', () =>
     })
   })
 
+  test('商品栏不重复面交卡里已有的操作，缺少卡片时保留入口', () => {
+    const proposal = txStageView(input({ role: 'seller', lastEvent: { type: 'tx.proposal' } }))
+    expect(showHeaderAction('confirm', proposal)).toBe(false)
+    expect(showHeaderAction('reject', proposal)).toBe(false)
+    expect(showHeaderAction('confirm', null)).toBe(true)
+    expect(showHeaderAction('wait', null)).toBe(false)
+    expect(showHeaderAction('listing', null)).toBe(false)
+    expect(showHeaderAction('scan', txStageView(input({ tx: tx() })))).toBe(false)
+    expect(showHeaderAction('code', null)).toBe(true)
+    expect(showHeaderAction('retry', null)).toBe(true)
+  })
+
   test('买家：气泡只说事实，没有任何动作（拒绝是卖家侧的事）', () => {
     const view = txStageView(input({ lastEvent: { type: 'tx.proposal', amountCents: 12000 } }))
     expect(view?.capsule).toBeNull()
     expect(view?.bubble).toMatchObject({
-      title: '买家已申请面交',
-      detail: '等待卖家确认 · 商品仍在售',
+      title: '面交申请已发出',
+      detail: '等待卖家确认，商品目前仍在售',
       amountCents: 12000,
     })
     expect(view?.bubble?.actions).toEqual([])
@@ -169,15 +182,14 @@ describe('txStageView —— ③ 已接受、待面交', () => {
       input({ role: 'seller', tx: tx({ role: 'seller', status: 'PENDING_MEETUP' }) }),
     )
     const buyer = txStageView(input({ role: 'buyer', tx: tx({ status: 'PENDING_MEETUP' }) }))
-    expect(seller?.capsule).toEqual({ label: '待面交 · 商品已原子锁定', tone: 'is-warn' })
-    expect(buyer?.capsule).toEqual({ label: '待面交 · 商品已原子锁定', tone: 'is-warn' })
+    expect(seller?.capsule).toEqual({ label: '待面交 · 商品已锁定', tone: 'is-warn' })
+    expect(buyer?.capsule).toEqual({ label: '待面交 · 商品已锁定', tone: 'is-warn' })
     expect(seller?.bubble?.title).toBe('面交确认进度')
     expect(seller?.bubble?.detail).toBe('买家待确认 · 卖家待确认 · 请完成本方确认')
     expect(buyer?.bubble?.detail).toBe('买家待确认 · 卖家待确认 · 请完成本方确认')
     // 成交价取交易行（15000），不是挂价（18000）
     expect(seller?.bubble?.amountCents).toBe(15000)
     expect(seller?.bubble?.actions).toEqual([
-      { label: '查看交易', variant: 'ghost', action: { kind: 'code', transactionId: 'txn_1' } },
       { label: '打开交易码', variant: 'primary', action: { kind: 'code', transactionId: 'txn_1' } },
     ])
     expect(buyer?.bubble?.actions).toEqual([

@@ -39,12 +39,6 @@ export function parseDays(value: string): number | null {
   return Number.isSafeInteger(days) && days > 0 ? days : null
 }
 
-/**
- * 提交前的本地校验，返回**第一条**错误（页面用 toast 展示）。
- *
- * 服务端仍会独立校验（契约 + service + DB CHECK 三层），这里只是少打一次注定失败的请求。
- * 顺序刻意与页面从上到下的字段顺序一致 —— 报第一个错才符合用户视线。
- */
 export function validateRentalForm(input: {
   title: string
   description: string
@@ -53,18 +47,30 @@ export function validateRentalForm(input: {
   minDays: number | null
   maxDays: number | null
   imageCount: number
-}): string | null {
-  if (input.title.trim().length < 2) return '标题至少 2 个字'
-  if (input.description.trim().length < 1) return '请填写描述'
-  if (input.imageCount < 1) return '至少上传 1 张图片'
-  if (input.dailyPriceCents === null || input.dailyPriceCents <= 0) return '请填写正确的日租价'
-  if (input.depositCents === null) return '请填写押金（不收押金填 0）'
-  if (input.minDays === null) return '请填写最短租期'
-  if (input.maxDays === null) return '请填写最长租期'
-  if (input.minDays < RENTAL_MIN_DAYS) return `最短租期不得少于 ${RENTAL_MIN_DAYS} 天`
-  if (input.maxDays > RENTAL_MAX_DAYS) return `最长租期不得超过 ${RENTAL_MAX_DAYS} 天`
-  if (input.maxDays < input.minDays) return '最长租期不能短于最短租期'
-  return null
+}): RentalFieldErrors {
+  const errors: RentalFieldErrors = {}
+  if (input.imageCount < 1) errors.images = '至少上传 1 张图片'
+  if (input.title.trim().length < 2) errors.title = '标题至少 2 个字'
+  if (!input.description.trim()) errors.description = '请填写描述'
+  if (input.dailyPriceCents === null || input.dailyPriceCents <= 0) {
+    errors.dailyPrice = '日租价需大于 0，最多两位小数'
+  } else if (input.dailyPriceCents > 10_000_000) errors.dailyPrice = '日租价不能超过 10 万元'
+  if (input.depositCents === null) errors.deposit = '请填写押金，免押填 0'
+  else if (input.depositCents > 10_000_000) errors.deposit = '押金不能超过 10 万元'
+  return { ...errors, ...validateRentalDays(input.minDays, input.maxDays) }
+}
+
+export function validateRentalDays(minDays: number | null, maxDays: number | null) {
+  const errors: Pick<RentalFieldErrors, 'minDays' | 'maxDays'> = {}
+  if (minDays === null || minDays < RENTAL_MIN_DAYS || minDays > RENTAL_MAX_DAYS) {
+    errors.minDays = `最短租期应为 ${RENTAL_MIN_DAYS}–${RENTAL_MAX_DAYS} 天`
+  }
+  if (maxDays === null || maxDays < RENTAL_MIN_DAYS || maxDays > RENTAL_MAX_DAYS) {
+    errors.maxDays = `最长租期应为 ${RENTAL_MIN_DAYS}–${RENTAL_MAX_DAYS} 天`
+  } else if (!errors.minDays && minDays !== null && maxDays < minDays) {
+    errors.maxDays = '最长租期不能短于最短租期'
+  }
+  return errors
 }
 
 /**

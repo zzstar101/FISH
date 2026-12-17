@@ -80,8 +80,8 @@ export const TRADE_CODE_STAGE_TEXT: Record<Exclude<TradeCodeStage, 'failed' | 'd
   guest: '登录后才能核销交易码。',
   loading: '正在读取你的订单…',
   empty: '暂无可核销的订单：只有「待面交」的买入订单能用交易码核销。',
-  orders: '选一笔「待面交」的买入订单，再输入对方出示的 6 位交易码。',
-  input: '输入对方「交易码」页面上的 6 位数字。',
+  orders: '仅显示你买入的待面交订单',
+  input: '验货付款后，输入卖家的 6 位交易码。',
   // 「码已核销、确认还差一步」这句与面交页共用同一个常量（`meetup-code`）
   confirm: MEETUP_CONFIRM_HINT,
 }

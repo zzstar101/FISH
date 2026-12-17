@@ -67,7 +67,7 @@ import './index.scss'
  * `titleEm` 左对齐双色分字（#386 批次 2，Owner 拍板对齐 history，原居中 hack 已拆）。
  */
 
-/** 两档下划线 tab：关注的人 / 关注动态（稿决策②） */
+/** 两档 tab：关注的人 / 关注动态（稿决策②） */
 type FollowingTab = 'people' | 'feed'
 
 const TABS: { key: FollowingTab; label: string }[] = [
@@ -380,7 +380,7 @@ export default function Following() {
         */
         <View className="fw__emptypad">
           <EmptyState
-            icon={ICONS.userAddBrand}
+            icon="users"
             title="还没有关注的人"
             text="去别人的主页点「关注」，TA 就会出现在这里。"
             actionText="去首页看看"
