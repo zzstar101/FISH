@@ -106,6 +106,13 @@ import './index.scss'
  *   对齐后端 Draft PR #231/#240/#241；main 仍没有 Report 契约，页面按演示/如实缺口双档实现）。
  * - **不做下拉刷新**（稿的 `.refresher` 不实现）。
  */
+/** 名片卡上部底色与等级 / 信用条共用的等级色后缀：lv1–lv6，纪念卡面单列 campus。 */
+function passToneClass(pass: NonNullable<PublicUserProfile['pass']>): string {
+  return pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin
+    ? 'campus'
+    : `lv${cosmeticTier(pass.cardSkin, 'skin') ?? pass.tier}`
+}
+
 export default function UserHome() {
   const router = useRouter<{ id?: string; tab?: string }>()
   /**
@@ -916,7 +923,10 @@ export default function UserHome() {
           <View className="uhome__headblock">
             {profile ? (
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__idcard" id="uhome-idcard">
+                <View
+                  className={`uhome__idcard${profile.pass ? ` uhome__idcard--${passToneClass(profile.pass)}` : ''}`}
+                  id="uhome-idcard"
+                >
                   <View className="uhome__profile">
                     {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
                       有图就渲染真图；没有图渲统一默认头像（#618），不再拿昵称首字顶替。 */}
@@ -1033,9 +1043,7 @@ export default function UserHome() {
                     -28px` 吃掉卡片内边距贴到左 / 右 / 下三边，圆角交给卡片 `overflow:hidden`
                     裁，内部仍是「左等级 + 右信用」两端对拉。 */}
                   {profile.pass ? (
-                    <View
-                      className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
-                    >
+                    <View className={`uhome__pass uhome__pass--${passToneClass(profile.pass)}`}>
                       <View className="uhome__pass-main">
                         <Text className="uhome__pass-title">
                           LV.{profile.pass.tier}{' '}

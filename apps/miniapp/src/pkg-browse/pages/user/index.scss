@@ -74,6 +74,45 @@
   overflow: hidden;
 }
 
+/* 卡片上部底色：跟着下沿等级条的等级色走（lv1–lv6 + 纪念卡面 campus）。
+   只染上半张卡：顶部铺一层与等级条同族的淡色光晕，向下融进原来的白玻璃底；
+   文字、描边、阴影都沿用原卡，不另加色块边线。 */
+.uhome__idcard--lv1 {
+  background:
+    radial-gradient(300px 180px at 92% -20%, rgba(147, 197, 253, 0.26) 0%, transparent 70%),
+    linear-gradient(160deg, #f7fbff 0%, #edf5ff 45%, rgba(255, 255, 255, 0.72) 100%);
+}
+.uhome__idcard--lv2 {
+  background:
+    radial-gradient(300px 180px at 92% -20%, rgba(84, 245, 208, 0.24) 0%, transparent 70%),
+    linear-gradient(160deg, #f1fdff 0%, #dcf8f4 45%, rgba(255, 255, 255, 0.72) 100%);
+}
+.uhome__idcard--lv3 {
+  background:
+    radial-gradient(320px 190px at 90% -10%, rgba(56, 189, 248, 0.28) 0%, transparent 72%),
+    linear-gradient(160deg, #e8f3ff 0%, #d8eaff 46%, rgba(255, 255, 255, 0.72) 100%);
+}
+.uhome__idcard--lv4 {
+  background:
+    radial-gradient(320px 190px at 90% -10%, rgba(255, 194, 209, 0.3) 0%, transparent 72%),
+    linear-gradient(160deg, #f0e9ff 0%, #e0d5ff 46%, rgba(255, 255, 255, 0.72) 100%);
+}
+.uhome__idcard--lv5 {
+  background:
+    radial-gradient(320px 190px at 90% -10%, rgba(255, 198, 96, 0.3) 0%, transparent 72%),
+    linear-gradient(160deg, #fff5d8 0%, #ffedc0 42%, rgba(255, 255, 255, 0.72) 100%);
+}
+.uhome__idcard--lv6 {
+  background:
+    radial-gradient(320px 190px at 90% -10%, rgba(182, 164, 250, 0.3) 0%, transparent 72%),
+    linear-gradient(145deg, #eefdff 0%, #e7e3ff 50%, #fff7df 100%);
+}
+.uhome__idcard--campus {
+  background:
+    radial-gradient(320px 190px at 90% -10%, rgba(212, 152, 66, 0.2) 0%, transparent 72%),
+    linear-gradient(145deg, #fffdf2 0%, #e5fbf5 50%, #d8edff 100%);
+}
+
 .uhome__profile {
   display: flex;
   align-items: center;

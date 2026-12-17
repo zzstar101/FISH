@@ -23,8 +23,7 @@ describe('个人主页名片卡：签名入卡、本人态提示行移除', () =
 
   test('数据态：签名在 .uhome__idcard 内，位于头像行之后、等级 / 信用条之前', async () => {
     const tsx = await source('../src/pkg-browse/pages/user/index.tsx')
-    const idcardTag = '<View className="uhome__idcard" id="uhome-idcard">'
-    const dataStart = tsx.indexOf(idcardTag)
+    const dataStart = tsx.indexOf('id="uhome-idcard"')
     expect(dataStart).toBeGreaterThan(-1)
     const dataBlock = tsx.slice(
       dataStart,
@@ -34,16 +33,16 @@ describe('个人主页名片卡：签名入卡、本人态提示行移除', () =
     expect(dataBlock).toContain('className="uhome__profile"')
     const profileAt = dataBlock.indexOf('className="uhome__profile"')
     const psignAt = dataBlock.indexOf('id="uhome-psign"')
-    const passAt = dataBlock.indexOf('uhome__pass ${')
+    const passAt = dataBlock.indexOf('uhome__pass uhome__pass--${')
     expect(psignAt).toBeGreaterThan(profileAt)
     expect(passAt).toBeGreaterThan(psignAt)
   })
 
   test('骨架态：签名占位也跟到名片卡内、等级条之前', async () => {
     const tsx = await source('../src/pkg-browse/pages/user/index.tsx')
-    const idcardTag = '<View className="uhome__idcard" id="uhome-idcard">'
-    const dataStart = tsx.indexOf(idcardTag)
-    const skelStart = tsx.indexOf(idcardTag, dataStart + idcardTag.length)
+    const idcardId = 'id="uhome-idcard"'
+    const dataStart = tsx.indexOf(idcardId)
+    const skelStart = tsx.indexOf(idcardId, dataStart + idcardId.length)
     expect(skelStart).toBeGreaterThan(dataStart)
     const skelBlock = tsx.slice(
       skelStart,
@@ -66,5 +65,15 @@ describe('个人主页名片卡：签名入卡、本人态提示行移除', () =
     expect(measureBlock).not.toContain('#uhome-selfnote')
     // 签名收窄进卡内后，一行可容纳字数要随宽度重算
     expect(tsx).toContain('const SIGN_CHARS_PER_LINE = 22')
+  })
+
+  test('名片卡上部底色与下沿等级条共用同一套等级 / 卡面 tone 类', async () => {
+    const tsx = await source('../src/pkg-browse/pages/user/index.tsx')
+    const scss = await source('../src/pkg-browse/pages/user/index.scss')
+    expect(tsx).toMatch(/uhome__idcard--\$\{passToneClass\(profile\.pass\)\}/)
+    expect(tsx).toMatch(/uhome__pass uhome__pass--\$\{passToneClass\(profile\.pass\)\}/)
+    for (const tone of ['lv1', 'lv2', 'lv3', 'lv4', 'lv5', 'lv6', 'campus']) {
+      expect(scss).toContain(`.uhome__idcard--${tone} {`)
+    }
   })
 })
