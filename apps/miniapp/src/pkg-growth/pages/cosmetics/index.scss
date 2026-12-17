@@ -1,5 +1,6 @@
 // 通行证与「我的」共用本地卡面样式，装扮目录只在成长分包加载。
 @use "../../../components/campus-pass-card/index";
+@use "@/styles/mixins" as *;
 
 .wardrobe {
   background:
@@ -29,33 +30,12 @@
 }
 
 .wardrobe__tabs {
-  display: flex;
-  border-bottom: 2px solid var(--border);
+  @include segment-track;
 }
 
 .wardrobe__tab {
-  position: relative;
-  flex: 1;
-  text-align: center;
-  color: var(--muted-2);
-  line-height: 88px;
-  font-size: var(--fs-lg);
-}
-
-.wardrobe__tab.is-active {
-  color: var(--brand);
-  font-weight: 700;
-}
-
-.wardrobe__tab.is-active::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 30%;
-  right: 30%;
-  height: 6px;
-  border-radius: 8px;
-  background: var(--brand);
+  @include segment-item(".is-active");
+  font-size: var(--fs-lead);
 }
 
 .wardrobe__section {

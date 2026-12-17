@@ -6,9 +6,9 @@
  *
  * 底部自下而上三行（都从安全区起算，不按取景几何写死）：
  * 1. tab 行（`components/scan-tabs`，bottom 16px + safe-area，行高 88px）；
- * 2. 操作行（bottom 128px + safe-area）：扫一扫 = 相册 · 空 · 输入 6 位码（条件）；
+ * 2. 操作行（bottom 128px + safe-area）：扫一扫 = 相册 · 输入交易码；
  *    拍图搜 = 相册 · 快门 · 聊天记录；
- * 3. 一行提示（bottom 312px + safe-area，压在操作行之上）。
+ * 3. 提示（bottom 332px + safe-area，压在操作行之上）。
  */
 
 .scanpage {
@@ -88,10 +88,6 @@
 }
 
 .scanpage__back-chevron {
-  border-left-style: solid;
-  border-left-color: var(--surface);
-  border-bottom-style: solid;
-  border-bottom-color: var(--surface);
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
 }
 
@@ -101,17 +97,20 @@
   position: absolute;
   left: 48px;
   right: 48px;
-  bottom: calc(312px + env(safe-area-inset-bottom));
+  bottom: calc(332px + env(safe-area-inset-bottom));
   z-index: 4;
-  text-align: center;
-  font-size: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  font-weight: 600;
+  font-size: 36px;
   color: var(--surface);
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
 /* ------------------------------------------------------------ 操作行 */
 
-/** 三等分：左 · 中 · 右（扫一扫的中间与条件缺省的右侧是占位） */
 .scanpage__actions {
   position: absolute;
   left: 0;
@@ -123,13 +122,18 @@
   padding: 0 40px;
 }
 
-.scanpage__act,
-.scanpage__act-slot {
-  flex: 1;
-  min-width: 0;
+.scanpage__warning {
+  padding: 10px 24px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.48);
+  color: var(--surface);
+  font-size: var(--fs-sm);
+  font-weight: 400;
 }
 
 .scanpage__act {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -154,6 +158,31 @@
   color: var(--surface);
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
   white-space: nowrap;
+}
+
+.scanpage__actions--trade {
+  gap: 24px;
+  padding: 0 68px;
+
+  .scanpage__act {
+    flex-direction: row;
+    justify-content: center;
+    min-height: 96px;
+    background: rgba(50, 56, 68, 0.78);
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    border-radius: var(--r-pill);
+    box-sizing: border-box;
+  }
+
+  .scanpage__act-ic {
+    width: 40px;
+    height: 40px;
+  }
+
+  .scanpage__act-label {
+    font-size: 28px;
+    font-weight: 600;
+  }
 }
 
 .scanpage__shutter-core {
@@ -196,6 +225,7 @@
   top: 0;
   bottom: 0;
   z-index: 50;
+  background: rgba(0, 0, 0, 0.55);
 }
 
 .scanpage__sheet {
@@ -207,7 +237,7 @@
   background: var(--surface);
   border-radius: var(--r-hero) var(--r-hero) 0 0;
   box-shadow: var(--shadow-sheet);
-  padding: 20px 40px calc(52px + env(safe-area-inset-bottom));
+  padding: 20px 32px calc(36px + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 
@@ -221,8 +251,8 @@
 
 .scanpage__sheet-title {
   display: block;
-  margin-top: 32px;
-  font-size: var(--fs-h3);
+  margin-top: 24px;
+  font-size: 34px;
   font-weight: 600;
   text-align: center;
   color: var(--fg);
@@ -243,7 +273,7 @@
   justify-content: center;
   height: var(--btn-h-lg);
   padding: 0 var(--btn-px-lg);
-  margin-top: 40px;
+  margin-top: 26px;
   border-radius: var(--r-pill);
   background: var(--grad-brand);
   color: var(--surface);
@@ -251,9 +281,9 @@
   font-weight: 600;
 }
 
-/* 禁用态（交易码没输满）：只减透明度，不换一套配色 */
 .scanpage__sheet-btn.is-disabled {
-  opacity: 0.45;
+  background: var(--bg);
+  color: var(--muted);
 }
 
 /* -------------------------------------------- 输入交易码浮层（#674） */
@@ -274,7 +304,7 @@
   align-items: center;
   gap: 16px;
   padding: 26px 0;
-  border-bottom: 1px solid var(--accent-weak);
+  border-bottom: 1px solid var(--border);
 
   &:last-child {
     border-bottom: 0;
@@ -293,6 +323,7 @@
 .scanpage__code-row-title {
   display: block;
   font-size: var(--fs-body);
+  font-weight: 600;
   color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
@@ -302,73 +333,66 @@
 .scanpage__code-row-sub {
   display: block;
   margin-top: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--fs-xs);
   color: var(--muted-2);
 }
 
 .scanpage__code-row-chevron {
-  width: 18px;
-  height: 18px;
-  border-right: 3px solid var(--muted);
-  border-top: 3px solid var(--muted);
-  transform: rotate(45deg);
+  width: 28px;
+  height: 28px;
+  flex: none;
 }
 
 /* 输码屏顶上的「本单摘要」：让人再确认一次核销的是哪一笔 */
 .scanpage__code-picked {
-  margin-top: 24px;
-  padding: 20px 24px;
-  border-radius: var(--r-card);
-  background: var(--accent-weak);
-}
-
-.scanpage__code-picked-title {
-  display: block;
-  font-size: var(--fs-body);
-  font-weight: 600;
-  color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.scanpage__code-picked-sub {
-  display: block;
-  margin-top: 8px;
-  font-size: var(--fs-xs);
-  color: var(--muted-2);
-}
-
-/* 6 个格子 + 压在上面的透明原生输入框（键盘、粘贴都交给它） */
-.scanpage__code-cells {
-  position: relative;
   display: flex;
   gap: 16px;
-  margin-top: 32px;
-}
-
-.scanpage__code-cell {
-  flex: 1;
-  height: 96px;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  border: 2px solid var(--accent-mid);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--fg);
+  margin: 32px 0 26px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--bg);
 }
 
-.scanpage__code-input {
+.scanpage__close {
   position: absolute;
-  left: 0;
-  top: 0;
+  right: 8px;
+  top: 28px;
+  width: 88px;
+  height: 88px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.scanpage__close-icon {
+  width: 36px;
+  height: 36px;
+}
+
+.scanpage__thumb {
+  width: 106px;
+  height: 106px;
+  border-radius: 16px;
+  flex: none;
+  background: var(--grad-ph);
+  overflow: hidden;
+}
+
+.scanpage__picture {
   width: 100%;
-  height: 96px;
-  opacity: 0;
+  height: 100%;
+}
+
+.scanpage__price {
+  color: var(--price-hot);
+  font-size: 32px;
+  font-weight: 700;
+  max-width: 36%;
+  word-break: break-all;
 }
 
 /* 行内错误：格式校验与核销失败共用一处 */
@@ -386,7 +410,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 28px;
+  min-height: 88px;
   font-size: var(--fs-sm);
   color: var(--muted-2);
 }

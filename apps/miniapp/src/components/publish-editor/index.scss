@@ -1,0 +1,131 @@
+@use "@/styles/mixins" as *;
+
+.publish-editor__title,
+.publish-editor__meta {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.publish-editor__title {
+  border-bottom: 2px solid var(--border);
+
+  &:focus-within {
+    border-color: var(--brand);
+  }
+
+  &.is-err {
+    border-color: var(--danger);
+  }
+}
+
+.publish-editor__input,
+.publish-editor__description {
+  box-sizing: border-box;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--fg);
+  width: 100%;
+
+  &::placeholder {
+    color: var(--muted);
+  }
+}
+
+.publish-editor__input {
+  flex: 1;
+  min-width: 0;
+  height: var(--btn-h-md);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.publish-editor__description {
+  display: block;
+  height: 164px;
+  padding-top: 18px;
+  font-size: var(--fs-lead);
+  line-height: 1.6;
+}
+
+.publish-editor__meta {
+  margin-top: 8px;
+}
+
+.publish-editor__count {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.publish-editor__error {
+  display: block;
+  color: var(--danger-ink);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.publish-editor__ai {
+  flex: none;
+  background: var(--accent-weak);
+  color: var(--brand-deep);
+  font-size: var(--fs-2xs);
+  border-radius: var(--r-pill);
+  padding: 4px 12px;
+}
+
+.publish-photo {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+
+  &:active {
+    opacity: 0.75;
+  }
+}
+
+.publish-photo--empty {
+  grid-column: 1 / -1;
+}
+
+.publish-photo__tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 140px;
+  gap: 8px;
+  box-sizing: border-box;
+  border-radius: 24px;
+  background: var(--accent-weak);
+  color: var(--brand-deep);
+  font-weight: 600;
+  font-size: var(--fs-xs);
+}
+
+.publish-photo--empty .publish-photo__tile {
+  flex: 0 0 148px;
+}
+
+.publish-photo__icon {
+  width: 48px;
+  height: 48px;
+}
+
+.publish-photo__tips {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.publish-photo__title {
+  color: var(--fg);
+  font-size: var(--fs-lead);
+  font-weight: 600;
+}

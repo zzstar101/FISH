@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
+import { EMPTY_ICONS } from '@/assets/page-illustrations/empty'
 import UserAvatar from '@/components/user-avatar'
 import { useAuth } from '@/features/auth/store'
 import {
@@ -250,7 +251,7 @@ export default function InvitePage() {
     if (records.length === 0) {
       return (
         <View className="invite-records__state">
-          <Image className="invite-records__empty-icon" src={ICONS.userAddBrand} mode="aspectFit" />
+          <Image className="invite-records__empty-icon" src={EMPTY_ICONS.users} mode="aspectFit" />
           <Text className="invite-records__state-title">还没有同学接受邀请</Text>
           <Text className="invite-records__state-text">
             把通行证分享给同校同学，第一张就会出现在这里。

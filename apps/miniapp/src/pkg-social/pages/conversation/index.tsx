@@ -74,8 +74,9 @@ import {
 } from '@/lib/privacy'
 import { isApiError } from '@/lib/request'
 import { sessionCookieHeader, sessionEpoch } from '@/lib/session'
-import { clockTime, dayLabelOf } from '@/lib/time'
+import { dayLabelOf } from '@/lib/time'
 import { randomUuidV4 } from '@/lib/uuid'
+import { quickReplies, showHeaderAction, timelineRows } from './chat-layout'
 import MeetupTicketCard from './meetup-ticket-card'
 import {
   applyMediaRecalled,
@@ -206,9 +207,9 @@ import './index.scss'
  * `Taro.chooseMedia` 的 `sourceType` 决定，对发送流程没有区别）；商品卡是另一件事。
  */
 const PANEL_TILES = [
-  { key: 'image', label: '图片', icon: ICONS.imageMuted },
+  { key: 'image', label: '相册', icon: ICONS.imageMuted },
   { key: 'camera', label: '拍照', icon: ICONS.cameraMuted },
-  { key: 'product', label: '商品', icon: ICONS.cartFg },
+  { key: 'product', label: '发商品', icon: ICONS.cartFg },
 ] as const
 
 /**
@@ -841,31 +842,6 @@ export default function Conversation() {
 
   const metrics = useMemo(() => readNavMetrics(), [])
   const backGeo = backButtonGeometry(metrics.capsuleHeight)
-
-  /**
-   * 裸箭头（稿 `.mp-back`，无圆底；形态按 2026-10-02 拍板保留）：箭头是唯一视觉
-   * 主体，比例沿用原 60px 热区配 24px 箭头的 0.4，随「热区 = 胶囊高」等比缩放。
-   */
-  const bareChevronStyle = useMemo(() => {
-    const chevron = Math.round(backGeo.size * 0.4)
-    return {
-      width: `${chevron}px`,
-      height: `${chevron}px`,
-      borderLeftWidth: `${Math.max(2, Math.round(backGeo.size * (5 / 60)))}px`,
-      borderBottomWidth: `${Math.max(2, Math.round(backGeo.size * (5 / 60)))}px`,
-      borderRadius: '1px',
-      transform: `translateX(${Math.round((chevron / 6) * 2) / 2}px) rotate(45deg)`,
-    }
-  }, [backGeo.size])
-
-  /** 标题可用宽度：两侧都按胶囊避让宽收（返回钮比胶囊窄，对称约束天然覆盖） */
-  const titleMaxWidth = useMemo(() => {
-    try {
-      return Taro.getWindowInfo().windowWidth - metrics.capsuleInset * 2
-    } catch {
-      return 163
-    }
-  }, [metrics])
 
   /**
    * 详情 + 首屏历史一起加载。两者共用一个代次：任何一个重试都作废在途的那一批，
@@ -1765,6 +1741,8 @@ export default function Conversation() {
    * 此时允许发送会变成「POST 真的落库了、界面上却什么都不出现」，用户等不到任何反馈。
    */
   const canSend = convState === 'ok' && msgState === 'ok'
+  const suggestReply =
+    canSend && !panelOpen && !voiceMode && !replyTarget && !inputValue && keyboardHeight === 0
 
   /**
    * 用户自己发出内容：重新进入「跟随最新」，把消息流带回底部（#633）。
@@ -3234,6 +3212,7 @@ export default function Conversation() {
     ],
     [messages, media, pending, pendingMedia],
   )
+  const rows = useMemo(() => timelineRows(entries, me?.id), [entries, me?.id])
 
   /**
    * 消息流里最后一条 `tx.accepted` 带的交易 id：交易接口失败时的兜底入口。
@@ -3822,7 +3801,7 @@ export default function Conversation() {
     return () => {
       measuring = false
     }
-  }, [keyboardHeight, panelOpen, voiceMode, inputRowPx, recording])
+  }, [keyboardHeight, panelOpen, voiceMode, inputRowPx, recording, suggestReply])
 
   /**
    * 记住用户是不是贴着底部。滚动事件很密，所以这里**不能**裸 `setState`：`stickBottomRef`
@@ -3918,20 +3897,19 @@ export default function Conversation() {
    * 本页每 `DETAIL_POLL_MS` 重拉一次详情，所以「对方断线」会在一跳内翻成离线文案。
    */
   const counterpartPresence = presenceView(conversation.counterpartPresence, now)
-  /**
-   * 日期分隔条看**已加载的第一条**（分页后它会跟着变早），没有消息时退回会话的最后活跃时间。
-   *
-   * 第一条可能是文本也可能是媒体（两条流已合成），所以按 `kind` 取各自的 `createdAt`；
-   * 本地待发条目没有服务端时间戳，不计入（它们必然最新，不影响「最早一条」）。
-   */
-  const firstEntry = entries.length > 0 ? entries[0] : undefined
-  const firstCreatedAt =
-    firstEntry?.kind === 'message'
-      ? firstEntry.message.createdAt
-      : firstEntry?.kind === 'media'
-        ? firstEntry.media.createdAt
-        : conversation.lastMessageAt
-  const dayLabel = dayLabelOf(firstCreatedAt, now)
+  const renderRecall = (id: string, mine: boolean) => (
+    <View key={id} id={`e-${id}`} className="conv__sys">
+      <Text className="conv__sys-tx">{mine ? '你' : '对方'}撤回了一条消息</Text>
+    </View>
+  )
+
+  const renderReceipt = (review: string | null, read: string | null) => {
+    const label = review ?? read
+    if (!label) return null
+    return (
+      <Text className={`conv__rd${review || read === '未读' ? ' is-unread' : ''}`}>{label}</Text>
+    )
+  }
 
   /**
    * 30pt 圆头像：有真实 avatarUrl 就渲真图，没有就是统一默认头像（#618，双方同一张）。
@@ -4018,7 +3996,7 @@ export default function Conversation() {
       <View
         key={message.id}
         id={`e-${message.id}`}
-        className="conv__sys"
+        className={`conv__sys${historicalTxId || noIdHint ? ' is-link' : ''}`}
         onClick={
           historicalTxId ? () => openMeetup(historicalTxId) : noIdHint ? goOrders : undefined
         }
@@ -4054,15 +4032,7 @@ export default function Conversation() {
       >
         {renderAvatar(mine)}
         <View className="conv__col">
-          {message.recalledAt !== null ? (
-            // 已撤回的商品卡也必须翻碑（#518）：服务端撤回后仍保留 listing 投射，
-            // 不能按 card 是否为空来判断。
-            <View className="conv__recalled">
-              <Text className="conv__recalled-tx">
-                {mine ? '你撤回了一条消息' : '对方撤回了一条消息'}
-              </Text>
-            </View>
-          ) : card ? (
+          {card ? (
             <View
               className={`conv__lcard${recallingId === message.id ? ' is-busy' : ''}`}
               onTouchStart={resetBubbleTapGuard}
@@ -4111,7 +4081,6 @@ export default function Conversation() {
               <Text className="conv__bubble-tx">[商品]</Text>
             </View>
           )}
-          <Text className="conv__time num">{clockTime(message.createdAt)}</Text>
         </View>
       </View>
     )
@@ -4174,6 +4143,9 @@ export default function Conversation() {
 
   /** 卖家提案态的次要动作（`拒绝`）；没有次要动作时那颗钮整颗不渲染 */
   const secondaryTxBar = txBar.secondary ?? null
+  const phrases = suggestReply
+    ? quickReplies(conversation, txBar.action.kind, Boolean(lastTxEvent || txLoad.tx))
+    : []
 
   /**
    * 消息流末尾的交易进度块（#613）：胶囊 + 气泡。
@@ -4186,17 +4158,18 @@ export default function Conversation() {
    * （或一条还没落表的提案）时才知道该画哪一档，没有交易行就整块不渲染 —— 避免画一张
    * 猜出来的卡片。失败 / 无关 / 提案已被现实覆盖时同样返回 `null`，不重复喊话。
    */
-  const txStage = rentalConversation
-    ? null
-    : txStageView({
-        role: conversation.role,
-        listingStatus: listing.status,
-        listing: { title: listing.title, coverUrl: listing.coverUrl },
-        tx: txFailed ? cachedTx : txLoad.tx,
-        lastEvent: lastTxEvent,
-        reviewed,
-        failed: txFailed,
-      })
+  const txStage =
+    rentalConversation || msgState !== 'ok'
+      ? null
+      : txStageView({
+          role: conversation.role,
+          listingStatus: listing.status,
+          listing: { title: listing.title, coverUrl: listing.coverUrl },
+          tx: txFailed ? cachedTx : txLoad.tx,
+          lastEvent: lastTxEvent,
+          reviewed,
+          failed: txFailed,
+        })
 
   /**
    * 顶部状态条动作区的分发：主钮传 `txBar.action`（默认取它），次要钮（`拒绝`）显式传入
@@ -4230,7 +4203,6 @@ export default function Conversation() {
   return (
     <View className="conv">
       {/*
-        渐变圆角头（稿子 .chathead）：导航条 + 商品摘要条都在里面，不随消息滚动。
         状态栏高度用内联 px（设备相关，不走 rpx），导航行高 88rpx 与商品详情页一致。
 
         导航行与状态栏带落在「+」面板遮罩**之上**（遮罩顶边 = 导航行底边，返回钮不能被
@@ -4248,31 +4220,18 @@ export default function Conversation() {
         <View
           className="conv__navrow"
           style={{
+            paddingRight: `${metrics.capsuleInset}px`,
             height: `${metrics.totalHeight - metrics.statusBarHeight}px`,
             paddingBottom: `${metrics.totalHeight - metrics.statusBarHeight - metrics.contentHeight}px`,
           }}
         >
           <View className="conv__back" style={backGeo.btnStyle} onClick={handleBack}>
-            <View className="conv__chevron" style={bareChevronStyle} />
+            <Image src={ICONS.backFg} style={backGeo.chevronStyle} mode="aspectFit" />
           </View>
-          {/*
-            标题框与返回钮同段：bottom 收掉行高的「补下方」部分，让标题也在胶囊
-            那一段（contentHeight）里居中 —— 否则标题中心比胶囊低 2px（整 44pt 行
-            的中心 ≠ 胶囊段中心）。
-          */}
-          <View
-            className="conv__title"
-            style={{
-              bottom: `${metrics.totalHeight - metrics.statusBarHeight - metrics.contentHeight}px`,
-            }}
-          >
-            <View className="conv__title-in" style={{ maxWidth: `${titleMaxWidth}px` }}>
-              {/* 顶部昵称与对方头像同一入口（#517）；自己头像走上方的 openSelfProfile */}
-              <Text className="conv__title-nm" onClick={openCounterpart}>
-                {counterpart.nickname}
-              </Text>
-              {/* 在线态（#359 第五点）：顶部栏用户名隔壁。绿点 + 文案；离线时说
-                  「多久没上线」（`12 分钟前活跃`），拿不到在线态时整块不渲染。 */}
+          <View className="conv__title" onClick={openCounterpart} aria-role="button">
+            <UserAvatar className="conv__title-avatar" src={counterpart.avatarUrl} />
+            <View className="conv__title-in">
+              <Text className="conv__title-nm">{counterpart.nickname}</Text>
               {counterpartPresence ? (
                 <View className={`conv__presence${counterpartPresence.online ? ' is-online' : ''}`}>
                   <View className="conv__presence-dot" />
@@ -4284,7 +4243,7 @@ export default function Conversation() {
         </View>
 
         {/* 商品交易状态条（#551）：不是白卡 —— 没有 surface 底、没有描边、没有卡片阴影，
-            直接坐在渐变头上；只留图 / 名 / 价 / 状态，右侧动作区随交易状态换。
+            只留图 / 名 / 价 / 状态，右侧动作区随交易状态换。
             点整条进商品详情，动作钮自己 stopPropagation。 */}
         <View className={`conv__pbar ${txBar.tone}`} onClick={openListing}>
           <View className="conv__pbar-thumb">
@@ -4296,22 +4255,21 @@ export default function Conversation() {
           </View>
           <View className="conv__pbar-main">
             <Text className="conv__pbar-title">{listing.title}</Text>
-            <Text className="conv__pbar-meta num">
-              {'¥'}
-              <Text className="conv__pbar-price">{formatAmount(listing.priceCents)}</Text>
-              {rentalConversation ? ' / 天' : ''}
-              <Text className="conv__pbar-status">{` · ${txBar.status}`}</Text>
-            </Text>
+            <View className="conv__pbar-meta">
+              <Text className="conv__pbar-price">
+                {`¥${formatAmount(listing.priceCents)}${rentalConversation ? '/天' : ''}`}
+              </Text>
+              <Text className="conv__pbar-status">{txBar.status}</Text>
+            </View>
           </View>
-          {txBar.action.kind === 'wait' ? null : (
+          {!showHeaderAction(txBar.action.kind, txStage) ? (
+            <Image className="conv__pbar-caret" src={ICONS.chevronRightMuted} mode="aspectFit" />
+          ) : (
             <View className="conv__pbar-acts">
-              {/*
-                卖家提案态并排两颗：`拒绝` 在前（次要，描边药丸），`待确认` 在后（主操作）。
-                买家没有拒绝入口 —— 提案由买家发起，撤回不在本 Issue 范围。
-              */}
               {secondaryTxBar ? (
                 <View
                   className="conv__pbar-act conv__pbar-act--ghost"
+                  aria-role="button"
                   onClick={(event: { stopPropagation: () => void }) =>
                     runTxBarAction(event, secondaryTxBar.action)
                   }
@@ -4319,7 +4277,7 @@ export default function Conversation() {
                   <Text>{secondaryTxBar.label}</Text>
                 </View>
               ) : null}
-              <View className="conv__pbar-act" onClick={runTxBarAction}>
+              <View className="conv__pbar-act" aria-role="button" onClick={runTxBarAction}>
                 <Text>{txBar.label}</Text>
               </View>
             </View>
@@ -4366,10 +4324,6 @@ export default function Conversation() {
             </View>
           ) : null}
 
-          <View className="conv__daysep">
-            <Text className="conv__daysep-tx num">{dayLabel}</Text>
-          </View>
-
           {msgState === 'loading' ? (
             <View className="conv__empty">
               <Text className="conv__empty-title">正在加载消息…</Text>
@@ -4379,7 +4333,14 @@ export default function Conversation() {
             <LoadError title="消息加载失败" text="检查网络后重试" onRetry={() => load()} />
           ) : (
             <>
-              {entries.map((entry) => {
+              {rows.map((entry) => {
+                if (entry.kind === 'time') {
+                  return (
+                    <View key={entry.keyId} className="conv__daysep">
+                      <Text className="conv__daysep-tx">{dayLabelOf(entry.createdAt, now)}</Text>
+                    </View>
+                  )
+                }
                 if (entry.kind === 'pending') {
                   const failed = entry.pending.status === 'failed'
                   return (
@@ -4417,8 +4378,7 @@ export default function Conversation() {
                 if (entry.kind === 'media') {
                   const item = entry.media
                   const mine = item.senderId === me?.id
-                  // 接收者兜底（#694 M4）：待审 / 被拒的媒体整行不画，连可播地址都不给。
-                  if (!mine && item.visibility !== 'DELIVERED') return null
+                  if (item.recalledAt !== null) return renderRecall(entry.keyId, mine)
                   /**
                    * 媒体消息的逐条读位（2026-11-10 Owner：「图片已读也没有信息」）——
                    * 原先只有文本气泡那条分支渲染 `.conv__rd`，图片 / 语音行只有时间戳，
@@ -4432,36 +4392,6 @@ export default function Conversation() {
                     createdAt: item.createdAt,
                     counterpartLastReadAt: conversation.counterpartLastReadAt,
                   })
-                  /**
-                   * 撤回碑（#359 3c 审查回合二的媒体侧补齐）：服务端撤回后下发的媒体 DTO
-                   * `url` 为空、尺寸/时长全 null（`media-service.ts` 的 `dto`），照常渲染会
-                   * 画出一张永远转圈的空图 / 时长兜底成 `1″` 的语音气泡。
-                   *
-                   * 这块**不渲染读位是有意为之**，不是漏接线：撤回碑没有可读性语义 ——
-                   * 正文已由服务端清空，「对方读到没读到」对一条已撤销的碑没有意义。
-                   * 文本分支撤回后仍然渲染读位，那是既有行为，不属于本次读位统一的范围，
-                   * 不要在这里顺手「对齐」成两套一致。判据见
-                   * `tests/conversation-media-read-marker-wiring.test.ts`。
-                   */
-                  if (item.recalledAt !== null) {
-                    return (
-                      <View
-                        key={entry.keyId}
-                        id={`e-${entry.keyId}`}
-                        className={`conv__row${mine ? ' is-mine' : ''}`}
-                      >
-                        {renderAvatar(mine)}
-                        <View className="conv__col">
-                          <View className="conv__recalled">
-                            <Text className="conv__recalled-tx">
-                              {mine ? '你撤回了一条消息' : '对方撤回了一条消息'}
-                            </Text>
-                          </View>
-                          <Text className="conv__time num">{clockTime(item.createdAt)}</Text>
-                        </View>
-                      </View>
-                    )
-                  }
                   // 图片必须用本地临时文件渲染：契约里的 url 是 Web 形态（带 /api 前缀），
                   // 小程序没有同源代理、<Image> 也带不了 Cookie（见 media-api.ts）
                   const local = item.kind === 'IMAGE' ? localPaths.get(item.mediaId) : undefined
@@ -4504,19 +4434,8 @@ export default function Conversation() {
                             </View>
                           </View>
                         )}
-                        <Text className="conv__time num">
-                          {clockTime(item.createdAt)}
-                          {mediaReviewLabel !== null ? (
-                            <Text className="conv__rd is-unread">{` · ${mediaReviewLabel}`}</Text>
-                          ) : mediaReadLabel ? (
-                            <Text
-                              className={`conv__rd${mediaReadLabel === '未读' ? ' is-unread' : ''}`}
-                            >
-                              {` · ${mediaReadLabel}`}
-                            </Text>
-                          ) : null}
-                        </Text>
                       </View>
+                      {renderReceipt(mediaReviewLabel, mediaReadLabel)}
                     </View>
                   )
                 }
@@ -4577,14 +4496,10 @@ export default function Conversation() {
 
                 const message = entry.message
                 if (message.type === 'SYSTEM') return renderSystem(message)
+                const mine = message.senderId === me?.id
+                if (message.recalledAt !== null) return renderRecall(entry.keyId, mine)
                 if (message.type === 'LISTING') return renderListing(message)
 
-                const mine = message.senderId === me?.id
-                /*
-                  接收者不该看到待审 / 被拒内容（#694 M4）：服务端已按 `DELIVERED` 过滤，
-                  这里只是最后一道兜底（实时迟到帧 / 旧状态残留），宁可整行不画。
-                */
-                if (!mine && message.visibility !== 'DELIVERED') return null
                 /**
                  * 逐条读位（#359 四）：只对我发出的消息判，对方发来的为 null 不渲染。
                  * 读位来自详情的 `counterpartLastReadAt`，所以它随 `load` 一起刷新。
@@ -4594,15 +4509,7 @@ export default function Conversation() {
                   createdAt: message.createdAt,
                   counterpartLastReadAt: conversation.counterpartLastReadAt,
                 })
-                /** 撤回碑（#359 3c）：双方一致、刷新后一致 —— 正文已由服务端清空 */
-                const recalled = message.recalledAt !== null
-                /**
-                 * 审核态（#694 M4）：待审 / 被拒只对发送者可见，且不参与读位展示。
-                 * **撤回碑不挂审核标签** —— `conv__time` 在撤回分支外仍会渲染，若不在这里
-                 * 置空，一条「未通过审核」后被撤回的消息会显示成「撤回了一条消息 · 未通过
-                 * 审核」，像是撤回又触发了一次审核。
-                 */
-                const reviewLabel = reviewStatusLabel(message.visibility, mine, recalled)
+                const reviewLabel = reviewStatusLabel(message.visibility, mine)
                 return (
                   <View
                     key={message.id}
@@ -4611,47 +4518,30 @@ export default function Conversation() {
                   >
                     {renderAvatar(mine)}
                     <View className="conv__col">
-                      {recalled ? (
-                        <View className="conv__recalled">
-                          <Text className="conv__recalled-tx">
-                            {mine ? '你撤回了一条消息' : '对方撤回了一条消息'}
-                          </Text>
-                        </View>
-                      ) : (
-                        <View
-                          className={`conv__bubble${mine ? ' is-mine' : ''}${
-                            recallingId === message.id ? ' is-busy' : ''
-                          }`}
-                          onTouchStart={resetBubbleTapGuard}
-                          onLongPress={() => void onLongPressMessage(message)}
-                        >
-                          {/* 摘引（#359 3c）：点它定位到被引用的原消息；长按菜单后的
+                      <View
+                        className={`conv__bubble${mine ? ' is-mine' : ''}${
+                          recallingId === message.id ? ' is-busy' : ''
+                        }`}
+                        onTouchStart={resetBubbleTapGuard}
+                        onLongPress={() => void onLongPressMessage(message)}
+                      >
+                        {/* 摘引（#359 3c）：点它定位到被引用的原消息；长按菜单后的
                               补发 tap 由守卫吞掉，避免撤回反馈被意外跳转盖掉（#518） */}
-                          {message.replyTo ? (
-                            <View
-                              className={`conv__quote${mine ? ' is-mine' : ''}`}
-                              onClick={() => {
-                                if (consumeBubbleTap()) return
-                                locateMessage(message.replyTo?.id ?? '')
-                              }}
-                            >
-                              <Text className="conv__quote-tx">{message.replyTo.excerpt}</Text>
-                            </View>
-                          ) : null}
-                          <Text className="conv__bubble-tx">{message.content}</Text>
-                        </View>
-                      )}
-                      <Text className="conv__time num">
-                        {clockTime(message.createdAt)}
-                        {reviewLabel !== null ? (
-                          <Text className="conv__rd is-unread">{` · ${reviewLabel}`}</Text>
-                        ) : readLabel ? (
-                          <Text className={`conv__rd${readLabel === '未读' ? ' is-unread' : ''}`}>
-                            {` · ${readLabel}`}
-                          </Text>
+                        {message.replyTo ? (
+                          <View
+                            className={`conv__quote${mine ? ' is-mine' : ''}`}
+                            onClick={() => {
+                              if (consumeBubbleTap()) return
+                              locateMessage(message.replyTo?.id ?? '')
+                            }}
+                          >
+                            <Text className="conv__quote-tx">{message.replyTo.excerpt}</Text>
+                          </View>
                         ) : null}
-                      </Text>
+                        <Text className="conv__bubble-tx">{message.content}</Text>
+                      </View>
                     </View>
+                    {renderReceipt(reviewLabel, readLabel)}
                   </View>
                 )
               })}
@@ -4679,7 +4569,7 @@ export default function Conversation() {
               ) : null}
 
               {/* 有进度块时不再画「还没有消息」空态：两句话互相矛盾 */}
-              {entries.length === 0 && txStage === null ? (
+              {rows.length === 0 && txStage === null ? (
                 <View className="conv__empty">
                   <Text className="conv__empty-title">还没有消息</Text>
                   <Text className="conv__empty-text">在下面打个招呼吧</Text>
@@ -4720,8 +4610,27 @@ export default function Conversation() {
           </View>
         ) : (
           <View className="conv__bar" style={bottomReserve.bar}>
-            {/* 录音反馈面板（#535）：计时与波形在子组件内部，消息流不随秒数重渲染 */}
             {recording ? <VoiceRecordPanel cancelArmed={cancelArmed} /> : null}
+            {phrases.length > 0 ? (
+              <View className="conv__quick">
+                {phrases.map((phrase) => (
+                  <View
+                    key={phrase}
+                    className="conv__phrase"
+                    aria-role="button"
+                    aria-label={`填入回复：${phrase}`}
+                    onClick={() => {
+                      keepTailAnchored()
+                      setInputValue((draft) => draft || phrase)
+                      resetKeyboardIntent()
+                      requestInputFocus()
+                    }}
+                  >
+                    <Text>{phrase}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {/* 引用栏（#359 3c）：显示被引用消息的摘引与取消；发送后自动收起 */}
             {replyTarget ? (
               <View className="conv__replybar">
@@ -4741,7 +4650,12 @@ export default function Conversation() {
             稿子 `1版conversation.html` 的 `syncVoice()` 正是这么切的（`#ic-mic` / `#ic-keyboard`），
             与微信自己的输入栏一致。
           */}
-              <View className={`conv__cbtn${voiceMode ? ' is-on' : ''}`} onClick={toggleVoiceMode}>
+              <View
+                className={`conv__cbtn${voiceMode ? ' is-on' : ''}`}
+                aria-role="button"
+                aria-label={voiceMode ? '切换到键盘' : '切换到语音'}
+                onClick={toggleVoiceMode}
+              >
                 <Image
                   className="conv__cbtn-ic"
                   src={voiceMode ? ICONS.keyboardFg : ICONS.micFg}
@@ -4776,7 +4690,9 @@ export default function Conversation() {
             ② 除受控聚焦 `focus` 外，别再给输入框加随态变化的 props（尤其内联 `style`）——
                藏起来交给 `.conv__rowwrap.is-voice > .conv__input`。
           */}
-              <View className={`conv__rowwrap${voiceMode ? ' is-voice' : ''}`}>
+              <View
+                className={`conv__rowwrap${voiceMode ? ' is-voice' : ''}${inputValue.trim() ? ' has-draft' : ''}`}
+              >
                 {/*
                 按住说话：`onTouchStart` 起录、`onTouchEnd` 松开就发、`onTouchCancel`
                 手指滑出即放弃。微信的 `RecorderManager` 只有「停」没有「撤销」，
@@ -4812,7 +4728,7 @@ export default function Conversation() {
               */
                   focus={inputFocusRequest}
                   value={inputValue}
-                  placeholder="发消息或补充面交细节…"
+                  placeholder="发消息…"
                   placeholderClass="conv__input-ph"
                   autoHeight
                   maxlength={2000}
@@ -4895,17 +4811,24 @@ export default function Conversation() {
                 />
               </View>
 
-              <View className={`conv__plus${panelOpen ? ' is-open' : ''}`} onClick={togglePanel}>
+              <View
+                className={`conv__plus${panelOpen ? ' is-open' : ''}`}
+                aria-role="button"
+                aria-label={panelOpen ? '收起更多功能' : '更多功能'}
+                onClick={togglePanel}
+              >
                 <Image className="conv__plus-ic" src={ICONS.plusBrand} mode="aspectFit" />
               </View>
-
-              {/* 历史没读出来时也置灰：那时乐观气泡渲染不出来，发了也看不到反馈 */}
-              <View
-                className={`conv__send${inputValue.trim() && canSend ? '' : ' is-off'}`}
-                onClick={send}
-              >
-                <Text className="conv__send-tx">发送</Text>
-              </View>
+              {inputValue.trim() && !voiceMode ? (
+                <View
+                  className={`conv__send${canSend ? '' : ' is-off'}`}
+                  aria-role="button"
+                  aria-disabled={!canSend}
+                  onClick={send}
+                >
+                  <Text className="conv__send-tx">发送</Text>
+                </View>
+              ) : null}
             </View>
           </View>
         )}
@@ -4925,7 +4848,12 @@ export default function Conversation() {
         {panelOpen ? (
           <View className="conv__panel">
             {PANEL_TILES.map((tile) => (
-              <View key={tile.key} className="conv__ptile" onClick={() => panelAction(tile.key)}>
+              <View
+                key={tile.key}
+                className={`conv__ptile conv__ptile--${tile.key}`}
+                aria-role="button"
+                onClick={() => panelAction(tile.key)}
+              >
                 <View className="conv__ptile-disc">
                   <Image className="conv__ptile-ic" src={tile.icon} mode="aspectFit" />
                 </View>

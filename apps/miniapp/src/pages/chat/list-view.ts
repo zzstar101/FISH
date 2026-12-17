@@ -2,7 +2,7 @@ import type { ConversationDto } from '@fish/contracts/chat/schema'
 import type { TransactionDto } from '@fish/contracts/transactions/schema'
 import { txMessageEventOfContent } from '@/features/transaction/tx-signal'
 import { formatAmount } from '@/lib/money'
-import { localDayIndex, WEEKDAY } from '@/lib/time'
+import { clockTime, localDayIndex, WEEKDAY } from '@/lib/time'
 
 /**
  * 会话列表的取数与渲染逻辑（#89：Chat 页从 fixture 改为真实 `GET /conversations`）。
@@ -15,6 +15,18 @@ import { localDayIndex, WEEKDAY } from '@/lib/time'
 
 /** 会话列表该渲染哪一种形态 */
 export type ChatListState = 'loading' | 'error' | 'empty' | 'list'
+
+export type ChatFilter = 'all' | 'system'
+
+export function conversationReadAction(input: {
+  filter: ChatFilter
+  searching: boolean
+  unreadCount: number
+  hasMore: boolean
+}): string | null {
+  if (input.filter !== 'all' || input.searching || input.unreadCount === 0) return null
+  return input.hasMore ? '本页已读' : '全部已读'
+}
 
 /**
  * 当前该渲染哪种形态。优先级（与组件 render 分支一致）：
@@ -100,8 +112,7 @@ export function previewOf(item: ConversationDto, tx?: TransactionDto | null): st
 }
 
 /**
- * 会话行的时间文案。口径对齐 1版稿 fixture 里出现过的词表：
- * 刚刚 / N 分钟前 / 今天 / 昨天 / 周X / M 月 D 日。
+ * 会话行的时间文案：刚刚 / N 分钟前 / HH:mm / 昨天 / 周X / M月D日。
  *
  * `nowMs` 由调用方传入（不在这里取 `Date.now()`）：否则这个函数没法测，
  * 而且同一屏里每行取一次「现在」会算出互相矛盾的结果。
@@ -116,10 +127,10 @@ export function conversationTimeLabel(iso: string, nowMs: number): string {
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
 
   const days = localDayIndex(nowMs) - localDayIndex(then)
-  if (days <= 0) return '今天'
+  if (days <= 0) return clockTime(iso)
   if (days === 1) return '昨天'
   if (days < 7) return `周${WEEKDAY[new Date(then).getDay()]}`
 
   const date = new Date(then)
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`
+  return `${date.getMonth() + 1}月${date.getDate()}日`
 }

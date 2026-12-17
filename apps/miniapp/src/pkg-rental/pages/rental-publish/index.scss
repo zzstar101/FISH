@@ -1,51 +1,24 @@
 @use "@/styles/mixins" as *;
 @use "../../rental-theme" as rental;
+@use "@/styles/publish" as publish;
 
 .rp {
   @include rental.page;
-  padding-bottom: calc(166px + env(safe-area-inset-bottom));
-}
-
-.rp__title {
-  @include rental.nav-title;
+  padding-bottom: 0;
 }
 
 .rp__body {
-  @include rental.stack;
-}
-
-.rp__intro {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 8px;
-}
-
-.rp__heading {
-  font-size: var(--fs-h2);
-  font-weight: 700;
-  line-height: 1.25;
+  @include publish.body;
 }
 
 .rp__card {
-  @include rental.panel;
+  @include publish.group;
 }
 
 .rp__section {
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 48px;
-  padding-bottom: 12px;
-  border-bottom: 2px solid var(--border);
-}
-
-.rp__section::before {
-  content: "";
-  width: 6px;
-  height: 26px;
-  border-radius: var(--r-pill);
-  background: var(--warn);
 }
 
 .rp__section-title {
@@ -61,14 +34,8 @@
 
 .rp__input,
 .rp__textarea {
-  width: 100%;
-  box-sizing: border-box;
-  border: 2px solid var(--border);
-  border-radius: 20px;
-  background: var(--ice);
-  color: var(--fg);
-  font-size: var(--fs-body);
-  padding: 14px 18px;
+  @include text-field;
+  padding: 14px 24px;
 }
 
 .rp__input {
@@ -81,12 +48,12 @@
 }
 
 .rp__textarea {
+  height: auto;
   min-height: 186px;
   line-height: 1.55;
 }
 
-.rp__row,
-.rp__grid {
+.rp__row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
@@ -99,14 +66,17 @@
   gap: 8px;
 }
 
-.rp__row--fees .rp__label {
-  display: flex;
-  align-items: flex-end;
-  min-height: 2.8em;
+.rp__row--fees {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }
 
-.rp__grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.rp__row--fees .rp__label {
+  font-size: var(--fs-sm);
+}
+
+.rp__grid,
+.rp__conditions {
+  @include publish.choices;
 }
 
 .rp__thumb {
@@ -133,22 +103,16 @@
   height: 100%;
 }
 
-.rp__thumb--add {
-  box-sizing: border-box;
-  border: 2px dashed var(--line);
-  color: var(--brand-deep-2);
-}
-
-.rp__add-icon {
-  width: 40px;
-  height: 40px;
-}
-
 .rp__thumb-del,
 .rp__cover-label {
   position: absolute;
   color: var(--surface);
   background: var(--ink);
+}
+
+.rp__delete-icon {
+  width: 32px;
+  height: 32px;
 }
 
 .rp__thumb-del {
@@ -178,15 +142,13 @@
 }
 
 .rp__chip {
-  @include btn-sm(var(--ice), var(--muted-2));
+  @include choice-chip;
   @include rental.native-button;
-  border: 2px solid var(--border);
+}
 
-  &.is-on {
-    background: var(--warn-weak);
-    color: var(--warn-ink);
-    border-color: var(--warn-line);
-  }
+.rp__conditions .rp__chip {
+  padding: 0 4px;
+  width: 100%;
 }
 
 .rp__hint,
@@ -205,7 +167,7 @@
 }
 
 .rp__bar {
-  @include rental.dock;
+  @include publish.dock;
 }
 
 .rp__submit {

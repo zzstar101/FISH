@@ -140,7 +140,7 @@ export default function MyFeedback() {
             <EmptyState
               title={FEEDBACK_EMPTY_COPY.title}
               text={FEEDBACK_EMPTY_COPY.text}
-              icon={ICONS.feedbackMuted}
+              icon="message"
               actionText={FEEDBACK_EMPTY_COPY.actionLabel}
               onAction={goFeedback}
             />

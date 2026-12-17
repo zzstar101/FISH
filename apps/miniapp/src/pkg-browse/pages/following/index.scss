@@ -4,7 +4,7 @@
  * 我的关注。尺寸 = 设计稿 pt × 2（见 DESIGN.md）。
  *
  * 结构：冰蓝页头 → **吸顶玻璃顶栏**（`components/top-bar` 的 glass 变体：返回 +
- * 左对齐双色标题 + 两档下划线 tab 副行，内容从玻璃底下滚过）→ 演示说明行（仅演示构建）
+ * 左对齐双色标题 + 两档 tab 副行，内容从玻璃底下滚过）→ 演示说明行（仅演示构建）
  * → 统计行 → 关注行列表（圆头像 + 昵称 + 认证勾 + 签名 + 最近活跃 + 关系钮）
  * → 隐私说明；另有「关注动态」状态页、空态、骨架屏、回到顶部钮。
  *
@@ -15,9 +15,6 @@
  * 顶栏以下的每个内容块都要 `position: relative; z-index: 1`：`.fw__bg` 是
  * 绝对定位的渐变层，定位元素会画在静态内容之上（同 `pages/mylist` 的 `.ml__body`、
  * `pages/chat` 的 `.chat__list`）。
- *
- * 两档 tab 的形态与 `pages/chat` 的 `.chat__filters` / `pages/history` 的 `.hist__tabs`
- * **同一套**（纯文字 + 选中品牌渐变下划线），全站的下划线 tab 因此只有一种观感。
  *
  * 页面根节点**不写 overflow**：写了页面自身就成了滚动容器，里面 sticky 元素会退化
  * （见 `pages/wish/index.scss` 的实测记录）。本页是页面级滚动（`usePageScroll`）。
@@ -48,7 +45,7 @@
 }
 
 /**
- * 两档下划线 tab：与 `pages/chat` 的 `.chat__tab` / `pages/history` 的 `.hist__tab`
+ * 两档 tab：与 `pages/chat` 的 `.chat__tab` / `pages/history` 的 `.hist__tab`
  * 逐字同一套样式。
  *
  * 它现在挂在 `components/top-bar` 的 `below` 槽里，与主行**共用同一块玻璃** ——
@@ -62,39 +59,8 @@
   padding: 20px 40px 8px;
 }
 
-/* 纯文字 tab，选中加粗 + 品牌渐变下划线（消息页 `.chat__tab` 同款） */
 .fw__tab {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 68px;
-  padding: 0 24px;
-  color: var(--muted);
-  font-size: var(--fs-body);
-  transition: color 0.18s;
-
-  &::after {
-    content: "";
-    position: absolute;
-    left: 24px;
-    right: 24px;
-    bottom: 8px;
-    height: 4px;
-    border-radius: 999px;
-    background: transparent;
-    transition: background 0.18s;
-  }
-
-  &.is-on {
-    color: var(--fg);
-    font-weight: 600;
-
-    &::after {
-      background: var(--grad-brand);
-    }
-  }
+  @include filter-tab;
 }
 
 /* ---------------------------------------------------------------- 演示说明行 */

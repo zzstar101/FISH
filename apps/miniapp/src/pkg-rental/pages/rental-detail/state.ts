@@ -34,11 +34,10 @@ export function rentalTopNotice(input: RentalVisibilityState): string | null {
 
 export function rentalCalendarDateIntent(input: {
   selectingEnd: boolean
-  embedded: boolean
   validStart: boolean
   validReturn: boolean
 }): 'pickup' | 'return' | null {
   if (input.selectingEnd && input.validReturn) return 'return'
-  if ((!input.selectingEnd || input.embedded) && input.validStart) return 'pickup'
+  if (!input.selectingEnd && input.validStart) return 'pickup'
   return null
 }

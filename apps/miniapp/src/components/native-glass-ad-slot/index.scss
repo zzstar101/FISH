@@ -103,6 +103,8 @@
 }
 
 .native-ad__dismiss-ic {
+  box-sizing: border-box;
+  padding: 6px;
   display: flex;
   align-items: center;
   justify-content: center;

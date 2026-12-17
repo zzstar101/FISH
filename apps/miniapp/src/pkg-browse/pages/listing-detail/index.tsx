@@ -1,24 +1,6 @@
-/**
- * 商品详情页（设计稿：`小程序1版listing.html`，冰蓝荧光版）。
- *
- * 区块顺序与设计稿一一对应：
- *   吸顶导航（只有返回钮）→ 图集轮播（378pt，右下圆点）→ 价格区 → 描述段（+ 标签）
- *   → 卖家卡 → 留言区（输入条 + 顶层留言 + 嵌套回复）→ 同类推荐（首页瀑布流卡）→ 底部操作栏
- *
- * 数据走 `@/features/fetchers`（先试真实接口，不可用时内部回退 mock）；尺寸 = 设计稿 pt × 2
- * （见 apps/miniapp/DESIGN.md）。
- *
- * ## 与设计稿的两处**有意偏离**（都不是照抄稿子）
- *
- * 1. **顶部栏吸顶 + 滚动后才长玻璃底**：稿子的 `.mp-nav` 是 `relative`（随内容滚走）。
- *    这里按需求改成 `fixed`：返回钮始终在，栏底色滑过图集后才出现。
- * 2. **右上角不画东西**：稿子在那里画了一个假胶囊，真机上那个位置由微信原生胶囊占用，
- *    画了会被盖住 —— 所以分享 / 更多两个钮直接去掉。
- */
-
 import type { CommentDto } from '@fish/contracts/comments/schema'
 import type { ListingMatchListResponse, WishSummary } from '@fish/contracts/matching/schema'
-import { Image, Input, Swiper, SwiperItem, Text, View } from '@tarojs/components'
+import { Image, Input, Text, View } from '@tarojs/components'
 import Taro, {
   useDidShow,
   useLoad,
@@ -27,13 +9,13 @@ import Taro, {
   useShareAppMessage,
 } from '@tarojs/taro'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BADGE } from '@/assets/badge'
 import { ICONS } from '@/assets/lib-icons'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
 import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
+import { DetailGallery, DetailHeader, DetailPublisher } from '@/components/trade-detail'
 import UserAvatar from '@/components/user-avatar'
 import { useIntentStripAd } from '@/features/ads/use-intent-strip-ad'
 import {
@@ -73,7 +55,7 @@ import { proposalAmountCents, proposalAmountText } from '@/features/transaction/
 import { CURRENT_USER_ID } from '@/lib/demo-user-id'
 import { categoryLabel, conditionLabel } from '@/lib/listing-labels'
 import { formatAmount } from '@/lib/money'
-import { backButtonGeometry, readNavMetrics } from '@/lib/nav-metrics'
+import { readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError, isUnauthenticatedError } from '@/lib/request'
 import { sessionEpoch } from '@/lib/session'
 import type { ListingDetailView } from '@/mock/api'
@@ -101,6 +83,7 @@ import {
   ownerChanged,
   ownerStatusNote,
   PENDING_COMMENT_PREFIX,
+  purchaseLabel,
   requestDeferredReload,
   resolveRefreshedComments,
   settleReloadWrite,
@@ -119,9 +102,6 @@ const COMMENT_LIMIT = 2
 
 /** 瀑布流列宽：750 - 左右各 40 - 列间距 24，再除以 2 */
 const COLUMN_WIDTH = 343
-
-/** 图集高度（rpx）：稿子 `.hero` = 378pt = 756rpx，也是玻璃顶栏的触发阈值 */
-const GALLERY_RPX = 756
 
 /** 设计稿 `.mini` 的错落比例 → 图片区高度（rpx） */
 const RATIO_HEIGHT: Record<MockListing['ratio'], number> = {
@@ -334,20 +314,6 @@ function postedLabel(hoursAgo: number): string {
   return days <= 1 ? '昨天发布' : `${days} 天前发布`
 }
 
-/** 设计稿的描述是两段；mock 只有一段时按第一个句末标点断成两行 */
-function descriptionLines(description: string): string[] {
-  const trimmed = description.trim()
-  if (!trimmed) return []
-  const explicit = trimmed
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-  if (explicit.length > 1) return explicit
-  const cut = trimmed.search(/。(?![\d])/)
-  if (cut < 0 || cut >= trimmed.length - 1) return [trimmed]
-  return [trimmed.slice(0, cut + 1), trimmed.slice(cut + 1)]
-}
-
 function splitColumns(items: MockListing[]): [MockListing[], MockListing[]] {
   const left: MockListing[] = []
   const right: MockListing[] = []
@@ -384,11 +350,6 @@ export default function ListingDetail() {
   /** 已由服务端确证存在的商品 id（预览帧期间保持 null，避免对已删商品误报 DETAIL_VIEW）。 */
   const [confirmedListingId, setConfirmedListingId] = useState<string | null>(null)
 
-  /**
-   * 右上角菜单转发：把这件商品分享给同学 / 群，卡片直达本页。冷启动直入时页面栈
-   * 只有本页，返回键已由 `handleBack` 的栈空兜底接住（回首页）。演示构建里 `data`
-   * 是 fixture（id 不在库里），分享出去别人打不开 —— 与本页其它演示行为一致。
-   */
   useShareAppMessage(() => {
     const listing = data?.listing ?? null
     const title = listing
@@ -403,16 +364,6 @@ export default function ListingDetail() {
     }
   })
 
-  const [slide, setSlide] = useState(0)
-  /**
-   * 页内大图预览的当前下标，`null` = 不开预览（#677）。
-   *
-   * 为什么是页内自绘遮罩而不是 `Taro.previewImage`：原生预览底色纯黑且不可改，
-   * Owner 要求半黑透明、能看见后面这一页；而长按菜单（转发给朋友 / 保存图片 / 收藏 /
-   * 翻译图片中的文字 / 提取文字）在 `<Image showMenuByLongpress>` 上同样由微信客户端提供，
-   * 所以换掉原生预览并没有丢功能。
-   */
-  const [previewIndex, setPreviewIndex] = useState<number | null>(null)
   /**
    * 心形的收藏态。契约的 `ListingCardSchema` 与详情投影**都不带**收藏标记，所以只能问
    * `GET /listings/:id/favorite`（见下面的 effect）。
@@ -591,49 +542,8 @@ export default function ListingDetail() {
    */
   useListingDetailTracking(confirmedListingId, attribution)
 
-  const metrics = useMemo(() => readNavMetrics(), [])
-  const backGeo = backButtonGeometry(metrics.capsuleHeight)
-
-  /**
-   * 玻璃顶栏的触发阈值（设备 px）。
-   *
-   * `scrollTop` 的单位是 px，而图集高度写在样式表里是 756rpx —— 两者不是同一个量，
-   * 必须按 `1rpx = 屏宽 / 750` 换算，不能直接拿 756 比。
-   */
-  const galleryPx = useMemo(() => {
-    try {
-      return (GALLERY_RPX * Taro.getWindowInfo().windowWidth) / 750
-    } catch {
-      // 取不到窗口宽度（h5 预览等）时按 375pt 屏折算，至少阈值不是 0
-      return GALLERY_RPX / 2
-    }
-  }, [])
-
-  const [navSolid, setNavSolid] = useState(false)
-  /** 回到顶部钮（共享组件）：滚过一屏浮现 */
   const [showTop, setShowTop] = useState(false)
-  /** 上一次的滚动状态：滚动事件每帧都来，只有跨过阈值那一次才需要 setState */
-  const navSolidRef = useRef(false)
-
-  /**
-   * 顶部有没有 756rpx 的图集（骨架屏那块就是图集占位）。
-   *
-   * 错误态（LoadError）与空态都没有图集可滑，页面却仍能滚出 `.detail` 的底部留白，
-   * 此时任何滚动都算「内容开始从栏下经过」—— 否则栏会一直透明、内容直接从它下面滑过去。
-   * scrollTop = 0 两种情况下都不显示。
-   */
-  const hasGalleryBlock = loadState === 'loading' || Boolean(data?.listing)
-  /** 玻璃底出现的滚动阈值（设备 px）：见上 */
-  const navSolidThreshold = hasGalleryBlock ? galleryPx : 1
-
-  usePageScroll(({ scrollTop }) => {
-    // 回到顶部钮：滚过一屏浮现（要在 solid 的早退之前算，否则滚动值不变时它不更新）
-    setShowTop(scrollTop > BACK_TOP_THRESHOLD)
-    const solid = scrollTop >= navSolidThreshold
-    if (solid === navSolidRef.current) return
-    navSolidRef.current = solid
-    setNavSolid(solid)
-  })
+  usePageScroll(({ scrollTop }) => setShowTop(scrollTop > BACK_TOP_THRESHOLD))
 
   const backToTop = () => {
     void Taro.pageScrollTo({ scrollTop: 0, duration: 300 })
@@ -919,8 +829,6 @@ export default function ListingDetail() {
   const buyerNote = data !== null && !ownListing ? buyerStatusNote(data.listing.status) : null
 
   /**
-   * 卖家在线态（#359 第五点）：卖家行里、头像右侧那一列的昵称行。
-   *
    * 数据来自详情页**并行拉取**的公开资料（见 `features/fetchers.ts` 的 `loadListingDetail`，
    * 「卖出 N 件」与在线态同一次请求），没有额外接口；拿不到（fixture 兜底 / 那次请求失败）
    * 时 `data.seller.presence` 为 null → 整块不渲染，不画一个假的「离线」。
@@ -959,21 +867,6 @@ export default function ListingDetail() {
     // 依赖商品 id 而不是 `data` 对象引用：返回本页的静默刷新会换 `data` 引用但商品没变，
     // 以引用为依赖会每次返回都白打一发匹配请求
   }, [ownListing, matchListingId])
-
-  /**
-   * 返回：有上一页就回退，否则回首页 —— 与 `components/nav-bar` 同一行为。
-   *
-   * 本页不再用那个组件（它的钮是 `absolute`，会随内容滚走，且尺寸/留白与稿子不符），
-   * 但返回语义必须一致，所以在这里就地复刻，而不是去改被 12 个页面共用的组件。
-   */
-  const handleBack = () => {
-    const pages = Taro.getCurrentPages()
-    if (pages.length > 1) {
-      void Taro.navigateBack()
-    } else {
-      void Taro.switchTab({ url: '/pages/home/index' })
-    }
-  }
 
   /**
    * 底栏动作的在飞任务是否还作数（两个动作共用）。
@@ -1469,27 +1362,7 @@ export default function ListingDetail() {
   const listing = data?.listing
   const images = listing?.images ?? []
 
-  /**
-   * 点商品图进**页内**大图预览（#677）。
-   *
-   * 底色是半透明黑（`rgba(0, 0, 0, 0.6)`），透出下面这一页 —— 原生 `previewImage` 的纯黑底
-   * 改不了，所以自绘。长按菜单没有丢：每张图都开 `showMenuByLongpress`，微信客户端给的是
-   * 同一套「转发给朋友 / 保存图片 / 收藏 / 翻译图片中的文字 / 提取文字」。
-   *
-   * 参数是**下标**而不是 URL：预览态的 Swiper 要能左右翻完这一组商品图，用下标才跟轮播顺序
-   * 对得上。没有图（详情还没到）不弹，避免开一层空白遮罩。
-   */
-  const openPreview = (index: number) => {
-    if (images.length === 0) return
-    setPreviewIndex(index)
-  }
-
-  const closePreview = () => {
-    setPreviewIndex(null)
-  }
-
   const visibleComments = commentsOpen ? comments : comments.slice(0, COMMENT_LIMIT)
-  const paragraphs = listing ? descriptionLines(listing.description) : []
 
   /**
    * #252：站内举报入口。此前「举报走微信胶囊菜单」只是稿的取舍，站内并没有举报能力。
@@ -1518,18 +1391,6 @@ export default function ListingDetail() {
     void Taro.navigateTo({ url: `/pkg-trade/pages/report-listing/index?${query}` })
   }
 
-  /**
-   * 卖家主页（#517）：点区是整块 `.detail__seller`（头像 + 昵称 + 进TA主页按钮）。
-   * 子级 `detail__go` 不再挂第二个 handler —— 同一目标挂两次会跳两页
-   * （`watchers/index.tsx:330-332` 的教训）。
-   */
-  const openSellerHome = () => {
-    if (!data) return
-    void Taro.navigateTo({
-      url: `/pkg-browse/pages/user/index?id=${encodeURIComponent(data.seller.id)}`,
-    })
-  }
-
   /** 留言作者主页（#517）：本地乐观占位与演示 mock 没有真实 id，给一句提示而不是静默。 */
   const openCommentAuthor = (target: CommentNode) => {
     if (!target.authorId) {
@@ -1543,32 +1404,20 @@ export default function ListingDetail() {
 
   return (
     <View className="detail">
-      {/*
-        吸顶导航：只有返回钮是实体。
-        底色分两态 —— 页面在顶部时整条栏透明（返回钮浮在商品图上，与稿子一致），
-        滑过图集后 `.is-solid` 才长出磨砂底 + 底部描边（过渡见 index.scss）。
-      */}
-      <View
-        className={`detail__nav${navSolid ? ' is-solid' : ''}`}
-        style={{ paddingTop: `${metrics.statusBarHeight}px` }}
-      >
-        {/*
-          行几何与 `components/top-bar` 同构：行总高 = totalHeight，多出胶囊行的
-          部分 padding-bottom 补在下方 —— 返回钮在胶囊那一段（contentHeight）里
-          居中，与右侧原生胶囊**等高、同轴**（2026-10-02 拍板）。
-        */}
-        <View
-          className="detail__navrow"
-          style={{
-            height: `${metrics.totalHeight - metrics.statusBarHeight}px`,
-            paddingBottom: `${metrics.totalHeight - metrics.statusBarHeight - metrics.contentHeight}px`,
-          }}
-        >
-          <View className="detail__back" style={backGeo.btnStyle} onClick={handleBack}>
-            <View className="detail__chevron" style={backGeo.chevronStyle} />
-          </View>
-        </View>
-      </View>
+      <DetailHeader label="商品">
+        {loadState === 'ok' && data ? (
+          <DetailPublisher
+            user={data.seller}
+            frame={data.seller.pass?.avatarFrame}
+            summary={[
+              data.seller.soldCount === null ? null : `卖出 ${data.seller.soldCount} 件`,
+              data.seller.goodRate === null ? null : `好评 ${data.seller.goodRate}%`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          />
+        ) : null}
+      </DetailHeader>
 
       {loadState === 'failed' ? (
         /* 真接口失败：明确错误态 + 重试。按 loadState 分支，不会再被骨架屏分支吞掉（#121） */
@@ -1596,181 +1445,63 @@ export default function ListingDetail() {
         */
         <>
           <View className="detail__sections">
-            {/* ---------------------------------------------------- 图集 */}
-            <View className="detail__gallery">
-              {images.length > 0 ? (
-                <Swiper
-                  className="detail__swiper"
-                  circular
-                  current={slide}
-                  onChange={(event) => {
-                    const index = event.detail.current
-                    setSlide(index)
-                    /*
-                      R1：用户主动切图发 IMAGE_VIEW（含点圆点），首屏自动展示第一张不算。
-                      `slideRef` 是上一次上报过的下标，初始化那次下标与它相等，于是不发 ——
-                      比时间窗更准（不需要猜视图层什么时候会补一次 onChange）。
-                    */
-                    if (index === slideRef.current) return
-                    slideRef.current = index
-                    trackRecommendationEvent({
-                      listingId: listing.id,
-                      eventType: 'IMAGE_VIEW',
-                      attribution,
-                      metadata: { imageIndex: index },
-                    })
-                  }}
-                >
-                  {images.map((url, index) => (
-                    <SwiperItem key={url} className="detail__slide">
-                      <Image
-                        className="detail__slide-img"
-                        src={url}
-                        mode="aspectFill"
-                        onClick={() => openPreview(index)}
-                      />
-                    </SwiperItem>
-                  ))}
-                </Swiper>
-              ) : (
-                <View className="detail__slide-ph">
-                  <Text className="detail__slide-ph-text">暂无商品图</Text>
-                </View>
-              )}
-
-              <View className="detail__dots">
-                {images.map((url, index) => (
-                  <View
-                    key={url}
-                    className={`detail__dot${index === slide ? ' is-on' : ''}`}
-                    onClick={() => setSlide(index)}
-                  />
-                ))}
-              </View>
-            </View>
-
-            {/* ---------------------------------------------------- 价格 / 标题 */}
-            <View className="detail__meta">
-              <View className="detail__priceline">
-                <View className="detail__price">
-                  <Text className="detail__price-cur">¥</Text>
-                  <Text className="detail__price-amt">{formatAmount(listing.priceCents)}</Text>
+            <View className="market__post">
+              <DetailGallery
+                key={listing.id}
+                title={listing.title}
+                urls={images}
+                onChange={(index) => {
+                  if (index === slideRef.current) return
+                  slideRef.current = index
+                  trackRecommendationEvent({
+                    listingId: listing.id,
+                    eventType: 'IMAGE_VIEW',
+                    attribution,
+                    metadata: { imageIndex: index },
+                  })
+                }}
+              />
+              <View className="market__price-line">
+                <View className="market__price">
+                  {listing.free ? (
+                    <Text>0 元送</Text>
+                  ) : (
+                    <>
+                      <Text className="market__currency">¥</Text>
+                      <Text>{formatAmount(listing.priceCents)}</Text>
+                    </>
+                  )}
                 </View>
                 {listing.originalPriceCents ? (
                   <Text className="detail__was">
-                    {`原价 ¥${formatAmount(listing.originalPriceCents)}`}
+                    原价 ¥{formatAmount(listing.originalPriceCents)}
                   </Text>
                 ) : null}
-              </View>
-
-              <Text className="detail__title">{listing.title}</Text>
-              <Text className="detail__spec">{listing.spec}</Text>
-
-              <View className="detail__stats">
-                <Text className="detail__posted">{postedLabel(listing.createdHoursAgo)}</Text>
+                {listing.negotiable && !listing.free ? (
+                  <Text className="market__highlight">可议价</Text>
+                ) : null}
                 <View className="detail__metrics">
-                  {/* 两个计数都来自契约：`views` = 近 30 天去重浏览人数、`wants` = 已建会话的买家数
-                      （口径见 `ListingCardSchema` 上各自的注释）。真数据下两者恒有值；
-                      保留 `null` 分支是为了演示 fixture 与旧记录 —— 宁可整块不画，也不显示 0。
-                      「近 30 天」必须画出来：`wants` 是累计、`views` 是滚动窗口，同一行并排
-                      （例「浏览 3 · 想要 12」）只有标出窗口才不会被读成同一个量纲。 */}
-                  {listing.views === null ? null : (
-                    <Text className="detail__metric">
-                      <Text className="detail__metric-num">{listing.views}</Text>
-                      <Text> 浏览</Text>
-                      <Text className="detail__metric-win">（近 30 天）</Text>
-                    </Text>
-                  )}
-                  {listing.wants === null ? null : (
-                    <Text className="detail__metric">
-                      <Text className="detail__metric-num">{listing.wants}</Text>
-                      <Text> 想要</Text>
-                    </Text>
-                  )}
+                  {listing.wants !== null ? <Text>{listing.wants} 人想要</Text> : null}
+                  {listing.views !== null ? <Text>近 30 天 {listing.views} 浏览</Text> : null}
                 </View>
               </View>
-            </View>
-
-            {/* ---------------------------------------------------- 描述 */}
-            <View className="detail__desc">
-              {paragraphs.map((line) => (
-                <Text key={line} className="detail__para">
-                  {line}
-                </Text>
-              ))}
-              {/*
-              描述标签：三项**全部从既有字段派生**，契约里没有 tags 字段（也不打算加）。
-              可小刀只在卖家开了议价时出现 —— 没有这个字段就说没有，不编一个标签。
-            */}
-              <View className="detail__tags">
-                <Text className="detail__tag">{categoryLabel(listing.category)}</Text>
-                <Text className="detail__tag">{conditionLabel(listing.condition)}</Text>
-                {listing.negotiable ? <Text className="detail__tag">可小刀</Text> : null}
-                {/* #252：举报入口挂在标签行右端（Owner 2026-09-26：与 tag 同排、右边对齐）。
-                    仅非本人商品显示；ownListing / goReport 见组件内注释。 */}
+              <Text className="market__name">{listing.title}</Text>
+              <View className="market__tags">
+                {listing.urgent ? <Text className="detail__urgent">急出</Text> : null}
+                <Text className="market__tag">{conditionLabel(listing.condition)}</Text>
+                <Text className="market__tag">{categoryLabel(listing.category)}</Text>
+                <Text className="market__tag">{postedLabel(listing.createdHoursAgo)}</Text>
+                <PresenceBadge presence={data.seller.presence} className="detail__presence" />
                 {!ownListing ? (
-                  <View className="detail__tag-report" onClick={goReport}>
+                  <View className="detail__tag-report" aria-role="button" onClick={goReport}>
                     <Text>举报</Text>
                   </View>
                 ) : null}
               </View>
-            </View>
-
-            {/* ---------------------------------------------------- 卖家 */}
-            <View className="detail__seller-section">
-              <View className="detail__seller" onClick={openSellerHome}>
-                <UserAvatar
-                  className="detail__avatar"
-                  src={data.seller.avatarUrl}
-                  frame={data.seller.pass?.avatarFrame}
-                  frameSize="full"
-                />
-                <View className="detail__sinfo">
-                  {/* 昵称行只有昵称 + 认证勾（稿子口径）：校区不在这里显示 */}
-                  <View className="detail__sname">
-                    <Text className="detail__snick">{data.seller.nickname}</Text>
-                    {/* 认证徽章（#534）：与「我的」页同一张设计稿「认证」3D 徽章，
-                        此前这里是中性灰勾 `checkMuted` */}
-                    {data.seller.authStatus === 'VERIFIED' ? (
-                      <Image className="detail__stick" src={BADGE.verified} mode="aspectFit" />
-                    ) : null}
-                    {/* 在线态（#359 第五点）：昵称行里紧挨昵称（认证勾之后）、头像右侧的
-                        同一条水平线上（与稿 `.seller .nm` 的排布一致，右侧那个独立槽位是
-                        「进TA主页」）。
-                        绿点 + 文案（离线时说「多久没上线」，见 features/presence/view）；
-                        「现在」由组件自己订阅，拿不到在线态时它整块不渲染。 */}
-                    <PresenceBadge presence={data.seller.presence} className="detail__presence" />
-                  </View>
-                  {/*
-                  卖出件数与好评率契约里没有（见 mock/types.ts 的 MockUser 注释）。
-                  真实数据下两者都是 null，此时整行不渲染 —— 不编「卖出 0 件 · 好评率 0%」。
-                */}
-                  {data.seller.soldCount !== null || data.seller.goodRate !== null ? (
-                    <View className="detail__ssub">
-                      {data.seller.soldCount !== null ? (
-                        <Text>{`卖出 ${data.seller.soldCount} 件`}</Text>
-                      ) : null}
-                      {data.seller.soldCount !== null && data.seller.goodRate !== null ? (
-                        <Text>·</Text>
-                      ) : null}
-                      {data.seller.goodRate !== null ? (
-                        <Text>{`好评率 ${data.seller.goodRate}%`}</Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-                </View>
-                {/* #122：他人主页已接真实公开资料，这里不再是 toast 占位。
-                    #517：点区上提到 `.detail__seller`，本块只留视觉提示 —— 子级再挂
-                    handler 会让同一次点击跳两次（watchers/index.tsx:330-332 的教训）。 */}
-                <View className="detail__go">
-                  <Text>进TA主页</Text>
-                  <Image
-                    className="detail__go-img"
-                    src={ICONS.chevronRightMuted}
-                    mode="aspectFit"
-                  />
-                </View>
-              </View>
+              {listing.spec ? <Text className="detail__spec">{listing.spec}</Text> : null}
+              {listing.description ? (
+                <Text className="market__description">{listing.description}</Text>
+              ) : null}
             </View>
 
             {intentAd.ad ? (
@@ -1826,8 +1557,8 @@ export default function ListingDetail() {
             ) : null}
 
             {/* ---------------------------------------------------- 留言 */}
-            <View className="detail__comments">
-              {/* 输入条：稿子画在留言区顶部，负 margin 抵掉区块左右 padding 铺满整宽 */}
+            <View className="detail__comments" id="listing-comments">
+              <Text className="detail__comment-title">留言</Text>
               <View className="detail__cmt-bar">
                 {/* 输入条头像用**当前登录用户**的真头像（#677）：此前是写死的蓝底「我」字圆点，
                     与下方留言头像（`CommentAvatar` → `UserAvatar`）不是一回事，看起来像另一个账号。
@@ -1837,7 +1568,8 @@ export default function ListingDetail() {
                   className="detail__cmt-in"
                   value={commentInput}
                   type="text"
-                  placeholder="说点什么…"
+                  placeholder="公开留言，问问商品细节"
+                  cursorSpacing={100}
                   placeholderClass="detail__cmt-ph"
                   confirmType="send"
                   onInput={(event) => setCommentInput(event.detail.value)}
@@ -2011,88 +1743,104 @@ export default function ListingDetail() {
         /* 仍在加载：骨架屏。这个分支只应在 loadState === 'loading' 时到达 ——
            `ok` 时 data / listing 必已就位（在 load() 里一起置位） */
         <View className="detail__skeleton">
-          <View className="detail__sk-gallery" />
-          <View className="detail__sk-line detail__sk-line--lg" />
           <View className="detail__sk-line" />
+          <View className="detail__sk-line detail__sk-line--lg" />
           <View className="detail__sk-line detail__sk-line--sm" />
-          <View className="detail__sk-block" />
+          <View className="detail__sk-gallery" />
         </View>
       )}
 
-      {/* ---------------------------------------------------- 底部操作栏 */}
-      {/*
-        买家形态（Owner 拍板的主次）：「聊一聊」为主（品牌实底，占右侧拇指位）、
-        「立即购买」为次（浅底描边）—— 即原来的 solid/ghost 互换。购买已确认后按钮
-        转灰为状态牌，点击无效果（buy 里守卫）。
-        卖家形态（Owner 2026-09-27 拍板）：当前账号是卖家时换成「管理 / 看谁想要」，
-        收藏心不出现（卖家不收藏自己的商品）；非在售不渲染操作钮，整条换状态行
-        （见 view.ownerStatusNote）。举报入口在标签行（#260），与本栏无关。
-        买家形态的**已售出**（#567）：不给「立即购买 / 聊一聊」，只说一句状态（见 buyerNote）；
-        已收藏时保留收藏心，好让人就地取消收藏。
-      */}
-      <View className="detail__bar">
-        {ownListing && ownerNote === null ? (
-          <>
-            <View className="detail__btn detail__btn--ghost" onClick={manageListing}>
-              <Image className="detail__btn-img" src={ICONS.settingsMuted} mode="aspectFit" />
-              <Text>管理</Text>
+      {loadState === 'ok' && listing ? (
+        <View className="market__dock">
+          {ownListing && ownerNote === null ? (
+            <>
+              <View className="detail__btn detail__btn--ghost" onClick={manageListing}>
+                <Image className="detail__btn-img" src={ICONS.settingsMuted} mode="aspectFit" />
+                <Text>管理</Text>
+              </View>
+              <View className="detail__btn detail__btn--solid" onClick={goWatchers}>
+                <Image className="detail__btn-img" src={ICONS.heartWhite} mode="aspectFit" />
+                <Text>看谁想要</Text>
+              </View>
+            </>
+          ) : ownListing && ownerNote !== null ? (
+            <View className="detail__bar-note">
+              <Text className="detail__bar-note-text">{ownerNote}</Text>
+              <Text className="detail__bar-note-link" onClick={goMyList}>
+                去我的发布管理
+              </Text>
             </View>
-            <View className="detail__btn detail__btn--solid" onClick={goWatchers}>
-              <Image className="detail__btn-img" src={ICONS.heartWhite} mode="aspectFit" />
-              <Text>看谁想要</Text>
-            </View>
-          </>
-        ) : ownListing && ownerNote !== null ? (
-          <View className="detail__bar-note">
-            <Text className="detail__bar-note-text">{ownerNote}</Text>
-            <Text className="detail__bar-note-link" onClick={goMyList}>
-              去我的发布管理
-            </Text>
-          </View>
-        ) : buyerNote !== null ? (
-          /* 买家看**已售出**的商品（#567）：只说结论。两个下单钮点下去必失败，不渲染；
+          ) : buyerNote !== null ? (
+            /* 买家看**已售出**的商品（#567）：只说结论。两个下单钮点下去必失败，不渲染；
              已收藏的人要能取消收藏（DELETE 不判商品状态），所以只在 favorited 为真时
              保留心形 —— 未收藏时不给：POST 收藏对非 ACTIVE 商品必失败。 */
-          <>
-            <View className="detail__bar-note">
-              <Text className="detail__bar-note-text">{buyerNote}</Text>
-            </View>
-            {faved ? (
-              <View className="detail__fav is-on" onClick={toggleFavorite}>
-                <Image className="detail__fav-img" src={ICONS.heartFillBrand} mode="aspectFit" />
+            <>
+              <View className="detail__bar-note">
+                <Text className="detail__bar-note-text">{buyerNote}</Text>
               </View>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <View className={`detail__fav${faved ? ' is-on' : ''}`} onClick={toggleFavorite}>
-              <Image
-                className="detail__fav-img"
-                src={faved ? ICONS.heartFillBrand : ICONS.heartMuted}
-                mode="aspectFit"
-              />
-            </View>
-            <View
-              className={`detail__btn detail__btn--ghost${
-                buyRequested ? ' detail__btn--pending' : ''
-              }`}
-              onClick={openBuy}
-            >
-              {buyRequested ? null : (
-                /* #675：购买用购物车语义，heart 只留给左边的收藏钮（`.detail__fav`），
-                   两处不互相借用。本钮是浅底 `--ghost`，所以取 fg 色 `cartFg` —— 只有压在
-                   品牌实底 `.detail__btn--solid` 上的图标才需要反白（如 `chatWhite`）。 */
-                <Image className="detail__btn-img" src={ICONS.cartFg} mode="aspectFit" />
-              )}
-              <Text>{buyRequested ? '待店家确认' : '立即购买'}</Text>
-            </View>
-            <View className="detail__btn detail__btn--solid" onClick={chatWithSeller}>
-              <Image className="detail__btn-img" src={ICONS.chatWhite} mode="aspectFit" />
-              <Text>聊一聊</Text>
-            </View>
-          </>
-        )}
-      </View>
+              {faved ? (
+                <View
+                  className="detail__tool is-on"
+                  aria-role="button"
+                  aria-label="取消收藏"
+                  onClick={toggleFavorite}
+                >
+                  <Image className="detail__tool-img" src={ICONS.heartFillBrand} mode="aspectFit" />
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <View
+                className={`detail__tool${faved ? ' is-on' : ''}`}
+                aria-role="button"
+                aria-label={faved ? '取消收藏' : '收藏商品'}
+                onClick={toggleFavorite}
+              >
+                <Image
+                  className="detail__tool-img"
+                  src={faved ? ICONS.heartFillBrand : ICONS.heartMuted}
+                  mode="aspectFit"
+                />
+                <Text>{faved ? '已收藏' : '收藏'}</Text>
+              </View>
+              <View
+                className="detail__tool"
+                aria-role="button"
+                onClick={() =>
+                  void Taro.pageScrollTo({
+                    selector: '#listing-comments',
+                    offsetTop: -readNavMetrics().totalHeight,
+                    duration: 220,
+                  })
+                }
+              >
+                <Image className="detail__tool-img" src={ICONS.tabMessageMuted} mode="aspectFit" />
+                <Text>留言</Text>
+              </View>
+              <View
+                className={`detail__btn detail__btn--ghost${buyRequested ? ' detail__btn--pending' : ''}`}
+                aria-role="button"
+                aria-disabled={buyRequested}
+                onClick={openBuy}
+              >
+                {buyRequested ? null : (
+                  <Image className="detail__btn-img" src={ICONS.cartFg} mode="aspectFit" />
+                )}
+                <Text>{purchaseLabel(listing.free, buyRequested)}</Text>
+              </View>
+              <View
+                className="detail__btn detail__btn--solid"
+                aria-role="button"
+                onClick={chatWithSeller}
+              >
+                <Image className="detail__btn-img" src={ICONS.chatWhite} mode="aspectFit" />
+                <Text>聊一聊</Text>
+              </View>
+            </>
+          )}
+        </View>
+      ) : null}
 
       {/* ---------------- 下架二次确认（卖家视角，同我的发布页的三态卡） ---------------- */}
       {offlineConfirmOpen ? (
@@ -2143,7 +1891,9 @@ export default function ListingDetail() {
         <>
           <View className="detail__scrim" onClick={dismissBuy} />
           <View className="detail__dialog">
-            <Text className="detail__dialog-title">确定立即购买</Text>
+            <Text className="detail__dialog-title">
+              {listing?.free ? '确认申请领取？' : '确认申请购买？'}
+            </Text>
             <Text className="detail__dialog-sub">
               确认后会给卖家发一条交易确认，卖家同意才会生成订单并锁定商品。
             </Text>
@@ -2180,38 +1930,6 @@ export default function ListingDetail() {
             </View>
           </View>
         </>
-      ) : null}
-
-      {/*
-        #677 页内大图预览。点任意处关掉（与微信原生预览同一手感），`catchMove` 挡住底下的页面滚动；
-        图用 `aspectFit` 完整显示、`showMenuByLongpress` 让微信给出「转发给朋友 / 保存图片 /
-        收藏 / 翻译图片中的文字 / 提取文字」。
-      */}
-      {previewIndex !== null ? (
-        <View className="detail__viewer" catchMove onClick={closePreview}>
-          <Swiper
-            className="detail__viewer-swiper"
-            current={previewIndex}
-            circular={images.length > 1}
-            onChange={(event) => setPreviewIndex(event.detail.current)}
-          >
-            {images.map((url) => (
-              <SwiperItem key={url} className="detail__viewer-slide">
-                <Image
-                  className="detail__viewer-img"
-                  src={url}
-                  mode="aspectFit"
-                  showMenuByLongpress
-                />
-              </SwiperItem>
-            ))}
-          </Swiper>
-          <View className="detail__viewer-count">
-            <Text className="detail__viewer-count-text">
-              {`${previewIndex + 1} / ${images.length}`}
-            </Text>
-          </View>
-        </View>
       ) : null}
 
       {/* 回到顶部：抬到底部操作栏上方 */}

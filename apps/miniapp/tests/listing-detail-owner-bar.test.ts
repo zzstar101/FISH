@@ -8,7 +8,15 @@ import {
   clearedPrivateScope,
   isOwnListing,
   ownerStatusNote,
+  purchaseLabel,
 } from '../src/pkg-browse/pages/listing-detail/view'
+
+test('买家发起的是申请，免费与普通商品均需等待卖家确认', () => {
+  expect(purchaseLabel(false, false)).toBe('申请购买')
+  expect(purchaseLabel(true, false)).toBe('申请领取')
+  expect(purchaseLabel(false, true)).toBe('待卖家确认')
+  expect(purchaseLabel(true, true)).toBe('待卖家确认')
+})
 
 /**
  * 商品详情页卖家 / 买家视角底栏的判据（Owner 2026-09-27 拍板的视角拆分）。

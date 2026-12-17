@@ -44,16 +44,32 @@ describe('validateSellForm —— 提交前本地校验', () => {
     imageCount: 1,
   }
 
-  test('字段齐全时放行', () => {
-    expect(validateSellForm(base)).toBeNull()
+  test('字段齐全或定价为零时放行', () => {
+    expect(validateSellForm(base)).toEqual({})
+    expect(validateSellForm({ ...base, priceCents: 0 })).toEqual({})
   })
 
-  test('逐项挡下缺字段，并给出第一条文案', () => {
-    expect(validateSellForm({ ...base, title: 'a' })).toBe('标题至少 2 个字')
-    expect(validateSellForm({ ...base, description: '   ' })).toBe('请填写描述')
-    expect(validateSellForm({ ...base, priceCents: null })).toBe('请填写正确价格')
-    expect(validateSellForm({ ...base, category: null })).toBe('请选择分类')
-    expect(validateSellForm({ ...base, imageCount: 0 })).toBe('至少上传 1 张图片')
+  test('一次指出所有需要改的字段', () => {
+    expect(
+      validateSellForm({
+        title: 'a',
+        description: '   ',
+        priceCents: null,
+        category: null,
+        imageCount: 0,
+      }),
+    ).toEqual({
+      images: '至少上传 1 张图片',
+      title: '标题至少 2 个字',
+      description: '请填写描述',
+      price: '请填写价格，最多两位小数',
+      category: '请选择分类',
+    })
+  })
+
+  test('价格上限和分的换算一致', () => {
+    expect(validateSellForm({ ...base, priceCents: 10_000_000 })).toEqual({})
+    expect(validateSellForm({ ...base, priceCents: 10_000_001 }).price).toContain('10 万元')
   })
 })
 

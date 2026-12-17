@@ -10,8 +10,6 @@ import { CURRENT_USER_ID, getUser } from './users'
  *
  * 交易类 SYSTEM 消息的 content 是 `transactions/schema.ts` 的 JSON 原文
  * （`tx.proposal` / `tx.accepted` / `tx.rejected`），前端按该协议解析后渲染成中文。
- * `tx.completed` 是 1版稿的**契约外演示事件**（交易域没有「已完成」事件），
- * 只有会话页认识它。
  *
  * **媒体消息（D2）**：契约的 `MessageType` 只有 `TEXT | SYSTEM`，媒体是本地展示扩展
  * （见 `types.ts` 的 `MockMediaMessage`）：spec 里带 `media` 的那几条会进 `MEDIA`，
@@ -461,9 +459,7 @@ const SPECS: ConversationSpec[] = [
   /* ---- 1版稿会话页的演示会话（原 D2 媒体消息会话，按 1版稿时间线重排）----
      为什么单独建一条：1版稿的对象仍是「苏亦然 + 罗技 MX Keys 键盘」，且把四种
      状态帧合并进一屏——交易从「待对方同意」走到「已接受 · 待面交」再到
-     「已完成 + 评价卡」，中段留着 上传中 / 上传失败 / 发送失败 三个演示态。
-     `tx.completed` 与 `sendFail` 都是**契约外的本地演示扩展**（同 media 的先例）：
-     交易域没有「已完成」事件，文本发送失败也是本地乐观状态的投影。 */
+     「已完成」，中段留着 上传中 / 上传失败 / 发送失败 三个演示态。 */
   {
     id: 'c-013',
     listingId: 'l-044',
@@ -544,7 +540,7 @@ const SPECS: ConversationSpec[] = [
       {
         senderId: null,
         type: 'SYSTEM',
-        content: JSON.stringify({ type: 'tx.completed' }),
+        content: '交易已完成',
         agoMs: 2.7 * HOUR,
       },
     ],

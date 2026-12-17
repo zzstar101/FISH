@@ -45,6 +45,7 @@
     "@types/react": "^18.3.12",
     "acorn": "^8.18.0",
     "babel-preset-taro": "4.3.2",
+    "kubai-icons-static": "0.28.0",
     "postcss": "^8.5.6",
     "sass": "^1.75.0",
     "webpack": "5.104.1"

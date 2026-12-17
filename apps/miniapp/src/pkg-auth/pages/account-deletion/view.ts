@@ -17,6 +17,10 @@ export function isConfirmPhrase(input: string): boolean {
   return input.trim() === ACCOUNT_DELETION_CONFIRMATION_PHRASE
 }
 
+export function confirmPhraseMismatch(input: string): boolean {
+  return !ACCOUNT_DELETION_CONFIRMATION_PHRASE.startsWith(input.trim())
+}
+
 // 冷静期倒计时（天数 + 文案）不在端上再写一份：`@fish/contracts/account-deletion/countdown`
 // 是 PC 与小程序共用的唯一实现。此前两端各写一份，连「读不到 purgeScheduledAt」的兜底
 // 都正好相反（PC「冷静期内」/ 小程序「账号即将被注销」）。

@@ -2,7 +2,7 @@ import { MATCH_SCORE_THRESHOLD } from '@fish/contracts/matching/schema'
 import { Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, usePageScroll, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ICONS } from '@/assets/lib-icons'
+import { EMPTY_ICONS } from '@/assets/page-illustrations/empty'
 import AuthRequired from '@/components/auth-required'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import LoadError from '@/components/load-error'
@@ -385,7 +385,7 @@ export default function Match() {
       ) : total === 0 ? (
         <View className="match__empty">
           <View className="match__empty-disc">
-            <Image className="match__empty-ic" src={ICONS.bellFg} mode="aspectFit" />
+            <Image className="match__empty-ic" src={EMPTY_ICONS.bell} mode="aspectFit" />
           </View>
           <Text className="match__empty-title">
             {forbidden ? '无权查看这条愿望' : gone ? '这条愿望已结束' : '还没有匹配到'}

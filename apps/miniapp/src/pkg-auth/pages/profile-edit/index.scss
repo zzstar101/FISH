@@ -1,107 +1,62 @@
-/**
- * 编辑资料（#86 B 线）。尺寸 = 设计稿 pt × 2（见 DESIGN.md §1）。
- *
- * 与登录 / 注册同一套冰蓝令牌：渐变页头 + 玻璃卡 + `--brand-deep` 主 CTA，
- * 不引任何第三方品牌色。头像钮是微信 `open-type="chooseAvatar"` 的原生 button，
- * 必须把 button 的默认外观（内边距、`::after` 描边）清掉才能当成圆形头像用。
- */
+@use "@/styles/mixins" as *;
+@use "@/styles/publish" as publish;
 
 .pe {
-  position: relative;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
   background: var(--bg);
 }
 
-.pe__bg {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 520px;
-  background: transparent;
-  border-bottom-left-radius: 64px;
-  border-bottom-right-radius: 64px;
-}
-
 .pe__body {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 56px 48px 88px;
+  @include publish.body;
 }
 
-/* ---------------------------------------------------------------- 返回钮 */
-
-/*
- * top / 尺寸由页面按运行时胶囊几何内联下发（设备 px）：与右侧微信原生胶囊等高
- * （2026-10-02 拍板），这里只管水平位置与命中形态。
- */
-.pe__back {
-  position: absolute;
-  left: 16px;
-  transform: translateY(-50%);
+.pe__avatar-btn {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 50%;
+  gap: 22px;
+  margin: 0;
+  padding: 28px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  text-align: left;
+  line-height: 1.45;
 
-  &:active {
-    background: var(--accent-weak);
+  &::after {
+    border: 0;
   }
 }
-
-/* 位图箭头尺寸随胶囊等高的钮等比缩放，由页面行内下发 */
-.pe__back-ic {
-  display: block;
-}
-
-/* ---------------------------------------------------------------- 头像 */
 
 .pe__avatar-wrap {
   position: relative;
-  margin-top: 8px;
-  width: 176px;
-  height: 176px;
+  flex: none;
 }
 
-/* 原生 button 当圆形头像用：清掉默认内边距 / 行高 / 描边 */
-.pe__avatar-btn {
-  width: 176px;
-  height: 176px;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  border-radius: 50%;
-  border: 2px solid var(--border);
-  background: var(--ice);
-  overflow: hidden;
-
-  &::after {
-    border: none;
-  }
-}
-
-/* 头像本体：铺满原生 button；裁圆由 button 自己的 overflow:hidden 兜住 */
 .pe__avatar-face {
-  width: 100%;
-  height: 100%;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: var(--ice);
 }
 
-/* 相机角标：压在头像右下角，提示「这里可以换头像」 */
+.pe__avatar-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pe__chevron {
+  width: 32px;
+  height: 32px;
+}
+
 .pe__avatar-badge {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 56px;
-  height: 56px;
+  width: 46px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -111,69 +66,46 @@
 }
 
 .pe__avatar-badge-ic {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
 }
-
-.pe__avatar-hint {
-  display: block;
-  margin-top: 20px;
-  font-size: 24px;
-  line-height: 1.5;
-  color: var(--muted-2);
-}
-
-/* ---------------------------------------------------------------- 表单卡 */
 
 .pe__card {
-  width: 100%;
-  margin-top: 40px;
-  padding: 32px;
-  border-radius: 32px;
-  border: 2px solid var(--border);
-  /* 不透明兜底：与登录 / 注册同一口径；#758 内容卡片不再做实时背景模糊 */
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: var(--shadow-card);
+  @include publish.group;
+  gap: 32px;
 }
 
 .pe__field {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
-/* 卡内第二个字段（个性签名）与上一个字段拉开一档 */
-.pe__field + .pe__field {
-  margin-top: 32px;
+.pe__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .pe__label {
-  font-size: var(--fs-body);
-  line-height: 1.5;
-  color: var(--muted-2);
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.pe__count {
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
 .pe__input {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 88px;
-  padding: 0 24px;
-  box-sizing: border-box;
-  border: 2px solid var(--border);
-  border-radius: 20px;
-  background: var(--ice);
-
-  &.is-error {
-    border-color: var(--danger);
-    background: var(--danger-weak);
-  }
+  @include input-box;
 }
 
 .pe__val {
   flex: 1;
   min-width: 0;
-  font-size: var(--fs-title);
+  font-size: var(--fs-lead);
   color: var(--fg);
 }
 
@@ -190,7 +122,7 @@
 }
 
 .pe__ph {
-  font-size: var(--fs-title);
+  font-size: var(--fs-lead);
   color: var(--muted);
 }
 
@@ -211,31 +143,13 @@
 
 /* ---------------------------------------------------------------- 主 CTA */
 
+.pe__bar {
+  @include publish.dock;
+}
+
 .pe__cta {
+  @include btn-brand;
   width: 100%;
-  margin-top: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  height: var(--btn-h-lg);
-  border-radius: var(--r-pill);
-  background: var(--brand);
-  color: #fff;
-  font-size: 32px;
-  font-weight: 600;
-  box-shadow: var(--shadow-btn);
-
-  &:active {
-    filter: saturate(1.06) brightness(0.95);
-  }
-
-  /* 未登录 / 保存中：禁用态 */
-  &.is-off {
-    background: var(--ice);
-    color: var(--muted);
-    box-shadow: none;
-  }
 }
 
 .pe__spin {

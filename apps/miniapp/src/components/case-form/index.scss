@@ -1,0 +1,111 @@
+@use "@/styles/mixins" as *;
+@use "@/styles/publish" as publish;
+
+.case-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.case-fields__group {
+  @include publish.group;
+}
+
+.case-fields__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.case-fields__title {
+  font-size: var(--fs-lead);
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.case-fields__meta,
+.case-fields__count {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.case-fields__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.case-fields__choice {
+  @include choice-chip;
+  position: relative;
+  padding: 0 30px;
+  height: var(--btn-h-md);
+  font-size: var(--fs-body);
+  border-radius: 22px;
+  background: var(--bg);
+  border-color: transparent;
+}
+
+.case-fields__icon {
+  width: 32px;
+  height: 32px;
+}
+
+.case-fields__check {
+  position: absolute;
+  right: 14px;
+  width: 26px;
+  height: 26px;
+}
+
+.case-fields__editor {
+  @include field-surface;
+  padding: 20px;
+}
+
+.case-fields__text {
+  width: 100%;
+  display: block;
+  height: 176px;
+  color: var(--fg);
+  font-size: var(--fs-lead);
+  line-height: 1.55;
+  background: transparent;
+}
+
+.case-fields__count {
+  display: block;
+  text-align: right;
+  font-size: var(--fs-xs);
+
+  &.is-over {
+    color: var(--danger-ink);
+  }
+}
+
+.case-fields__error {
+  @include field-error;
+  font-size: var(--fs-sm);
+}
+
+.case-actions {
+  @include publish.dock;
+}
+
+.case-actions__history {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--btn-h-md);
+  width: 208px;
+  font-weight: 600;
+  font-size: var(--fs-body);
+  color: var(--muted-2);
+}
+
+.case-actions__submit {
+  @include btn-brand;
+  flex: 1;
+}

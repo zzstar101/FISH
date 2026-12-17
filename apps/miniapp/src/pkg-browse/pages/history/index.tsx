@@ -3,7 +3,6 @@ import type { ViewHistoryItem } from '@fish/contracts/view-history/schema'
 import { Image, Text, View } from '@tarojs/components'
 import Taro, { usePageScroll, usePullDownRefresh } from '@tarojs/taro'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
@@ -105,15 +104,11 @@ import './index.scss'
  * （与 `pages/mylist` 同款）。
  */
 
-/**
- * 空态图标（稿 `EMPTY` 表的三支）：只从 `@/assets/lib-icons` 的 `ICONS` 取。
- * 稿里的内联 `<svg>`（ic-clock / ic-heart / ic-comment）一律换成库里已有的对应图标。
- */
-const EMPTY_ICON: Record<HistoryTab, string> = {
-  history: ICONS.clockMuted,
-  favs: ICONS.heartMuted,
-  msgs: ICONS.commentMuted,
-}
+const EMPTY_ICON = {
+  history: 'clock',
+  favs: 'heart',
+  msgs: 'message',
+} as const
 
 /**
  * 真实构建 · 浏览档的取数结果。

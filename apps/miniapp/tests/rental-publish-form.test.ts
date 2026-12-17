@@ -58,38 +58,69 @@ describe('validateRentalForm', () => {
   }
 
   test('完整合法表单通过', () => {
-    expect(validateRentalForm(valid)).toBeNull()
+    expect(validateRentalForm(valid)).toEqual({})
   })
 
   test('押金为 0 合法（免押）', () => {
-    expect(validateRentalForm({ ...valid, depositCents: 0 })).toBeNull()
+    expect(validateRentalForm({ ...valid, depositCents: 0 })).toEqual({})
   })
 
   test('缺图片 / 缺标题 / 缺描述都拒', () => {
-    expect(validateRentalForm({ ...valid, imageCount: 0 })).toContain('图片')
-    expect(validateRentalForm({ ...valid, title: ' ' })).toContain('标题')
-    expect(validateRentalForm({ ...valid, description: '' })).toContain('描述')
+    expect(validateRentalForm({ ...valid, imageCount: 0 }).images).toContain('图片')
+    expect(validateRentalForm({ ...valid, title: ' ' }).title).toContain('标题')
+    expect(validateRentalForm({ ...valid, description: '' }).description).toContain('描述')
   })
 
   test('日租价必须为正（0 元出租不是有效业务）', () => {
-    expect(validateRentalForm({ ...valid, dailyPriceCents: 0 })).toContain('日租价')
-    expect(validateRentalForm({ ...valid, dailyPriceCents: null })).toContain('日租价')
+    expect(validateRentalForm({ ...valid, dailyPriceCents: 0 }).dailyPrice).toContain('日租价')
+    expect(validateRentalForm({ ...valid, dailyPriceCents: null }).dailyPrice).toContain('日租价')
   })
 
   test('押金未填（null）要拒，但 0 不算未填', () => {
-    expect(validateRentalForm({ ...valid, depositCents: null })).toContain('押金')
-    expect(validateRentalForm({ ...valid, depositCents: 0 })).toBeNull()
+    expect(validateRentalForm({ ...valid, depositCents: null }).deposit).toContain('押金')
+    expect(validateRentalForm({ ...valid, depositCents: 0 })).toEqual({})
   })
 
   test('租期上下界与相对关系', () => {
-    expect(validateRentalForm({ ...valid, minDays: RENTAL_MIN_DAYS - 1 })).toContain('最短租期')
-    expect(validateRentalForm({ ...valid, maxDays: RENTAL_MAX_DAYS + 1 })).toContain('最长租期')
-    expect(validateRentalForm({ ...valid, minDays: 10, maxDays: 3 })).toContain('不能短于')
+    expect(validateRentalForm({ ...valid, minDays: RENTAL_MIN_DAYS - 1 }).minDays).toContain(
+      '最短租期',
+    )
+    expect(validateRentalForm({ ...valid, maxDays: RENTAL_MAX_DAYS + 1 }).maxDays).toContain(
+      '最长租期',
+    )
+    expect(validateRentalForm({ ...valid, minDays: 10, maxDays: 3 }).maxDays).toContain('不能短于')
   })
 
-  test('报的是第一条错误，顺序与页面字段顺序一致', () => {
-    // 同时缺标题与图片：标题在前。
-    expect(validateRentalForm({ ...valid, title: '', imageCount: 0 })).toContain('标题')
+  test('多项缺失时，照片、标题和金额分别提示', () => {
+    expect(
+      validateRentalForm({
+        ...valid,
+        title: '',
+        imageCount: 0,
+        dailyPriceCents: null,
+        depositCents: null,
+      }),
+    ).toEqual({
+      images: '至少上传 1 张图片',
+      title: '标题至少 2 个字',
+      dailyPrice: '日租价需大于 0，最多两位小数',
+      deposit: '请填写押金，免押填 0',
+    })
+  })
+
+  test('日租价或押金超出上限时，只提示对应金额', () => {
+    expect(validateRentalForm({ ...valid, dailyPriceCents: 10_000_001 })).toEqual({
+      dailyPrice: '日租价不能超过 10 万元',
+    })
+    expect(validateRentalForm({ ...valid, depositCents: 10_000_001 })).toEqual({
+      deposit: '押金不能超过 10 万元',
+    })
+  })
+
+  test('最短租期自身超限时，不误报最长租期填错', () => {
+    const errors = validateRentalForm({ ...valid, minDays: RENTAL_MAX_DAYS + 1 })
+    expect(errors.minDays).toContain('最短租期')
+    expect(errors.maxDays).toBeUndefined()
   })
 })
 

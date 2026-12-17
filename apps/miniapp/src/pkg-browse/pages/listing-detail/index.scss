@@ -1,457 +1,54 @@
 @use "@/styles/mixins" as *;
 
-.detail__intent-ad {
-  padding: 0 40px;
-  margin-top: 20px;
-}
-
-/**
- * 商品详情。尺寸 = 设计稿 pt × 2（见 apps/miniapp/DESIGN.md）。
- *
- * 结构：吸顶导航 → 图集 → 价格区 → 描述（+标签）→ 卖家 → 留言 → 同类推荐 → 底部操作栏。
- * 设计稿的白卡是「连续一张」：区块之间只靠 padding 分隔，只有留言区底部收圆角 + 投影。
- */
 .detail {
-  /* 纵向 flex + 底部栏是最后一个子项 → 用 sticky 吸底（与 tab-bar 同一套做法） */
-  display: flex;
-  flex-direction: column;
   min-height: 100vh;
+  box-sizing: border-box;
   background: var(--bg);
-  /* 稿子 `.content{padding-bottom:112px}` = 224rpx：整页给固定操作栏留白，
-     不留的话骨架屏 / 错误态 / 空态的最后一块会被操作栏盖住（相似推荐曾自己补过一份） */
-  padding-bottom: 224px;
+  padding-bottom: calc(166px + env(safe-area-inset-bottom));
 }
 
-/* ------------------------------------------------------------ 吸顶导航 */
-
-/**
- * 只有返回钮是实体，整条栏的底色分两态：
- * - 默认透明：页面在顶部时返回钮浮在商品图上（与稿子一致）；
- * - `.is-solid`：滑过图集后长出磨砂底 + 底部描边（同 `topbar--glass` 那套值）。
- *
- * `pointer-events: none` 是必须的（稿子 `.mp-nav` 与 `components/nav-bar` 都这么做）：
- * 栏是整屏宽、盖在图集上，不吃掉这层就会挡住轮播的拖动与点击，只剩返回钮能点。
- *
- * `padding-top` 由组件内联下发（`statusBarHeight`，设备 px，不参与 rpx 缩放），
- * 行高 88rpx 写在下面 —— 稿子 `.mp-nav` 就是 88rpx，即原生导航栏的 44pt。
- */
-.detail__nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  z-index: 20;
-  background-color: transparent;
-  border-bottom: 2px solid transparent;
-  pointer-events: none;
-  transition: background-color 0.22s ease, border-color 0.22s ease;
-
-  &.is-solid {
-    background-color: rgba(238, 244, 255, 0.82);
-    backdrop-filter: blur(36px) saturate(180%);
-    -webkit-backdrop-filter: blur(36px) saturate(180%);
-    border-bottom-color: var(--accent-faint);
-  }
-}
-
-.detail__navrow {
-  display: flex;
-  align-items: center;
-  /*
-   * 行几何与 `components/top-bar` 同构，由页面行内下发（状态栏相关，样式表写不出）：
-   * 行总高 = totalHeight − statusBarHeight，多出胶囊行的部分 padding-bottom 补在
-   * 下方，返回钮在胶囊那一段里居中。原稿固定 88px（44pt）在部分机型上与胶囊错位。
-   */
-  box-sizing: border-box;
-  padding: 0 20px;
-}
-
-/*
- * 返回钮：白玻璃圆钮 + 白描边 + 极轻投影。尺寸不再用稿子的 64rpx 固定档 ——
- * 与右侧微信原生胶囊等高（2026-10-02 拍板），由页面按运行时胶囊矩形行内下发。
- */
-.detail__back {
-  flex: 0 0 auto;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--glass-strong);
-  border: 2px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 4px 16px -8px rgba(65, 70, 78, 0.4);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  /* 栏整体穿透，只有这个钮接事件（与 `components/nav-bar` 的 `.navfloat__btn` 同做法） */
-  pointer-events: auto;
-
-  &:active {
-    transform: scale(0.94);
-    background: #fff;
-  }
-}
-
-/* 箭头用两条边框拼（与 `components/nav-bar` 同一形态），随钮一起缩到 20rpx */
-/* 箭头几何（边长 / 描边宽 / 旋转补偿）由页面按胶囊高等比行内下发，这里只留颜色 */
-.detail__chevron {
-  border-left-style: solid;
-  border-left-color: var(--fg);
-  border-bottom-style: solid;
-  border-bottom-color: var(--fg);
-}
-
-/*
- * 白色内容区（区块自带 padding，彼此之间不留缝）。
- *
- * 底部圆角 + 投影挂**在这一层**，不挂到 `.detail__comments` 上：白卡到留言区就结束
- * （「同类推荐」是它的兄弟节点，见 index.tsx）。挂在子节点上会有两个后果，都实测过：
- * 这层的白底会把圆角切掉的两个角填白（圆角看不出来），后面的兄弟节点也会把投影盖掉。
- * 稿子 `.blk[data-od-id="comments"]` 的 `border-radius:0 0 20px 20px` 与
- * `box-shadow:0 20px 38px -22px rgba(66,133,255,.45)` 就是白卡的最后一块，等价于这层。
- */
 .detail__sections {
   background: var(--surface);
-  border-radius: 0 0 40px 40px;
-  box-shadow: 0 40px 76px -44px rgba(66, 133, 255, 0.45);
+  border-radius: 0 0 32px 32px;
 }
 
-/* ------------------------------------------------------------ 图集 378pt */
-
-.detail__gallery {
-  position: relative;
-  width: 100%;
-  height: 756px;
-  background: var(--grad-ph);
-}
-
-.detail__swiper,
-.detail__slide,
-.detail__slide-ph {
-  width: 100%;
-  height: 756px;
-}
-
-.detail__slide-img {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.detail__slide-ph {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--grad-ph);
-}
-
-.detail__slide-ph-text {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-/* 圆点指示器：右下 20pt；选中态拉成 16pt 胶囊并用青色 + 发光 */
-.detail__dots {
-  position: absolute;
-  right: 40px;
-  bottom: 40px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.detail__dot {
-  width: 32px;
-  height: 88px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  &::before {
-    content: "";
-    display: block;
-    width: 12px;
-    height: 12px;
-    border-radius: var(--r-pill);
-    background: var(--accent-dot);
-    transition: width 0.2s ease, background 0.2s ease;
-  }
-
-  &.is-on::before {
-    width: 32px;
-    background: var(--cyan);
-    box-shadow: 0 0 16px rgba(25, 230, 255, 0.7);
-  }
-}
-
-/*
- * #677 页内大图预览（点轮播图进来）。
- *
- * 底色是**半透明**黑而不是原生 `previewImage` 的纯黑：Owner 要求能看见后面这一页。
- * z-index 压过底栏（100）与下架/购买弹层（110/120）—— 预览是最前面的一层。
- */
-.detail__viewer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 200;
-  background: rgba(0, 0, 0, 0.6);
-}
-
-.detail__viewer-swiper,
-.detail__viewer-slide {
-  width: 100%;
-  height: 100%;
-}
-
-.detail__viewer-img {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-/* 页码：底部居中，压在自己的小圆角底上，半透明遮罩里也读得清 */
-.detail__viewer-count {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 80px;
-  display: flex;
-  justify-content: center;
-}
-
-.detail__viewer-count-text {
-  padding: 8px 24px;
-  border-radius: var(--r-pill);
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font-size: var(--fs-sm);
+.detail__intent-ad {
+  padding: 0 32px 20px;
 }
 
 /* ------------------------------------------------------------ 区块通用 */
 
-/* 稿子 `.blk{padding:12px 20px}` = 24rpx 40rpx；卖家区 `.blk[seller]{padding:16px 20px}` = 32rpx 40rpx */
-.detail__meta,
-.detail__desc {
-  padding: 24px 40px;
-}
-
-.detail__seller-section {
-  padding: 32px 40px;
-}
-
-/*
- * 留言区：顶部留 0（输入条自带内边距与顶部分隔线，稿子 `.blk[comments]{padding-top:0}`）。
- * 底部圆角与投影不在这里 —— 白卡的收口由 `.detail__sections` 负责，见上面的说明。
- */
-.detail__comments {
-  padding: 0 40px 24px;
-}
-
-/* ------------------------------------------------------------ 价格区 */
-
-/* 设计稿这一行是「价格 + 原价」；真机上系统字比设计稿字体宽，写 nowrap 会把「原价」顶出屏幕
-   —— 允许换行兜底 */
-.detail__priceline {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-
-.detail__price {
-  display: flex;
-  align-items: baseline;
-  color: var(--price-hot);
-}
-
-.detail__price-cur {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  margin-right: 2px;
-}
-
-.detail__price-amt {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 68px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
-}
-
 .detail__was {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 24px;
-  color: var(--muted-2);
-  text-decoration: line-through;
-  margin-bottom: 6px;
-  white-space: nowrap;
-}
-
-.detail__title {
-  display: block;
-  margin-top: 24px;
-  font-size: var(--fs-h2);
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  color: var(--fg);
-}
-
-.detail__spec {
-  display: block;
-  margin-top: 14px;
-  font-size: 26px;
-  line-height: 1.45;
-  letter-spacing: 0.012em;
-  color: var(--muted-2);
-}
-
-.detail__stats {
-  display: flex;
-  align-items: baseline;
-  /* 同样兜底：真机字体更宽时让「218 浏览 / 34 想要」整块换到下一行，而不是压字 */
-  flex-wrap: wrap;
-  gap: 4px 24px;
-  margin-top: 22px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-sm);
-  color: var(--muted-2);
-}
-
-.detail__posted {
-  flex: 0 0 auto;
-  white-space: nowrap;
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .detail__metrics {
   margin-left: auto;
   display: flex;
-  align-items: baseline;
-  gap: 24px;
-  white-space: nowrap;
-}
-
-.detail__metric {
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-
-.detail__metric-num {
-  color: var(--fg);
-  font-weight: 600;
-}
-
-/* 「浏览」的窗口标注（近 30 天）：同一行上「想要」是累计，标出窗口才不会两个数被读成一个量纲 */
-.detail__metric-win {
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
-}
-
-/* ------------------------------------------------------------ 描述 */
-
-.detail__para {
-  display: block;
-  font-size: 29px;
-  line-height: 1.72;
-  color: var(--body-soft);
-
-  & + & {
-    margin-top: 8px;
-  }
-}
-
-/* 描述标签：稿子 `.desc-tags` / `.desc-tag` */
-.detail__tags {
-  display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 24px;
-}
-
-.detail__tag {
-  display: flex;
   align-items: center;
-  height: 44px;
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
-  background: var(--accent-weak);
-  color: var(--cond-fg);
+  gap: 6px 16px;
   font-size: var(--fs-xs);
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail__urgent {
+  color: var(--price-hot);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
 }
 
-/* ------------------------------------------------------------ 卖家卡 */
-
-.detail__seller {
-  display: flex;
-  align-items: center;
-  gap: 20px;
+.detail__spec {
+  display: block;
+  margin-top: 16px;
+  color: var(--muted-2);
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
 }
 
-.detail__avatar {
-  width: 68px;
-  height: 68px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  border: 2px solid var(--border);
-  background: var(--grad-ph);
-}
-
-/* 允许收缩的弹性列：不加 min-width: 0 会撑到 max-content，把「进TA主页」挤出行外 */
-.detail__sinfo {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.detail__sname {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 27px;
-  font-weight: 600;
-  line-height: 1.2;
-  min-width: 0;
-  overflow: hidden;
-}
-
-/*
- * 昵称必须**可收缩**（#376 审查回合，P2）：`flex: 0 0 auto` 的基准尺寸是 max-content、
- * 且永不收缩，`@include ellipsis` 因此没有触发的机会 —— 长昵称整块溢出，把后面的
- * 在线态顶出 `.detail__sname` 的 `overflow: hidden`，第三处展示位直接消失。
- * `min-width: 0` 是 flex 项能被压到内容宽度以下的前提；压下去之后 ellipsis 才成立。
- */
-.detail__snick {
-  color: var(--fg);
-  white-space: nowrap;
-  flex: 0 1 auto;
-  min-width: 0;
-  @include ellipsis;
-}
-
-/* 类名沿用历史的 `stick`（对勾）：现在装的是设计稿 3D 认证徽章 61×24（#534），
-   不是单色小勾 —— 改名会牵动既有用例的尺寸白名单，故保留类名并在此说明。 */
-.detail__stick {
-  /* 「认证」3D 徽章（#534）：高度压在昵称字号（27px）之下，24px，按原图比例取宽 */
-  width: 61px;
-  height: 24px;
-  flex: 0 0 auto;
-}
-
-/*
- * 在线态（#359 第五点）：卖家昵称行里**紧挨昵称**（认证勾之后），头像右侧的同一条
- * 水平线上 —— 与稿 `.seller .nm` 的排布一致（稿那一行只有 昵称 + 认证勾，右端没有
- * 独立槽位；`.detail__go` 才是 `margin-left: auto` 的那一个）。
- *
- * `flex: 0 0 auto`：昵称省略号化之后这一块不被压缩，始终留在行内。
- * 绿点用系统成功色 `--ok`，离线压成中性灰 `--muted`；字号比昵称小一档（24px），
- * 与下方「卖出 N 件」同一档。
- */
 .detail__presence {
   display: flex;
   align-items: center;
@@ -480,68 +77,25 @@
   color: var(--ok-ink);
 }
 
-.detail__ssub {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 6px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 24px;
-  line-height: 1.3;
-  color: var(--muted-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.detail__comments {
+  padding: 28px 32px;
+  border-top: 16px solid var(--bg);
 }
 
-/* 稿子 `.seller .go`：字号 25rpx、右侧带 24rpx 箭头；框体归 DESIGN.md §3.1 的 M 档 */
-.detail__go {
-  margin-left: auto;
-  min-height: var(--btn-h-md);
-  padding: 0 var(--btn-px-md);
-  border-radius: var(--r-pill);
-  border: 2px solid var(--border);
-  background: var(--surface);
+.detail__comment-title {
+  display: block;
+  font-size: var(--fs-title);
+  font-weight: 600;
   color: var(--fg);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  letter-spacing: 0;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  /* 排版预算（稿宽 750rpx）：行宽 = 750 − `.detail__seller-section` 左右 padding 40×2 = 670rpx。
-     固定占用 = 头像 68 + 两个 gap 20×2 = 40 + 本钮 ≈ 200（文字「进TA主页」~105 / 图标 24 /
-     gap 6 / 左右内边距 32×2 / 边框 2×2）≈ 308rpx，昵称区还能拿到 ~362rpx。
-     结论：不会溢出 —— 余宽由 `.detail__sinfo`（flex: 1 1 auto; min-width: 0）吸收，
-     昵称再长也只走到 `.detail__snick` 的 ellipsis 收口；本钮 nowrap，内容不换行。 */
-  flex: 0 1 auto;
-  min-width: 0;
-
-  &:active {
-    transform: scale(0.96);
-    background: var(--accent-weak);
-    border-color: var(--line);
-  }
-}
-
-.detail__go-img {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
 }
 
 /* ------------------------------------------------------------ 留言 */
 
-/* 输入条：负 margin 抵掉区块左右 40rpx 铺满整宽，顶部一条分隔线把卖家区与留言区分开 */
 .detail__cmt-bar {
   display: flex;
   align-items: center;
-  gap: 18px;
-  margin: 0 -40px;
-  padding: 24px 40px 28px;
-  border-top: 2px solid var(--border);
+  gap: 16px;
+  padding: 20px 0;
 }
 
 /* 输入条头像（#677）：与下方留言头像（`.detail__cav`）同一套容器观感 ——
@@ -858,118 +412,82 @@
   gap: 24px;
 }
 
-/* ------------------------------------------------------------ 底部操作栏 */
-
-/* 稿子 `.bottombar{bottom:24px}` = 48rpx，从屏幕物理底边量起。
-   不再叠 `env(safe-area-inset-bottom)`：稿子已经把 home indicator 让在下面了，
-   再加一次安全区就是把同一段距离算两遍（与底栏那个坑同源）。 */
-.detail__bar {
-  position: fixed;
-  z-index: 100;
-  left: 24px;
-  right: 24px;
-  bottom: 48px;
+.detail__tool {
+  flex: none;
+  width: 88px;
+  min-height: var(--btn-h-lg);
   display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 20px 24px;
-  /* 材质与底部 TabBar 同源（`@include glass-bar`）：同屏两条浮条必须是同一种「冰蓝」；
-     圆角也一并由 mixin 给 999 —— 里面是正圆收藏钮 + 两枚胶囊 CTA，外框留 48 会不协调 */
-  @include glass-bar;
-}
-
-.detail__fav {
-  width: 96px;
-  height: 96px;
-  flex: 0 0 auto;
-  /* 方形图标钮：与 `.backtop` / `.search__vision` / `.conv__replybar-cancel` 同口径取正圆。
-     原 `28px` 既不是胶囊也不是 50%，是 DESIGN §3 圆角表外的孤例 */
-  border-radius: 50%;
-  border: 2px solid var(--border);
-  background: var(--surface);
-  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-
-  &:active {
-    transform: scale(0.94);
-  }
+  gap: 4px;
+  color: var(--muted-2);
+  font-size: var(--fs-xs);
 
   &.is-on {
-    background: var(--accent-weak);
-    border-color: transparent;
+    color: var(--brand);
+  }
+
+  &:active {
+    opacity: 0.7;
   }
 }
 
-.detail__fav-img {
-  width: 48px;
-  height: 48px;
+.detail__tool-img {
+  width: 40px;
+  height: 40px;
 }
 
 .detail__btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  min-height: var(--btn-h-lg);
-  padding: 0 var(--btn-px-lg);
-  border-radius: var(--r-pill);
-  font-size: var(--fs-title);
-  font-weight: 600;
-  white-space: nowrap;
-
-  &:active {
-    transform: scale(0.97);
-  }
+  @include btn-layout(var(--btn-h-md), 12px);
+  min-width: 0;
+  min-height: 88px;
+  gap: 8px;
+  font-size: var(--fs-lead);
 }
 
-/* 稿子 `.btn svg{width:19px;height:19px}` = 38rpx */
 .detail__btn-img {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  flex: none;
 }
 
 .detail__btn--ghost {
   flex: 1;
-  background: var(--surface);
-  border: 2px solid var(--border);
+  background: var(--accent-weak);
   color: var(--fg);
-  font-weight: 500;
+
+  &:active {
+    background: var(--accent-mid);
+  }
 }
 
 .detail__btn--solid {
-  flex: 1.35;
-  background: var(--grad-brand);
-  color: #fff;
-  box-shadow: 0 24px 48px -28px rgba(66, 133, 255, 0.7);
+  @include primary-action;
+  flex: 1.1;
 }
 
-/* 购买已确认的终态：灰色状态牌，点击无效果（守卫在 index.tsx 的 buy 里） */
 .detail__btn--pending {
-  background: var(--ink-weak-2);
-  border: 2px solid transparent;
-  color: var(--muted);
+  background: var(--bg);
+  color: var(--muted-2);
 }
-
-/* ------------------------------------------------------------ 加载骨架 */
 
 .detail__skeleton {
-  padding: 0 40px 40px;
+  padding: 36px 32px;
   background: var(--surface);
 }
 
 .detail__sk-gallery {
-  height: 756px;
-  margin: 0 -40px 36px;
+  height: 604px;
+  border-radius: 28px;
   background: var(--grad-ph);
 }
 
 .detail__sk-line {
-  height: 32px;
+  height: 36px;
   border-radius: var(--r-pill);
   background: var(--bg);
-  margin-bottom: 20px;
+  margin-bottom: 30px;
 }
 
 .detail__sk-line--lg {
@@ -981,17 +499,8 @@
   width: 40%;
 }
 
-.detail__sk-block {
-  height: 240px;
-  border-radius: var(--r-card);
-  background: var(--bg);
-}
-
-/* ------------------------------------------------------------ 空态 */
-
-/* 商品不存在 / 已下架：让 EmptyState 避开吸顶导航条（同 conv__emptypad 的做法） */
 .detail__emptypad {
-  padding-top: 148px;
+  padding-top: 48px;
 }
 
 /* ------------------------------------------------------------ 举报入口 */
@@ -1014,7 +523,7 @@
   &::after {
     content: "";
     position: absolute;
-    inset: -22px -12px;
+    inset: -22px 0 -22px -24px;
   }
 
   &:active {
@@ -1212,9 +721,4 @@
   font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--muted-2);
-}
-
-.detail__avatar.user-av--frame-full {
-  width: 88px;
-  height: 88px;
 }

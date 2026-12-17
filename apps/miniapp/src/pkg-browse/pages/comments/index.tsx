@@ -561,7 +561,7 @@ export default function MyComments() {
           <EmptyState
             title="评论没读出来"
             text={error}
-            icon={ICONS.boxMuted}
+            icon="box"
             actionText="重试"
             onAction={() => void read(segment)}
           />
@@ -580,7 +580,7 @@ export default function MyComments() {
               <EmptyState
                 title={empty.title}
                 text={empty.text}
-                icon={ICONS.commentMuted}
+                icon="message"
                 actionText={empty.action}
                 onAction={() => {
                   // 「全部」段的空态是「去逛逛」；具体段的空态按钮切回「全部」段

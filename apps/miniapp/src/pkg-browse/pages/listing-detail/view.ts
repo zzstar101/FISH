@@ -429,3 +429,8 @@ export function ownerStatusNote(
   if (status === 'RESERVED') return '已同意 · 等面交'
   return null
 }
+
+export function purchaseLabel(free: boolean, requested: boolean): string {
+  if (requested) return '待卖家确认'
+  return free ? '申请领取' : '申请购买'
+}

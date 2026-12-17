@@ -76,10 +76,6 @@ export function lastTxAcceptedId(messages: readonly MessageDto[]): string | null
  * 承载，会话区末尾那块进度块只在「没有系统消息可承载」的终态（成交 / 评价完成 / 取消）
  * 才补一颗 —— 同一句话不在会话里说两遍。
  *
- * `role` **必填**、且只影响提案态：`tx.proposal` 说的是「买家拍下了」，卖家看到的应该是
- * 「商品被拍下，前往确认」，而不是站在买家视角的「待对方同意」。必填是刻意的 ——
- * 缺省回落到买家口径会让卖家静默看到别人的提示语，这种错没人会发现。
- *
  * 与 #522 的关系（Owner 定案时明确接受这一点，别按 #522 改回去）：这条胶囊说的是
  * **这条消息发生过什么**，不是「这笔交易现在在哪一步」—— 实时状态仍由页头状态条按交易行
  * 渲染、终态仍由会话区末尾的进度块渲染。成交之后历史里那句「已接受交易，待面交」读起来
@@ -90,7 +86,7 @@ export function systemPillText(content: string, role: 'buyer' | 'seller'): strin
   const event = parseTxEvent(content)
   if (!event) return content
   if (event.type === 'tx.proposal') {
-    return role === 'seller' ? '商品被拍下，前往确认' : '待对方同意'
+    return role === 'seller' ? '买家发起了面交申请' : '你发起了面交申请'
   }
   if (event.type === 'tx.accepted') return '已接受交易，待面交'
   if (event.type === 'tx.rejected') return '交易被拒绝'
@@ -113,7 +109,6 @@ export function systemPillText(content: string, role: 'buyer' | 'seller'): strin
  * | 场景 | 状态词 | 右侧动作 |
  * | --- | --- | --- |
  * | 没有交易、也没有提案 | 商品状态（在售 / 已售出…） | 「查看」→ 商品详情 |
- * | 提案待卖家点头 | 卖家「买家已申请面交」／买家「待卖家确认」 | 卖家「待确认」（二次确认后接受）／买家无按钮 |
  * | `PENDING_MEETUP` | 「待面交」；我已确认则「待对方确认」 | 卖家「打开交易码」→ 面交页；买家「开启扫码」→ 扫码页 |
  * | `COMPLETED` 且我还没评价（`reviewed === false`） | 「已完成交易」 | 「评价」→ 面交页（端上唯一评价入口） |
  * | `COMPLETED` 已评价（`reviewed === true`） | 「已完成交易」 | 「查看」→ 商品详情 |
@@ -269,7 +264,7 @@ export function txBarView(input: {
         return {
           tone: 'is-pending',
           status: '买家已申请面交',
-          label: '待确认',
+          label: '接受',
           action: { kind: 'confirm', amountCents },
           /**
            * 卖家必须能就地拒绝（#551 Owner 追加）：只有「待确认」一颗钮时，卖家不想卖这笔
@@ -490,10 +485,6 @@ export function txStageView(input: {
       const amountCents = typeof proposal.amountCents === 'number' ? proposal.amountCents : null
       if (role === 'seller') {
         return {
-          /**
-           * 胶囊留空：这条提案自己就是一条 SYSTEM 消息，会话里已经有灰胶囊写着
-           * 「商品被拍下，前往确认」（`systemPillText` 按角色出），这块只补气泡。
-           */
           capsule: null,
           bubble: {
             /**
@@ -503,7 +494,7 @@ export function txStageView(input: {
             title: '买家已申请面交',
             ...goods,
             amountCents,
-            detail: '等待我确认 · 商品确认后将锁定',
+            detail: '接受后将为这位买家保留商品',
             actions: [
               { label: '拒绝', variant: 'ghost', action: { kind: 'reject' } },
               { label: '确认接受', variant: 'primary', action: { kind: 'confirm', amountCents } },
@@ -514,10 +505,10 @@ export function txStageView(input: {
       return {
         capsule: null,
         bubble: {
-          title: '买家已申请面交',
+          title: '面交申请已发出',
           ...goods,
           amountCents,
-          detail: '等待卖家确认 · 商品仍在售',
+          detail: '等待卖家确认，商品目前仍在售',
           actions: [],
         },
       }
@@ -589,14 +580,22 @@ export function txStageView(input: {
   const confirmationProgress = `买家${buyerConfirmed ? '已确认' : '待确认'} · 卖家${sellerConfirmed ? '已确认' : '待确认'}`
   const ownConfirmation = currentTx.role === 'buyer' ? buyerConfirmed : sellerConfirmed
   return {
-    capsule: { label: '待面交 · 商品已原子锁定', tone: 'is-warn' },
+    capsule: { label: '待面交 · 商品已锁定', tone: 'is-warn' },
     bubble: {
       title: '面交确认进度',
       ...goods,
       amountCents: currentTx.amountCents,
       detail: `${confirmationProgress} · ${ownConfirmation ? '等待对方完成确认' : '请完成本方确认'}`,
       actions: [
-        { label: '查看交易', variant: 'ghost', action: { kind: 'code', transactionId } },
+        ...(role === 'buyer'
+          ? [
+              {
+                label: '查看交易',
+                variant: 'ghost',
+                action: { kind: 'code', transactionId },
+              } as const,
+            ]
+          : []),
         {
           label: role === 'seller' ? '打开交易码' : '开启扫码',
           variant: 'primary',
@@ -1842,23 +1841,15 @@ export const BOTTOM_SLACK_PX = 24
  * 变高/变矮（差一个「键盘高 − 面板高」）。这是有意的取舍：宁可让消息流一次性让位，
  * 也不要留一片空面板。
  *
- * 四个数是 `index.scss` 的真源，改 scss 必须同步改这里（单测钉住两边一致）：
- * - `PANEL_PADDING_RPX`：`.conv__panel` 的 `padding: 24px 28px calc(24px + env(...))` 上下两段
- * - `PANEL_DISC_RPX`：`.conv__ptile-disc` 的 `width/height: 104px`
- * - `PANEL_TILE_GAP_RPX`：`.conv__ptile` 的 `gap: 12px`（圆钮与文字之间）
- * - `PANEL_LABEL_RPX`：`.conv__ptile-label` 的**行盒**高度，即 `line-height: 30px`
- *   （字号 22px 配 1.36 倍行距）。这一条**必须由 scss 写死**：不写 `line-height` 时行盒落在
- *   `normal` 上，实际高度取决于端上字体（iOS 苹方 / 安卓各一套），1.36 倍只是个估值 ——
- *   那这里算出来的就不是「面板真实高度」，让位带上方那条 16px 缝隙剩多少全看机型。
  */
 export const PANEL_PADDING_RPX = 48
-export const PANEL_DISC_RPX = 104
+export const PANEL_DISC_RPX = 60
+const PANEL_TILE_PADDING_RPX = 44
 export const PANEL_TILE_GAP_RPX = 12
 export const PANEL_LABEL_RPX = 30
 
-/** 「+」面板的内容高度（rpx）= 上下内边距 + 圆钮 + 间隙 + 一行文字 */
 export const PANEL_CONTENT_RPX =
-  PANEL_PADDING_RPX + PANEL_DISC_RPX + PANEL_TILE_GAP_RPX + PANEL_LABEL_RPX
+  PANEL_PADDING_RPX + PANEL_TILE_PADDING_RPX + PANEL_DISC_RPX + PANEL_TILE_GAP_RPX + PANEL_LABEL_RPX
 
 /**
  * 面板该给自己留多高（设备 px，#597 追加任务）：内容高度（rpx 换算）+ 底部安全区。

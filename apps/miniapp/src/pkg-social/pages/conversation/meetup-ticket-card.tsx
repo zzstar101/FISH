@@ -1,4 +1,5 @@
-import { Text, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
+import { ICONS } from '@/assets/lib-icons'
 import { formatAmount } from '@/lib/money'
 import type { TxBarAction, TxStageAction, TxStageView } from './view'
 
@@ -21,56 +22,42 @@ export default function MeetupTicketCard({ stage, txId, onAction }: MeetupTicket
   if (!bubble) return null
 
   const headline = capsule?.label ?? bubble.title ?? '面交进度'
-  const isLockedStage = capsule?.tone === 'is-warn'
   const isDoneStage = capsule?.tone === 'is-ok'
+  const icon = isDoneStage
+    ? ICONS.checkCircleBrand
+    : capsule
+      ? ICONS.shieldCheckBrand
+      : ICONS.orderFg
 
   return (
     <View className="conv__ticket">
       <View className="conv__ticket-head">
+        <View className="conv__ticket-icon">
+          <Image className="conv__ticket-img" src={icon} mode="aspectFit" />
+        </View>
         <View className="conv__ticket-status">
-          <View
-            className={`conv__ticket-dot${isDoneStage ? ' is-ok' : isLockedStage ? ' is-warn' : ''}`}
-          />
           <Text className="conv__ticket-headline">{headline}</Text>
+          {bubble.detail ? <Text className="conv__ticket-detail">{bubble.detail}</Text> : null}
         </View>
         {bubble.amountCents === null ? null : (
-          <Text className="conv__ticket-amount num">
-            {'¥'}
-            <Text className="conv__ticket-amount-n">{formatAmount(bubble.amountCents)}</Text>
-          </Text>
+          <Text className="conv__ticket-amount">{`¥${formatAmount(bubble.amountCents)}`}</Text>
         )}
       </View>
 
-      <View className="conv__ticket-rows">
-        {bubble.title && capsule ? (
-          <View className="conv__ticket-row">
-            <Text className="conv__ticket-key">当前状态</Text>
-            <Text className="conv__ticket-val">{bubble.title}</Text>
-          </View>
-        ) : null}
-        {txId ? (
-          <View className="conv__ticket-row">
-            <Text className="conv__ticket-key">交易单号</Text>
-            <Text className="conv__ticket-val num">{shortTxId(txId)}</Text>
-          </View>
-        ) : null}
-        {bubble.detail ? (
-          <View className="conv__ticket-row">
-            <Text className="conv__ticket-key">{isDoneStage ? '评价状态' : '确认进度'}</Text>
-            <Text className="conv__ticket-val">{bubble.detail}</Text>
-          </View>
-        ) : null}
-        <View className="conv__ticket-row">
-          <Text className="conv__ticket-key">交易保障</Text>
-          <Text className="conv__ticket-val conv__ticket-val--brand">当面验货后确认完成</Text>
+      {txId ? <Text className="conv__ticket-detail">交易单号 {shortTxId(txId)}</Text> : null}
+      {!isDoneStage && (bubble.amountCents !== null || bubble.actions.length > 0) ? (
+        <View className="conv__ticket-tip">
+          <Image className="conv__ticket-shield" src={ICONS.shieldCheckBrand} mode="aspectFit" />
+          <Text>请当面验货后再确认完成</Text>
         </View>
-      </View>
+      ) : null}
 
       {bubble.actions.length > 0 ? (
         <View className="conv__ticket-acts">
           {bubble.actions.map((item: TxStageAction) => (
             <View
               key={`${item.action.kind}-${item.label}`}
+              aria-role="button"
               className={`conv__ticket-act${item.variant === 'ghost' ? ' is-ghost' : ''}`}
               onClick={(event: { stopPropagation: () => void }) => onAction(event, item.action)}
             >

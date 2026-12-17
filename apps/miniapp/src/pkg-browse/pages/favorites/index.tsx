@@ -655,7 +655,7 @@ export default function Favorites() {
           <EmptyState
             title="收藏没读出来"
             text={error}
-            icon={ICONS.boxMuted}
+            icon="box"
             actionText="重试"
             onAction={() => {
               void startLoad()
@@ -665,7 +665,7 @@ export default function Favorites() {
           <EmptyState
             title={empty.title}
             text={empty.text}
-            icon={empty.icon === 'heart' ? ICONS.heartMuted : ICONS.boxMuted}
+            icon={empty.icon === 'heart' ? 'heart' : 'box'}
             actionText={empty.actionLabel}
             onAction={onEmptyAction}
           />

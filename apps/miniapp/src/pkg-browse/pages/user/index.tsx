@@ -7,6 +7,7 @@ import Taro, { useLoad, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import { ICONS } from '@/assets/lib-icons'
+import { EMPTY_ICONS } from '@/assets/page-illustrations/empty'
 import BackTop, { BACK_TOP_THRESHOLD } from '@/components/back-top'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
@@ -1290,7 +1291,7 @@ export default function UserHome() {
               <EmptyState
                 title="用户不存在"
                 text="这个主页的主人可能已注销，或链接已失效"
-                icon={ICONS.boxMuted}
+                icon="box"
                 actionText="返回"
                 onAction={() => {
                   goBackOrHome()
@@ -1319,14 +1320,14 @@ export default function UserHome() {
               <EmptyState
                 title="列表加载失败"
                 text={`${segTitle}商品没拉到，其它内容不受影响${segmentErrorSuffix(page.error)}`}
-                icon={ICONS.boxMuted}
+                icon="box"
                 actionText="重试"
                 onAction={() => void loadSegment(null)}
               />
             ) : items.length === 0 ? (
               <View className="uhome__empty">
                 <View className="uhome__empty-disc">
-                  <Image className="uhome__empty-ic" src={ICONS.boxMuted} mode="aspectFit" />
+                  <Image className="uhome__empty-ic" src={EMPTY_ICONS.box} mode="aspectFit" />
                 </View>
                 <Text className="uhome__empty-title">{`TA 暂无${segTitle}商品`}</Text>
                 <Text className="uhome__empty-text">

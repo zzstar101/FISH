@@ -2,6 +2,7 @@ import type { NativeAdSlot } from '@fish/contracts/ads/schema'
 import { Button, Image, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useState } from 'react'
+import { ICONS } from '@/assets/lib-icons'
 import './index.scss'
 
 const tabs = ['/pages/home/index', '/pages/wish/index', '/pages/chat/index', '/pages/profile/index']
@@ -78,7 +79,11 @@ export default function NativeGlassAdSlot({
           disabled={dismissing}
           onClick={() => void dismiss()}
         >
-          <Text className="native-ad__dismiss-ic">×</Text>
+          <Image
+            className="native-ad__dismiss-ic"
+            mode="aspectFit"
+            src={layout === 'strip' ? ICONS.closeFg : ICONS.closeWhite}
+          />
         </Button>
       ) : null}
     </View>

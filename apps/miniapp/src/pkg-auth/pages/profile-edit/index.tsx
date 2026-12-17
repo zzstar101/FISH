@@ -16,8 +16,9 @@
  */
 import { Button, Image, Input, Text, Textarea, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
+import TopBar from '@/components/top-bar'
 import UserAvatar from '@/components/user-avatar'
 import {
   guardCampusVerified,
@@ -35,7 +36,6 @@ import {
   type SessionKey,
 } from '@/features/profile/save'
 import { type PickedPhoto, uploadListingImage, validatePickedSize } from '@/features/upload/api'
-import { backButtonGeometry, readNavMetrics } from '@/lib/nav-metrics'
 import { ensurePrivacyAuthorized } from '@/lib/privacy'
 import { isApiError } from '@/lib/request'
 import './index.scss'
@@ -87,8 +87,6 @@ export default function ProfileEdit() {
   // 受限页：anonymous 时守卫会 redirectTo 登录页，unknown 时先 bootstrap
   useAuthGuard()
   const { user: owner } = useAuth()
-  const nav = useMemo(() => readNavMetrics(), [])
-  const backGeo = backButtonGeometry(nav.capsuleHeight)
 
   const [nickname, setNickname] = useState(() => owner?.nickname ?? '')
   /** 个性签名草稿：服务端真值（`Me.signature`，`null` = 未填写）进编辑器就是空串 */
@@ -225,49 +223,38 @@ export default function ProfileEdit() {
 
   return (
     <View className="pe">
-      <View className="pe__bg" />
-      <View className="pe__body" style={{ paddingTop: `${nav.totalHeight}px` }}>
-        <View
-          className="pe__back"
-          style={{
-            top: `${nav.statusBarHeight + nav.contentHeight / 2}px`,
-            ...backGeo.btnStyle,
+      <TopBar back spacer title="编辑" titleEm="资料" onBack={goBack} />
+      <View className="pe__body">
+        <Button
+          className="pe__avatar-btn"
+          openType="chooseAvatar"
+          disabled={busy}
+          aria-label="更换头像"
+          onChooseAvatar={(event: ChooseAvatarEvent) => {
+            const url = event.detail.avatarUrl
+            if (url) pickAvatar(url)
           }}
-          onClick={goBack}
         >
-          {/* 位图箭头随胶囊等高的钮等比缩放（原 72px 钮配 40px 图标） */}
-          <Image
-            className="pe__back-ic"
-            src={ICONS.backFg}
-            mode="aspectFit"
-            style={{
-              width: `${Math.round(backGeo.size * (40 / 72))}px`,
-              height: `${Math.round(backGeo.size * (40 / 72))}px`,
-            }}
-          />
-        </View>
-
-        <View className="pe__avatar-wrap">
-          <Button
-            className="pe__avatar-btn"
-            openType="chooseAvatar"
-            onChooseAvatar={(event: ChooseAvatarEvent) => {
-              const url = event.detail.avatarUrl
-              if (url) pickAvatar(url)
-            }}
-          >
+          <View className="pe__avatar-wrap">
             <UserAvatar className="pe__avatar-face" src={previewSrc} />
-          </Button>
-          <View className="pe__avatar-badge">
-            <Image className="pe__avatar-badge-ic" src={ICONS.cameraWhite} mode="aspectFit" />
+            <View className="pe__avatar-badge">
+              <Image className="pe__avatar-badge-ic" src={ICONS.cameraWhite} mode="aspectFit" />
+            </View>
           </View>
-        </View>
-
-        <Text className="pe__avatar-hint">点击头像，选择微信头像或从相册上传</Text>
-
+          <View className="pe__avatar-text">
+            <Text className="pe__label">更换头像</Text>
+            <Text className="pe__help">选择微信头像或从相册上传</Text>
+          </View>
+          <Image className="pe__chevron" src={ICONS.chevronRightMuted} mode="aspectFit" />
+        </Button>
         <View className="pe__card">
           <View className="pe__field">
-            <Text className="pe__label">昵称</Text>
+            <View className="pe__row">
+              <Text className="pe__label">昵称</Text>
+              <Text className="pe__count">
+                {nickname.length} / {NICKNAME_MAX}
+              </Text>
+            </View>
             <View className={`pe__input${nickErr ? ' is-error' : ''}`}>
               <Input
                 className="pe__val"
@@ -276,6 +263,8 @@ export default function ProfileEdit() {
                 value={nickname}
                 disabled={busy}
                 placeholder="请输入昵称"
+                cursorSpacing={110}
+                aria-label="昵称"
                 placeholderClass="pe__ph"
                 onInput={(event) => {
                   setNickname(event.detail.value)
@@ -283,31 +272,40 @@ export default function ProfileEdit() {
                 }}
               />
             </View>
-            {nickErr ? (
-              <Text className="pe__err">{nickErr}</Text>
-            ) : (
-              <Text className="pe__help">1–{NICKNAME_MAX} 个字，公开显示</Text>
-            )}
+            {nickErr ? <Text className="pe__err">{nickErr}</Text> : null}
           </View>
-
           <View className="pe__field">
-            <Text className="pe__label">个性签名</Text>
+            <View className="pe__row">
+              <Text className="pe__label">个性签名</Text>
+              <Text className="pe__count">
+                选填 · {signature.length} / {SIGNATURE_MAX}
+              </Text>
+            </View>
             <View className="pe__input pe__input--area">
               <Textarea
                 className="pe__val pe__val--area"
                 maxlength={SIGNATURE_MAX}
                 value={signature}
                 disabled={busy}
-                placeholder="设置个性签名"
+                placeholder="用一句话介绍自己"
+                aria-label="个性签名（选填）"
+                cursorSpacing={110}
+                disableDefaultPadding
                 placeholderClass="pe__ph"
                 onInput={(event) => setSignature(event.detail.value)}
               />
             </View>
-            <Text className="pe__help">最多 {SIGNATURE_MAX} 个字，公开显示在个人主页</Text>
           </View>
         </View>
 
-        <View className={`pe__cta${busy || owner === null ? ' is-off' : ''}`} onClick={save}>
+        <Text className="pe__help">头像、昵称和个性签名会公开显示在个人主页。</Text>
+      </View>
+      <View className="pe__bar">
+        <View
+          aria-role="button"
+          className={`pe__cta${busy || owner === null ? ' is-off' : ''}`}
+          onClick={save}
+        >
           {busy ? <View className="pe__spin" /> : null}
           <Text>{ctaText}</Text>
         </View>

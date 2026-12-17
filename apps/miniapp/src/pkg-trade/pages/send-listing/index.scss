@@ -3,7 +3,7 @@
 /**
  * 发送商品选择页（#359）。尺寸 = 设计稿 pt × 2（见 DESIGN.md）。
  *
- * 结构：吸顶玻璃顶栏（`top-bar` glass：裸返回钮 + 居中两段式标题）→ 两档下划线 tab
+ * 结构：吸顶玻璃顶栏（`top-bar` glass：裸返回钮 + 居中两段式标题）→ 两档 tab
  * （我的宝贝 / TA的宝贝，与 `pages/chat` 的 `.chat__tab`、`pages/following` 的
  * `.fw__tab` 同一套观感）→ 标题搜索框 → 商品行列表（缩略图 + 标题 + 红价 + 发送钮）。
  *
@@ -37,35 +37,13 @@
   padding: 20px 40px 8px;
 }
 
-/* 纯文字 tab：选中加粗 + 品牌渐变下划线（`.fw__tab` 同款） */
 .sl__tab {
-  position: relative;
-  flex: 0 0 auto;
-  height: 68px;
-  padding: 0 24px;
-  color: var(--muted);
-  font-size: var(--fs-body);
-  transition: color 0.18s;
+  @include filter-tab;
+  flex-shrink: 1;
+  min-width: 0;
 
-  &::after {
-    content: "";
-    position: absolute;
-    left: 24px;
-    right: 24px;
-    bottom: 8px;
-    height: 4px;
-    border-radius: 999px;
-    background: transparent;
-    transition: background 0.18s;
-  }
-
-  &.is-on {
-    color: var(--fg);
-    font-weight: 600;
-
-    &::after {
-      background: var(--grad-brand);
-    }
+  text {
+    @include ellipsis;
   }
 }
 
@@ -75,17 +53,10 @@
    同高 64px —— 该值来自微信原生胶囊高，刻意对齐，不走 §3.1 的按钮四档。
    本条内不嵌按钮（只有图标 + Input），所以无需再加「容器高 − 8」的内嵌按钮档。 */
 .sl__search {
+  @include search-box;
   position: relative;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 14px;
   margin: 8px 40px 20px;
-  padding: 0 24px;
-  height: 64px;
-  border-radius: var(--r-pill);
-  background: var(--card);
-  border: 2px solid var(--border);
 }
 
 .sl__search-ic {
@@ -95,10 +66,7 @@
 }
 
 .sl__search-in {
-  flex: 1;
-  height: 100%;
-  font-size: 26px;
-  color: var(--ink);
+  @include search-input;
 }
 
 .sl__search-ph {

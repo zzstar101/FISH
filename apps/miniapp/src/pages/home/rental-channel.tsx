@@ -153,7 +153,7 @@ export function RentalFilters({
               {DAYS_OPTIONS.map((opt) => (
                 <View
                   key={String(opt.value ?? 'all')}
-                  className={`home__rental-pop-chip${rental.days === opt.value ? ' is-gold-on' : ''}`}
+                  className={`home__rental-pop-chip${rental.days === opt.value ? ' is-on' : ''}`}
                   onClick={() => rental.setDays(opt.value)}
                 >
                   <Text>{opt.label}</Text>

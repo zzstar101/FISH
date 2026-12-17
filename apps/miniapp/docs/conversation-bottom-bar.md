@@ -6,18 +6,19 @@
 
 ## 1. 口径：每个数归谁管
 
-| 选择器           | 承担                                                       | 值 / 真源                                                                                                                                         |
-| ---------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.conv`          | 整页弹性列                                                 | `height: 100vh; display: flex; flex-direction: column; overflow: hidden`                                                                          |
-| `.conv__scroll`  | 消息流                                                     | `flex: 1; min-height: 120px`（短屏兜底，不参与贴底计算）                                                                                          |
-| `.conv__bottom`  | **贴底 + 底栏底色 + 底部安全区（唯一一处）+ 面板定位父级** | `flex: 0 0 auto; background: var(--surface); padding-bottom: env(safe-area-inset-bottom)`                                                         |
-| `.conv__bar`     | 输入栏自己的几何                                           | `padding: $bar-gap-px 24px`（=`16px`，**不含** env）                                                                                              |
-| `.conv__bar-row` | 输入行                                                     | `display: flex; align-items: flex-end; gap: 16px`                                                                                                 |
-| `.conv__cbtn`    | 语音/键盘切换                                              | `68px × 68px` 正圆                                                                                                                                |
-| `.conv__plus`    | 「+」                                                      | `68px × 68px` 正圆                                                                                                                                |
-| `.conv__send`    | 发送                                                       | `height: 68px`（宽度随文案）                                                                                                                      |
-| `.conv__input`   | 输入框                                                     | `min-height: 68px; max-height: 176px; padding: calc((68px - 1.4em) / 2) 24px`                                                                     |
-| `.conv__panel`   | 「+」面板（吸底浮层）                                      | 高度由**内容自己撑开**（`height: auto`，内容 ≈ `PANEL_CONTENT_RPX` 194rpx + 安全区）；底座让给它的高度由 `view.ts` 的 `resolvePanelHeightPx()` 算 |
+| 选择器           | 承担                                                               | 值 / 真源                                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.conv`          | 整页弹性列                                                         | `height: 100vh; display: flex; flex-direction: column; overflow: hidden`                                                                          |
+| `.conv__scroll`  | 消息流                                                             | `flex: 1; min-height: 120px`（短屏兜底，不参与贴底计算）                                                                                          |
+| `.conv__bottom`  | **贴底 + 底栏底色 + 底部安全区（唯一一处）+ 面板定位父级**         | `flex: 0 0 auto; background: var(--surface); padding-bottom: env(safe-area-inset-bottom)`                                                         |
+| `.conv__bar`     | 输入栏自己的几何                                                   | `padding: $bar-gap-px 24px`（=`16px`，**不含** env）                                                                                              |
+| `.conv__quick`   | 快捷回复（无草稿、无引用且键盘、语音与面板均关闭时按会话状态显示） | 单击只填入草稿，不发送；出现时另占一行，测量输入行间距时扣除该行高度（含下内边距）                                                                |
+| `.conv__bar-row` | 输入行                                                             | `display: flex; align-items: flex-end; gap: 14px; padding: 8px`                                                                                   |
+| `.conv__cbtn`    | 语音/键盘切换                                                      | `68px × 68px` 正圆                                                                                                                                |
+| `.conv__plus`    | 「+」                                                              | `68px × 68px` 正圆                                                                                                                                |
+| `.conv__send`    | 输入非空白文字后显示，切到语音时隐藏                               | `height: 68px; width: 104px`                                                                                                                      |
+| `.conv__input`   | 输入框                                                             | `min-height: 68px; max-height: 176px; padding: calc((68px - 1.4em) / 2) 0`                                                                        |
+| `.conv__panel`   | 「+」面板（吸底浮层）                                              | 高度由**内容自己撑开**（`height: auto`，内容 ≈ `PANEL_CONTENT_RPX` 194rpx + 安全区）；底座让给它的高度由 `view.ts` 的 `resolvePanelHeightPx()` 算 |
 
 三个 token 在 `apps/miniapp/src/pkg-social/pages/conversation/index.scss` 顶部（`$bar-control-px: 68px`、
 `$bar-gap-px: 16px`、`$bar-input-max-px: 176px`）。`apps/miniapp/config/index.ts:34` 是 `designWidth: 750`，
@@ -123,10 +124,9 @@ console.log('inset-bottom(device px)', Math.max(0, i.screenHeight - i.safeArea.b
 
 1. **贴底无缝**：S1/S2 下 `.conv.bottom === windowHeight`（容差 1px），且 `.conv__bottom` 的背景一直画到窗口底边
    —— 目视：底栏下沿与屏幕下沿之间**没有**一条异色缝。
-2. **四控件同高**：S1/S2/S6 下 `.conv__input.height === .conv__cbtn.height === .conv__plus.height ===
-   .conv__send.height`（容差 1px，均为 `68 × windowWidth / 750` 逻辑 px，不乘 `pixelRatio`）。
-3. **间距 16rpx**：S1 下 `.conv__bar-row.top - .conv__bar.top === 16rpx + 2rpx`（**已含** `.conv__bar` 的
-   `border-top: 2px`，行盒从 border 内侧算起；按 16rpx 判会假失败）、
+2. **可见控件同高**：S1/S2/S6 下输入框、语音键、加号和显示时的发送键高度均为
+   `68 × windowWidth / 750` 逻辑 px（容差 1px，不乘 `pixelRatio`）。
+3. **间距 16rpx**：S1 下 `.conv__bar-row.top - .conv__bar.top` 扣除快捷回复行和顶边框后为 16rpx、
    `.conv__bar.bottom - .conv__bar-row.bottom === 16rpx`（rpx→px 按屏宽/750 换算；仅在 `.conv__bottom`
    无内联 padding 时成立）。
 4. **安全区只算一次**：S1 下 `.conv__bottom` 的下内边距 = `inset-bottom`（**不是** `inset-bottom + 16rpx`，

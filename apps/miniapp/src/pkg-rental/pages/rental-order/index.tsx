@@ -1,11 +1,13 @@
 import type { RentalHandover } from '@fish/contracts/rentals/handover'
 import { type RentalOrder, type RentalOrderTerms, rentalDays } from '@fish/contracts/rentals/orders'
 import { RENTAL_DEPOSIT_NOTICE } from '@fish/contracts/rentals/schema'
-import { Button, Text, View } from '@tarojs/components'
+import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { usePullDownRefresh, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { BRAND } from '@/assets/brand'
 import AuthRequired from '@/components/auth-required'
 import LoadError from '@/components/load-error'
+import OrderReference from '@/components/order-reference'
 import TopBar from '@/components/top-bar'
 import {
   guardCampusVerified,
@@ -18,20 +20,20 @@ import {
   fetchRentalOrder,
   type RentalOrderAction,
 } from '@/features/rental/orders-api'
-import { formatYuan } from '@/lib/money'
 import { isApiError } from '@/lib/request'
 import {
   applyRentalHandoverStatus,
   disputeEligible,
   RENTAL_ACTION_LABELS,
+  receiptAmount,
   rentalOrderActions,
   rentalStatusLabel,
-  rentalStatusTone,
   rentalTermsComparison,
 } from '../../order-view'
 import RentalTermsChanges from '../../terms-changes'
 import RentalHandoverPanel from './handover-panel'
 import '../../rental-orders.scss'
+import './receipt.scss'
 
 function OrderDetail({ id }: { id: string }) {
   const { user } = useAuth()
@@ -132,25 +134,53 @@ function OrderDetail({ id }: { id: string }) {
   const days = rentalDays(order.startDate, order.endDateExclusive)
 
   return (
-    <View className="rental-order__content">
-      <View className="rental-order__card rental-order__card--ticket">
-        <View className="rental-order__row">
-          <Text className="rental-order__headline">{order.title}</Text>
-          <Text className={`rental-order__status is-${rentalStatusTone(order)}`}>
-            {rentalStatusLabel(order)}
-          </Text>
-        </View>
-        <View className="rental-order__dates rental-order__dates--seam">
-          <View className="rental-order__date-block">
-            <Text className="rental-order__muted">取物日期</Text>
-            <Text className="rental-order__date">{order.startDate}</Text>
+    <View className="rental-order__content rental-detail-order">
+      <View className="rental-printer">
+        <View className="rental-printer__feed">
+          <View className="rental-receipt">
+            <Image
+              className="rental-receipt__brand"
+              src={BRAND.wordmark}
+              mode="aspectFit"
+              aria-label="鱼小应"
+            />
+            <Text className="rental-receipt__caption">*** 租赁清单 ***</Text>
+            <View className="rental-receipt__rule" />
+            <View className="rental-receipt__line">
+              <Text>{order.role === 'owner' ? '我出租的' : '我租入的'}</Text>
+              <Text className="rental-receipt__status">{rentalStatusLabel(order)}</Text>
+            </View>
+            <View className="rental-receipt__line">
+              <Text>取物日期</Text>
+              <Text>{order.startDate}</Text>
+            </View>
+            <View className="rental-receipt__line">
+              <Text>归还日期</Text>
+              <Text>{order.endDateExclusive}</Text>
+            </View>
+            <View className="rental-receipt__rule" />
+            <View className="rental-receipt__columns">
+              <Text>品名</Text>
+              <Text>租期</Text>
+              <Text>日租金</Text>
+              <Text className="rental-receipt__title">{order.title}</Text>
+              <Text>{days} 天</Text>
+              <Text>{receiptAmount(order.terms.dailyPriceCents)}</Text>
+            </View>
+            <View className="rental-receipt__rule rental-receipt__rule--double" />
+            <View className="rental-receipt__line rental-receipt__total">
+              <Text>租金合计</Text>
+              <Text className="rental-receipt__amount">{receiptAmount(order.rentCents)}</Text>
+            </View>
+            <View className="rental-receipt__line">
+              <Text>线下押金（另计）</Text>
+              <Text>{receiptAmount(order.terms.depositCents)}</Text>
+            </View>
+            <View className="rental-receipt__rule" />
+            <View className="rental-receipt__bars" aria-hidden />
+            <OrderReference id={order.id} />
           </View>
-          <View className="rental-order__date-block">
-            <Text className="rental-order__muted">归还日期</Text>
-            <Text className="rental-order__date">{order.endDateExclusive}</Text>
-          </View>
         </View>
-        <Text className="rental-order__muted">订单号 {order.id}</Text>
       </View>
 
       {['ACCEPTED', 'IN_USE', 'COMPLETED', 'CANCELLED'].includes(order.status) ? (
@@ -163,21 +193,10 @@ function OrderDetail({ id }: { id: string }) {
       ) : null}
 
       <View className="rental-order__card">
-        <Text className="rental-order__title">订单约定</Text>
-        <View className="rental-order__pair">
-          <Text>租金（{days} 天）</Text>
-          <Text className="rental-order__amount">{formatYuan(order.rentCents)}</Text>
-        </View>
-        <View className="rental-order__pair">
-          <Text>线下押金</Text>
-          <Text className="rental-order__value">{formatYuan(order.terms.depositCents)}</Text>
-        </View>
-        <View className="rental-order__terms">
-          <Text className="rental-order__subtitle">出租规则</Text>
-          <Text className="rental-order__body">{order.terms.rules ?? '无额外规则'}</Text>
-        </View>
+        <Text className="rental-order__title">出租规则</Text>
+        <Text className="rental-order__body">{order.terms.rules ?? '无额外规则'}</Text>
         <View className="rental-order__notice">
-          <Text className="rental-order__subtitle">线下结算</Text>
+          <Text className="rental-order__subtitle">线下结算提醒</Text>
           <Text>租金与押金由双方自行线下结算。{RENTAL_DEPOSIT_NOTICE.full}</Text>
         </View>
       </View>
@@ -261,11 +280,12 @@ export default function RentalOrderPage() {
   const { user } = useAuth()
   if (status !== 'authed' || !user) return <AuthRequired restoring={status === 'unknown'} />
   return (
-    <View className="rental-order">
+    <View className="rental-order rental-order--detail">
       <TopBar
         variant="glass"
         spacer
         back
+        titleAlign="center"
         center={<Text className="rental-order__nav-title">租赁订单详情</Text>}
       />
       <OrderDetail key={`${user.id}/${id}`} id={id} />

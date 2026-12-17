@@ -26,114 +26,79 @@
   padding-bottom: calc(52px + env(safe-area-inset-bottom));
 }
 
-/* ------------------------------------------------- 顶栏副行：4 段状态分段 */
-
-/**
- * 分段控件挂在 `top-bar` 的 `below` 槽里，与主行**共用同一块玻璃** —— 所以底与描边
- * 由 `.topbar--glass` 铺在整块容器上，本块只给内边距与排列（自带 `border-bottom`
- * 会在玻璃底边再压一道线）。规格与「我的发布」的分段（`.ml__segwrap` / `.ml__seg`）
- * 同款。
- */
-.orders__filters {
-  padding: 24px 40px 8px;
-}
-
-/**
- * 分段轨道：白底 + 卡片阴影。44pt 轨道 / 36pt 胶囊（88px / 72px）。
- *
- * 描边用 `inset box-shadow` 而不是 `border`：`border` 要吃掉 2×2px 的盒模型高度，
- * 里面的胶囊就只有 34pt 高，而规格是 36pt。等分用 `flex: 1 1 0` 而不是写死列数：
- * 分段数由 `STATUS_TABS` 决定，宽度跟着它走（4 段放得下，不再横向滚动）。
- */
 .orders__filters-inner {
   display: flex;
-  gap: 8px;
-  height: 88px;
-  padding: 8px;
-  box-sizing: border-box;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 2px var(--border), var(--shadow-card);
+  align-items: center;
+  padding: 0 20px;
 }
 
 .orders__pill {
-  flex: 1 1 0;
-  min-width: 0;
+  position: relative;
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: var(--r-pill);
-  font-size: 26px;
-  font-weight: 600;
+  height: 90px;
+  font-size: 28px;
   color: var(--muted-2);
-  white-space: nowrap;
 
   &.is-on {
-    /* #658：顶部 tab 高光改蓝（原 var(--ink) 黑底） */
-    background: var(--brand-deep);
-    color: #fff;
+    font-weight: 700;
+    color: var(--fg);
+
+    &::after {
+      content: "";
+      position: absolute;
+      bottom: 6px;
+      width: 44px;
+      height: 7px;
+      border-radius: var(--r-pill);
+      background: var(--brand);
+    }
   }
 }
 
-/* 计数：等宽字体、比标签弱一档（与 `.ml__seg-n` 同款） */
 .orders__pill-cnt {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-2xs);
-  font-weight: 400;
-  opacity: 0.9;
+  font-size: var(--fs-xs);
 }
 
-/* 选中段的计数不再压暗 */
-.orders__pill.is-on .orders__pill-cnt {
-  opacity: 1;
-}
-
-/**
- * 副行占位：`top-bar` 的 `spacer` 只含主行，分段这一截组件自己补。
- * 24（上衬）+ 88（分段高）+ 8（下衬）= 120px —— 与 `.orders__filters` 的 padding
- * 逐项对应：改 `.orders__filters` 的 padding 或分段高度，必须同步改这里，否则内容
- * 会被副行压住、或顶部空出一截。
- */
 .orders__header-gap {
-  height: 120px;
+  height: 90px;
 }
 
-/* 「我的争议」入口（#497）：内容区顶部、右对齐的一行小链接 */
-.orders__dispute-row {
-  display: flex;
-  justify-content: flex-end;
-  padding: 20px 40px 0;
-}
-
-.orders__dispute {
+.orders__dispute-row,
+.orders__dispute,
+.orders__sort {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  background: var(--accent-weak);
-  @include pressable;
+  gap: 10px;
+  min-height: 88px;
+  color: var(--muted-2);
+  font-size: var(--fs-sm);
+}
+
+.orders__dispute-row {
+  justify-content: space-between;
+  padding: 0 34px;
 }
 
 .orders__dispute-ic {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
 }
 
-.orders__dispute-t {
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  color: var(--brand-deep);
-}
-
-.orders__dispute-chev {
+.orders__dispute-chev,
+.orders__sort-chev {
   width: 24px;
   height: 24px;
+  flex: none;
 }
 
-/* 列表不完整时的那句实话（翻页到上限 / 服务端游标没前进）：只在这一种情况下出现 */
+.orders__sort-chev.is-asc {
+  transform: rotate(180deg);
+}
+
 .orders__partial {
   display: block;
   padding: 24px 40px 0;
@@ -141,79 +106,21 @@
   color: var(--muted-2);
 }
 
-/* ------------------------------------------------- 区块标题行 + 排序开关 */
-
-.orders__sec {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 28px 40px 0;
-}
-
-.orders__sec-title {
-  font-size: var(--fs-h3);
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  color: var(--fg);
-}
-
-/* 可点的排序开关（1版稿 .sort）：倒序 ⇄ 正序，箭头跟着翻转 */
-.orders__sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
-
-  /* 视觉上只是一行小字（约 29rpx 高，远低于触控底线），但整块是要点的：
-     本元素撑到 88rpx（44pt）见方，上下用等量负 margin 抵掉，标题行的
-     `align-items: baseline` 与行高都不变 —— 只长热区，不长排版。
-     （本文件有一条守卫禁止任何伪元素，见 verified-badge-consistency.test.ts，
-     所以热区只能靠元素自身撑高，不能用伪元素外扩） */
-  min-height: 88px;
-  margin: -30px 0;
-}
-
-/* 排序箭头：1版稿的 ic-chev 是 14pt 框、描边约 1pt，所以框按 12px（6pt）+ 2px 描边取 */
-.orders__sort-chev {
-  width: 12px;
-  height: 12px;
-  box-sizing: border-box;
-  border-right: 2px solid var(--muted-2);
-  border-bottom: 2px solid var(--muted-2);
-  border-radius: 2px;
-  transform: rotate(45deg);
-  transition: transform 0.2s;
-
-  &.is-asc {
-    transform: rotate(225deg);
-  }
-}
-
-/* ---------------------------------------------------------------- 列表 */
-
 .orders__list {
-  position: relative;
-  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 24px 40px 0;
+  padding: 0 24px;
 }
-
-/* ---------------------------------------------------------------- 订单卡 */
 
 .orders__card {
-  @include card(40px);
-  padding: 28px;
+  padding: 20px 26px 26px;
+  border-radius: 28px;
+  background: var(--surface);
 }
 
-/* ---- 卡头：对方头像 + 昵称 + 我是买家/卖家 + 状态胶囊 ---- */
-
 .orders__top {
+  min-height: 68px;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -224,8 +131,8 @@
    那套样式一起删掉，避免下一个人以为头像上还挂着东西。 */
 .orders__av {
   flex: 0 0 auto;
-  width: 64px;
-  height: 64px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -272,34 +179,29 @@
 }
 
 .orders__st {
-  @include status-pill;
   margin-left: auto;
-}
+  font-size: 26px;
+  color: var(--muted);
+  flex: none;
 
-/*
- * 「已完成」按 Owner 定版用中灰 `--muted`，**不是** `--muted-2` 深标。
- * 只覆盖本页：共享的 `status-pill` mixin 里 `.is-done` 仍是 `--muted-2`，
- * 别的页面（watchers / conversation 等）按各自设计稿不动。
- */
-.orders__st.is-done {
-  background: var(--muted);
+  &.is-pending {
+    color: var(--brand-deep);
+    font-weight: 600;
+  }
 }
-
-/* ---- 卡中：缩略图 + 标题 + 时间 + 成交价 ---- */
 
 .orders__mid {
   display: flex;
   gap: 22px;
-  margin-top: 24px;
+  margin-top: 18px;
 }
 
 .orders__thumb {
-  flex: 0 0 auto;
-  width: 152px;
-  height: 152px;
-  border-radius: 24px;
+  width: 154px;
+  height: 154px;
+  flex: none;
+  border-radius: 20px;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
   overflow: hidden;
 }
 
@@ -313,50 +215,44 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .orders__otitle {
-  font-size: 27px;
+  font-size: 30px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--fg);
-  @include clamp(2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-all;
 }
 
 .orders__price {
   display: flex;
   align-items: baseline;
-  gap: 14px;
-  margin-top: auto;
-  padding-top: 12px;
+  gap: 12px;
 }
 
 .orders__olabel {
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
+  font-size: var(--fs-xs);
+  color: var(--muted);
 }
 
 .orders__amount {
-  font-size: var(--fs-h2);
+  font-size: 38px;
   font-weight: 700;
-  line-height: 1;
-  /* 卡片价格标红（Owner 2026-10-01）：与首页商品卡（product-card）同用 --danger，
-     不用蓝的 --price —— 别看着「其他卡都是蓝的」把它改回去 */
-  color: var(--danger);
-  letter-spacing: -0.01em;
+  color: var(--price-hot);
 }
-
-/* ---- 卡尾：说明 + 动作钮 ----
-   待面交 = 幽灵「查看会话」+ 品牌色主按钮；非待面交 = 行内说明 + 描边「查看会话」。 */
 
 .orders__foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 2px solid var(--accent-faint);
+  gap: 14px;
+  margin-top: 28px;
 }
 
 .orders__note {
@@ -365,45 +261,28 @@
   color: var(--muted-2);
 }
 
-/**
- * 卡尾动作钮。高度与左右内边距一律取 `btn-sm` 的 S 档（`--btn-h-sm` / `--btn-px-sm`，
- * 见 DESIGN.md §3.1），这一层只补间距。
- * **不要在 `@include` 之后重复声明高度或内边距** —— 与 mixin 同值的裸 px 会撞上 Taro
- * pxtransform 的换算漏判，产物里同时留下 `height:68rpx;height:68px`，后者以设备 px
- * 生效（按钮变成 68pt 高，是设计稿的两倍）。页面上要换档就换档位令牌，不要覆盖。
- */
 .orders__btn {
   @include btn-sm;
-  gap: 12px;
+  gap: 8px;
+  flex: none;
 }
 
 .orders__btn--ghost {
-  gap: 10px;
+  margin-right: auto;
+  padding: 0;
+  color: var(--fg-2);
   background: transparent;
-  color: var(--muted-2);
-
-  &:active {
-    color: var(--fg);
-  }
 }
 
 .orders__btn--pri {
   background: var(--brand);
-  color: #fff;
-  box-shadow: var(--shadow-btn);
-
-  &:active {
-    background: var(--brand-deep-2);
-  }
+  color: var(--surface);
+  min-width: 176px;
 }
 
 .orders__btn--sec {
   border: 2px solid var(--border);
-
-  &:active {
-    border-color: var(--line);
-    background: var(--accent-weak);
-  }
+  color: var(--fg-2);
 }
 
 .orders__btn-ic {
@@ -439,8 +318,8 @@
 }
 
 .orders__empty-ic {
-  width: 48px;
-  height: 48px;
+  width: 96px;
+  height: 96px;
 }
 
 .orders__empty-title {
@@ -590,10 +469,10 @@
 
 /* ------------------------------------------------- 卡上写操作（#195 接线） */
 
-/* 取消交易：次级危险位（描边 + 深红字），不抢「打开二维码」的主位 */
 .orders__btn--danger {
-  border: 2px solid var(--danger-line);
-  color: var(--danger-ink);
+  border: 2px solid var(--border);
+  color: var(--muted-2);
+  background: var(--surface);
 
   &.is-busy {
     opacity: 0.5;

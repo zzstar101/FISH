@@ -33,7 +33,7 @@ import {
 const MESSAGE_SCAN_DEPTH = MESSAGE_PAGE_LIMIT
 
 /** 占位文案：三段能力一次说清（#669 验收标准） */
-export const SEARCH_PLACEHOLDER = '搜索记录/联系人/商品'
+export const SEARCH_PLACEHOLDER = '搜索聊天记录、联系人或商品'
 
 interface BarProps {
   value: string
@@ -46,10 +46,6 @@ interface BarProps {
   onClose: () => void
 }
 
-/**
- * 搜索栏。**不是**吸顶的 TopBar 部件：它是内容流里的普通一行，
- * 由 `index.tsx` 插在 `chat__header-gap` 之后（见该页注释）。
- */
 export function ChatSearchBar({ value, active, onChange, onActivate, onClose }: BarProps) {
   return (
     <View className={`csearch${active ? ' is-active' : ''}`}>

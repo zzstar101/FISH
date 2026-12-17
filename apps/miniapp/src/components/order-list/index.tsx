@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro'
 import { useMemo, useState } from 'react'
 import { BADGE } from '@/assets/badge'
 import { ICONS } from '@/assets/lib-icons'
+import { EMPTY_ICONS } from '@/assets/page-illustrations/empty'
 import BackTop from '@/components/back-top'
 import LoadError from '@/components/load-error'
 import ReviewDialog from '@/components/review-dialog'
@@ -331,6 +332,14 @@ export default function OrderList({
         都能进列表。放在内容区顶部而不是顶栏右槽 —— 这里标题是居中的，右槽会压标题。
       */}
       <View className="orders__dispute-row">
+        <View className="orders__sort" onClick={() => setSortDesc((prev) => !prev)}>
+          <Text>{sortDesc ? '最新创建' : '最早创建'}</Text>
+          <Image
+            className={`orders__sort-chev${sortDesc ? '' : ' is-asc'}`}
+            src={ICONS.chevronDownMuted}
+            mode="aspectFit"
+          />
+        </View>
         <View
           className="orders__dispute"
           onClick={() => {
@@ -350,14 +359,6 @@ export default function OrderList({
       {!loading && truncated ? (
         <Text className="orders__partial num">{`交易较多 · 仅显示最近 ${items.length} 笔`}</Text>
       ) : null}
-
-      <View className="orders__sec">
-        <Text className="orders__sec-title">{loading ? '订单' : SECTION_TITLE[status]}</Text>
-        <View className="orders__sort" onClick={() => setSortDesc((prev) => !prev)}>
-          <Text>{`按创建时间${sortDesc ? '倒序' : '正序'}`}</Text>
-          <View className={`orders__sort-chev${sortDesc ? '' : ' is-asc'}`} />
-        </View>
-      </View>
 
       <View className="orders__list">
         {loading
@@ -411,7 +412,7 @@ export default function OrderList({
         {!loading && !failed && shown.length === 0 ? (
           <View className={`orders__empty${emptyRole ? '' : ' orders__empty--inline'}`}>
             <View className="orders__empty-disc">
-              <Image className="orders__empty-ic" src={ICONS.orderFg} mode="aspectFit" />
+              <Image className="orders__empty-ic" src={EMPTY_ICONS.order} mode="aspectFit" />
             </View>
             <Text className="orders__empty-title">
               {emptyRole
@@ -423,7 +424,7 @@ export default function OrderList({
             </Text>
             <Text className="orders__empty-text">
               {emptyRole
-                ? '在会话里和对方达成交易后，订单会出现在这里，面交时扫码并填入商家给的交易码即可核实。'
+                ? '在聊天里和对方达成交易后，订单就会出现在这里。'
                 : '换个状态看看，或者回到全部订单。'}
             </Text>
             <View
@@ -449,7 +450,7 @@ export default function OrderList({
               const pending = item.status === 'PENDING_MEETUP'
               return (
                 <View key={item.id} className="orders__card">
-                  <View className="orders__top">
+                  <View className="orders__top" onClick={() => openMeetup(item)}>
                     {/* 交易对方的头像：有真图渲真图，缺图落统一默认头像（#618）；不再拿昵称首字顶替 */}
                     <UserAvatar className="orders__av" src={item.counterpart.avatarUrl} />
                     <Text className="orders__oname">{item.counterpart.nickname}</Text>
@@ -465,6 +466,11 @@ export default function OrderList({
                     */}
                     {item.source === 'demo' ? <Text className="orders__src">演示数据</Text> : null}
                     <Text className={`orders__st ${meta.cls}`}>{meta.label}</Text>
+                    <Image
+                      className="orders__dispute-chev"
+                      src={ICONS.chevronRightMuted}
+                      mode="aspectFit"
+                    />
                   </View>
 
                   <View className="orders__mid" onClick={() => openListing(item)}>
@@ -481,7 +487,7 @@ export default function OrderList({
                     <View className="orders__info">
                       <Text className="orders__otitle">{item.listing.title}</Text>
                       <View className="orders__price">
-                        <Text className="orders__olabel">议价成交</Text>
+                        <Text className="orders__olabel">约定价</Text>
                         <Text className="orders__amount num">
                           ¥{formatAmount(item.amountCents)}
                         </Text>
@@ -497,7 +503,7 @@ export default function OrderList({
                           onClick={() => openConversation(item)}
                         >
                           <Image className="orders__btn-ic" src={ICONS.chatFg} mode="aspectFit" />
-                          <Text>查看会话</Text>
+                          <Text>{item.role === 'buyer' ? '联系卖家' : '联系买家'}</Text>
                         </View>
                         {/* 取消是双方的动作，放次级危险位：真发 DELETE 语义的写端点前有二级确认 */}
                         <View
@@ -513,14 +519,13 @@ export default function OrderList({
                           className="orders__btn orders__btn--pri"
                           onClick={() => openMeetup(item)}
                         >
-                          <Image className="orders__btn-ic" src={ICONS.qrFg} mode="aspectFit" />
-                          <Text>{item.role === 'buyer' ? '打开二维码' : '打开交易码'}</Text>
+                          <Text>{item.role === 'buyer' ? '去面交' : '出示交易码'}</Text>
                         </View>
                       </>
                     ) : (
                       <>
                         {/* 卡片只留结果日期，不显示创建时间 */}
-                        <Text className="orders__note num">
+                        <Text className="orders__note num" onClick={() => openMeetup(item)}>
                           {item.settledDate
                             ? `已于 ${item.settledDate} ${meta.note}`
                             : meta.noteNoTime}
@@ -549,7 +554,7 @@ export default function OrderList({
                           onClick={() => openConversation(item)}
                         >
                           <Image className="orders__btn-ic" src={ICONS.chatFg} mode="aspectFit" />
-                          <Text>查看会话</Text>
+                          <Text>联系对方</Text>
                         </View>
                       </>
                     )}

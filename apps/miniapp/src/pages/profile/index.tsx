@@ -1,5 +1,5 @@
 import { Image, Text, View } from '@tarojs/components'
-import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BRAND } from '@/assets/brand'
 import { ICONS } from '@/assets/lib-icons'
@@ -25,40 +25,9 @@ import { INVITE_PAGE } from '@/lib/invite'
 import { readNavMetrics } from '@/lib/nav-metrics'
 import { isApiError } from '@/lib/request'
 import { useTabTransition } from '@/lib/use-tab-transition'
+import { profileTradeCells, type TradeCell } from './trade'
 import { acceptsRefreshedProfile, isLatestLoad, isNotOlderThan, shouldRefreshOnShow } from './view'
 import './index.scss'
-
-/**
- * 「我的」页，按 3版稿（`小程序3版profile.html`）+ Owner 的口头修订落地：
- * 个人资料与四项数字同卡 → 五格交易卡 → 四条帮助与设置胶囊 → 版权行。
- *
- * - **本页没有任何吸顶元素**：不挂 `top-bar`，顶部只按胶囊栅格留出初始空档；
- * - **点头像 / 昵称进「编辑资料」页**（#86 B）：微信不开放读取头像与昵称，只能由用户
- *   在编辑页用 `chooseAvatar` / `type="nickname"` 主动选；本页自己不摆「编辑」行，
- *   扫码钮与头像同一行对齐；
- * - 数字栏（收藏 / 历史浏览 / 关注 / 愿望）只摆数字不摆图标；
- *   图标栏改为**右上角红色小圆点、圆点内显数量**（纯 --danger，不要压棕的红）。
- *
- * 数据走 `features/fetchers.ts` 的 `loadProfile()`。数字栏与圆点只在拿到
- * `GET /profile` 后按真实值渲染，拿不到就显示占位（收藏 / 足迹 / 关注显示 `—`、
- * 圆点不显示），不回退 mock（演示构建的回退口径见 fetchers `loadProfile` 的 catch）。
- *
- * **已经 Owner 确认的取舍**：
- * - 签名行**可编辑**（2026-09-20 拍板）：点击弹输入框、真实输入并保存到服务端
- *   （#179：`PATCH /profile` 的 `signature` 字段，以服务端成功为准）；只展示**首行**，
- *   过长由省略号收尾，未设置过时显示「设置个性签名」占位；
- * - 「编辑个人资料」「隐私」两行不渲染：编辑入口已挂在头像 / 昵称上（见上），
- *   隐私入口在设置页里；
- * - 稿里的「清除演示数据」行不渲染：本地没有任何演示数据存储可清。
- *
- * **退出登录**与设置页同一套两步走：先 `revokeServerSession()` 把服务端会话注销
- * （失败要告知，否则用户以为退了、会话其实还有效），再 `clearLocalSession()`
- * 广播 `anonymous`，本页随之切到未登录形态。
- *
- * 「帮助与设置」里的**意见反馈**与**关于与版本**两行已接上真实页面
- * （`pages/feedback` / `pages/about`，两者都是未定内容页面，实际内容由 zzstar 决策）；
- * 「联系客服」仍无落地页，点击按 toast 处理。
- */
 
 /**
  * 数字栏格子（3版稿 4 格栏改纯数字）。
@@ -73,16 +42,6 @@ type StatCell = {
   url?: string
   tab?: boolean
   count: number | null
-}
-
-/** 图标栏格子（5 格）。`count` > 0 时在右上角显示红色数量圆点（纯 --danger） */
-type IconCell = {
-  key: string
-  label: string
-  icon: string
-  url?: string
-  tab?: boolean
-  count?: number
 }
 
 /**
@@ -121,17 +80,6 @@ export default function Profile() {
       我的
     </Text>
   )
-
-  /**
-   * 切走时暂停页头动效。tab 页常驻不销毁 —— `useDidShow`/`useDidHide` 只是切显隐，
-   * 页面藏起来后 `heroGlow`(opacity) 与 `heroSweep`(transform) 仍按帧推进，白占合成器。
-   * 加一个 class 让 WXSS 把 `animation-play-state` 置 paused，从当前帧冻结、回来继续跑
-   * （规则见 index.scss）。真机上的停帧与衔接观感未实测，见 PR #624 的取证记录。
-   */
-  const [pageHidden, setPageHidden] = useState(false)
-  useDidShow(() => setPageHidden(false))
-  useDidHide(() => setPageHidden(true))
-  const pageClass = pageHidden ? 'profile profile--anim-paused' : 'profile'
 
   const { status: authStatus, user: authUser } = useAuth()
   const profile =
@@ -501,132 +449,65 @@ export default function Profile() {
     },
   ]
 
-  /**
-   * 图标栏（Owner 修订：右上角红色小圆点内显数量，纯 --danger）。
-   * 圆点等价于原数字角标的「有内容」信号：在售 = activeListings，> 0 才显示。
-   * #431 任务二起「卖出」「买入」也挂徽标：各自视角的待面交（PENDING_MEETUP）笔数
-   * （与对应订单页的「待面交」筛选同口径）；「评价 / 举报」仍没有数据源，不出点
-   * （原「全部订单」格已由「举报」接替，`orderCount` 因此不再有消费者，
-   * 见 `features/profile/counts`）。
-   *
-   * `count` 为 `undefined` = **不知道** → 不出点：点表示「这里有东西」，
-   * 未知时既不该凭空出点（假消息），也不该显示 0（那是「确实没有」，同样是假话）。
-   * 只有成功拿到 profile 才把真实数字交给圆点去判断。
-   */
-  const TRADE_CELLS: IconCell[] = [
-    {
-      key: 'onsale',
-      label: '在售',
-      icon: PROFILE_PAGE_ICONS.onsale,
-      url: '/pkg-browse/pages/mylist/index',
-      count: counts.activeListings ?? undefined,
-    },
-    // 订单页已按视角拆成两页：卖出 / 买入 各落对应那页（原「全部订单」格已由「我的举报」接替，
-    // 订单仍可经 卖出 / 买入 两格到达）
-    {
-      key: 'sold',
-      label: '卖出',
-      icon: PROFILE_PAGE_ICONS.sold,
-      url: '/pkg-trade/pages/orders-sell/index',
-      count: counts.pendingMeetupSell ?? undefined,
-    },
-    {
-      key: 'bought',
-      label: '买入',
-      icon: PROFILE_PAGE_ICONS.bought,
-      url: '/pkg-trade/pages/orders-buy/index',
-      count: counts.pendingMeetupBuy ?? undefined,
-    },
-    // 「评价」= 我发过的评论（商品留言 + 交易评价）。该页没有聚合端点：
-    // 真实构建下是空态 + 缺口说明，见 pages/comments 的文件头。
-    {
-      key: 'review',
-      label: '评价',
-      icon: PROFILE_PAGE_ICONS.review,
-      url: '/pkg-browse/pages/comments/index',
-    },
-    // #252：举报（Owner 2026-09-26：取代「全部订单」格、五列排最后、盾牌图标；
-    // 图标与格子家族同一画法（entry-*：品牌蓝加粗描边 + 浅色错位填充）。提交入口在商品详情 / 他人主页；真实构建下列表是缺口空态
-    // （举报后端未上线），见 pages/my-reports 的文件头。
-    {
-      key: 'reports',
-      label: '举报',
-      icon: PROFILE_PAGE_ICONS.reports,
-      url: '/pkg-trade/pages/my-reports/index',
-    },
-  ]
+  const tradeCells = profileTradeCells(counts, rentalSummary?.activeOrderCount)
 
-  /** 成长入口与成长数据一起显示，访客保留反馈与关于。 */
+  const service = (label: string, icon: string, onClick: () => void) => (
+    <View className="profile__cell" aria-role="button" onClick={onClick}>
+      <Image className="profile__service-icon" src={icon} mode="aspectFit" />
+      <Text className="profile__cell-label">{label}</Text>
+    </View>
+  )
+
   const settingsPanel = (authed: boolean) => (
-    <View className="profile__settings">
-      <View className="profile__list">
-        {authed ? (
-          <>
-            <View className="profile__row-item" onClick={openVerify}>
-              <Text className="profile__row-title">校园身份认证</Text>
-              <Text className={`profile__row-status${verified ? ' is-verified' : ' is-pending'}`}>
-                {verified ? '已通过' : '去认证'}
-              </Text>
-              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
-            </View>
+    <View className="profile__panel">
+      {authed ? (
+        <>
+          <Text className="profile__section-title">常用服务</Text>
+          <View className="profile__tools">
+            {service('校园认证', PROFILE_PAGE_ICONS.verify, openVerify)}
             {profile?.growth ? (
               <>
-                <View
-                  className="profile__row-item"
-                  aria-role="button"
-                  onClick={() => go('装扮馆', GROWTH_PAGES.cosmetics)}
-                >
-                  <Text className="profile__row-title">装扮馆</Text>
-                  <Image
-                    className="profile__row-chev"
-                    src={ICONS.chevronRightMuted}
-                    mode="aspectFit"
-                  />
-                </View>
-                <View
-                  className="profile__row-item"
-                  aria-role="button"
-                  onClick={() => go('EXP 账本', GROWTH_PAGES.ledger)}
-                >
-                  <Text className="profile__row-title">EXP 账本</Text>
-                  <Image
-                    className="profile__row-chev"
-                    src={ICONS.chevronRightMuted}
-                    mode="aspectFit"
-                  />
-                </View>
+                {service('装扮馆', PROFILE_PAGE_ICONS.cosmetics, () =>
+                  go('装扮馆', GROWTH_PAGES.cosmetics),
+                )}
+                {service('EXP 账本', PROFILE_PAGE_ICONS.ledger, () =>
+                  go('EXP 账本', GROWTH_PAGES.ledger),
+                )}
               </>
             ) : null}
-            <View
-              className="profile__row-item"
-              aria-role="button"
-              onClick={() => go('邀请好友', INVITE_PAGE)}
-            >
-              <Text className="profile__row-title">邀请好友</Text>
-              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
-            </View>
-            <View
-              className="profile__row-item"
-              onClick={() => go('设置', '/pkg-auth/pages/settings/index')}
-            >
-              <Text className="profile__row-title">设置</Text>
-              <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
-            </View>
-          </>
+            {service('邀请好友', PROFILE_PAGE_ICONS.invite, () => go('邀请好友', INVITE_PAGE))}
+            {service('我的举报', PROFILE_PAGE_ICONS.reports, () =>
+              go('我的举报', '/pkg-trade/pages/my-reports/index'),
+            )}
+          </View>
+        </>
+      ) : null}
+      <View className="profile__links">
+        {authed ? (
+          <View
+            className="profile__link"
+            aria-role="button"
+            onClick={() => go('设置', '/pkg-auth/pages/settings/index')}
+          >
+            <Image className="profile__link-icon" src={ICONS.settingsMuted} mode="aspectFit" />
+            <Text>设置</Text>
+          </View>
         ) : null}
         <View
-          className="profile__row-item"
+          className="profile__link"
+          aria-role="button"
           onClick={() => go('意见反馈', '/pkg-legal/pages/feedback/index')}
         >
-          <Text className="profile__row-title">意见反馈</Text>
-          <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+          <Image className="profile__link-icon" src={ICONS.feedbackMuted} mode="aspectFit" />
+          <Text>意见反馈</Text>
         </View>
         <View
-          className="profile__row-item"
+          className="profile__link"
+          aria-role="button"
           onClick={() => go('关于鱼小应', '/pkg-legal/pages/about/index')}
         >
-          <Text className="profile__row-title">关于鱼小应</Text>
-          <Image className="profile__row-chev" src={ICONS.chevronRightMuted} mode="aspectFit" />
+          <Image className="profile__link-icon" src={ICONS.infoMuted} mode="aspectFit" />
+          <Text>关于鱼小应</Text>
         </View>
       </View>
     </View>
@@ -646,7 +527,7 @@ export default function Profile() {
    */
   if (anonymous) {
     return (
-      <View className={pageClass}>
+      <View className="profile">
         <View className="profile__hero-bg" />
         {profileTitle}
         <View
@@ -685,7 +566,7 @@ export default function Profile() {
    */
   if (authStatus === 'unknown') {
     return (
-      <View className={pageClass}>
+      <View className="profile">
         <View className="profile__hero-bg" />
         {profileTitle}
         <View
@@ -712,6 +593,7 @@ export default function Profile() {
     <View
       key={cell.key}
       className="profile__cell"
+      aria-role="button"
       onClick={() => go(cell.label, cell.url, cell.tab)}
     >
       {/* `null` = 系统不知道（没有端点 / 还没拿到），显示 `—` 而不是 0 */}
@@ -720,14 +602,16 @@ export default function Profile() {
     </View>
   )
 
-  const renderIconCell = (cell: IconCell) => (
+  const renderIconCell = (cell: TradeCell) => (
     <View
       key={cell.key}
       className="profile__cell"
-      onClick={() => go(cell.label, cell.url, cell.tab)}
+      aria-role="button"
+      aria-label={cell.ariaLabel}
+      onClick={() => go(cell.label, cell.url)}
     >
       <View className="profile__cell-tile">
-        <Image className="profile__cell-ic" src={cell.icon} mode="aspectFit" />
+        <Image className="profile__cell-ic" src={PROFILE_PAGE_ICONS[cell.key]} mode="aspectFit" />
         {cell.count && cell.count > 0 ? (
           // 单数字（≤9）= 正圆；两位数与 99+ = 胶囊（#431 任务一），形状类跟着值分档
           <View className={`profile__cell-dot num${cell.count > 9 ? ' is-multi' : ''}`}>
@@ -740,7 +624,7 @@ export default function Profile() {
   )
 
   return (
-    <View className={pageClass}>
+    <View className="profile">
       <View className="profile__hero-bg" />
       {profileActions}
 
@@ -755,7 +639,7 @@ export default function Profile() {
           pass={pass}
           equippedFrame={profile?.growth?.appearance.equippedAvatarFrame}
           sigText={sigText}
-          hasGrowth={Boolean(profile?.growth)}
+          checkin={profile?.growth?.checkin}
           openPassInfo={openPassInfo}
           openVerify={openVerify}
           openEditProfile={openEditProfile}
@@ -766,61 +650,18 @@ export default function Profile() {
         </CampusPassCard>
 
         <View className="profile__panel profile__panel--trade">
-          <View className="profile__grid profile__grid--5">{TRADE_CELLS.map(renderIconCell)}</View>
-        </View>
-
-        {profile?.growth || rentalSummary ? (
-          <View
-            className={`profile__bento${profile?.growth && rentalSummary ? '' : ' profile__bento--single'}`}
-          >
-            {rentalSummary ? (
-              <View
-                className="profile__panel profile__bento-card profile__rental-summary"
-                aria-role="button"
-                onClick={() => go('我的租赁档期', '/pkg-rental/pages/rental-orders/index')}
-              >
-                <View className="profile__bento-top">
-                  <View className="profile__bento-icon profile__bento-icon--blue">
-                    <Image
-                      className="profile__bento-icon-image"
-                      src={ICONS.clockMuted}
-                      mode="aspectFit"
-                    />
-                  </View>
-                  <Text className="profile__bento-tag profile__bento-tag--blue">
-                    {rentalSummary.activeOrderCount > 0
-                      ? `${rentalSummary.activeOrderCount} 笔进行中`
-                      : '档期管理'}
-                  </Text>
-                </View>
-                <Text className="profile__bento-title">我的租赁档期</Text>
-              </View>
-            ) : null}
-            {profile?.growth ? (
-              <View
-                className="profile__panel profile__bento-card profile__bento-card--gold"
-                aria-role="button"
-                onClick={openPassInfo}
-              >
-                <View className="profile__bento-top">
-                  <View className="profile__bento-icon">
-                    <Image
-                      className="profile__bento-icon-image"
-                      src={ICONS.sparkleBrand}
-                      mode="aspectFit"
-                    />
-                  </View>
-                  <Text className="profile__bento-tag profile__bento-tag--gold">
-                    {profile.growth.checkin.checkedInToday
-                      ? `LV.${profile.growth.tier}`
-                      : `+${profile.growth.checkin.todayRewardExp} 待签`}
-                  </Text>
-                </View>
-                <Text className="profile__bento-title">成长与装扮特权</Text>
-              </View>
+          <View className="profile__section-head">
+            <Text className="profile__section-title">我的交易</Text>
+            {counts.pendingMeetupTotal ? (
+              <Text className="profile__meetups">{counts.pendingMeetupTotal} 笔待面交</Text>
             ) : null}
           </View>
-        ) : null}
+          <View
+            className={tradeCells.length === 5 ? 'profile__grid profile__grid--5' : 'profile__grid'}
+          >
+            {tradeCells.map(renderIconCell)}
+          </View>
+        </View>
 
         {settingsPanel(true)}
 

@@ -5,12 +5,14 @@ import {
   RENTAL_MAX_DAYS,
   RENTAL_MIN_DAYS,
   RENTAL_RULE_PRESETS,
+  RENTAL_RULES_MAX,
   type RentalCreateInput,
 } from '@fish/contracts/rentals/schema'
 import { Button, Image, Input, Text, Textarea, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ICONS } from '@/assets/lib-icons'
+import { PublishEditor, PublishPhotoButton } from '@/components/publish-editor'
 import TopBar from '@/components/top-bar'
 import {
   guardCampusVerified,
@@ -21,6 +23,7 @@ import { useAuthGuard } from '@/features/auth/guard'
 import { useAuth } from '@/features/auth/store'
 import { createRental, RENTAL_LISTING_STATUS_CHANGED } from '@/features/rental/api'
 import { type PickResult, pickPhotos, uploadListingImage } from '@/features/upload/api'
+import { useFormErrors } from '@/lib/use-form-errors'
 import {
   fieldErrorsFromDetails,
   isRentalEligibilityError,
@@ -29,9 +32,21 @@ import {
   RENTAL_FORM_DEFAULTS,
   type RentalFieldErrors,
   rentalPublishErrorText,
+  validateRentalDays,
   validateRentalForm,
 } from './form'
 import './index.scss'
+
+const RENTAL_FIELDS = [
+  'images',
+  'title',
+  'description',
+  'dailyPrice',
+  'deposit',
+  'minDays',
+  'maxDays',
+  'rules',
+] as const
 
 /**
  * 出租发布（#706 RNT-02）。
@@ -76,7 +91,8 @@ export default function RentalPublishPage() {
   /** 本地上传中的预览（与 `objectKeys` 一一对应地累加，成功后才进 objectKeys）。 */
   const [uploading, setUploading] = useState(0)
   const [submitting, setSubmitting] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<RentalFieldErrors>({})
+  const { fieldErrors, clearError, showErrors } =
+    useFormErrors<keyof RentalFieldErrors>(RENTAL_FIELDS)
 
   /**
    * 页面存活判据：只在本页卸载后作废，不跟页面显隐走。
@@ -128,6 +144,7 @@ export default function RentalPublishPage() {
       try {
         const objectKey = await uploadListingImage(photo, () => aliveRef.current)
         if (!aliveRef.current) return
+        clearError('images')
         setImages((current) =>
           current.some((item) => item.objectKey === objectKey)
             ? current
@@ -142,11 +159,15 @@ export default function RentalPublishPage() {
         setUploading((count) => Math.max(0, count - 1))
       }
     }
-  }, [objectKeys.length, uploading, user])
+  }, [objectKeys.length, uploading, user, clearError])
 
-  const removeImage = useCallback((objectKey: string) => {
-    setImages((current) => current.filter((item) => item.objectKey !== objectKey))
-  }, [])
+  const removeImage = useCallback(
+    (objectKey: string) => {
+      clearError('images')
+      setImages((current) => current.filter((item) => item.objectKey !== objectKey))
+    },
+    [clearError],
+  )
 
   const submit = useCallback(async () => {
     if (submitting || uploading > 0) return
@@ -157,7 +178,7 @@ export default function RentalPublishPage() {
     const min = parseDays(minDays)
     const max = parseDays(maxDays)
 
-    const localError = validateRentalForm({
+    const errors = validateRentalForm({
       title,
       description,
       dailyPriceCents,
@@ -166,10 +187,7 @@ export default function RentalPublishPage() {
       maxDays: max,
       imageCount: objectKeys.length,
     })
-    if (localError) {
-      await Taro.showToast({ title: localError, icon: 'none' })
-      return
-    }
+    if (showErrors(errors)) return
     // 走到这里 `dailyPriceCents` / `depositCents` / `min` / `max` 必然非 null
     // （`validateRentalForm` 已逐项判定），但 TS 不知道，所以显式收口。
     if (dailyPriceCents === null || depositCents === null || min === null || max === null) return
@@ -188,7 +206,6 @@ export default function RentalPublishPage() {
     }
 
     setSubmitting(true)
-    setFieldErrors({})
     try {
       const detail = await createRental(input)
       Taro.eventCenter.trigger(RENTAL_LISTING_STATUS_CHANGED, detail.id, detail.status)
@@ -221,8 +238,9 @@ export default function RentalPublishPage() {
         return
       }
       const details = (error as { details?: { field?: string; message: string }[] }).details
-      setFieldErrors(fieldErrorsFromDetails(details))
-      await Taro.showToast({ title: rentalPublishErrorText(error), icon: 'none' })
+      if (!showErrors(fieldErrorsFromDetails(details))) {
+        await Taro.showToast({ title: rentalPublishErrorText(error), icon: 'none' })
+      }
     } finally {
       if (aliveRef.current) setSubmitting(false)
     }
@@ -239,36 +257,26 @@ export default function RentalPublishPage() {
     condition,
     objectKeys,
     user,
+    showErrors,
   ])
 
   // 登录态未知时先不渲染（guard 会在 anonymous 时跳登录页）；
   // 已登录 / 未登录都要能进 —— 未认证的**登录用户**也要看到表单才能被引导去认证。
   if (guard === 'unknown') return null
 
-  const canSubmit = objectKeys.length > 0 && uploading === 0 && !submitting
-
   return (
     <View className="rp">
-      <TopBar variant="glass" spacer back center={<Text className="rp__title">出租发布</Text>} />
+      <TopBar back spacer title="发布" titleEm="出租" />
 
       <View className="rp__body">
-        <View className="rp__intro">
-          <Text className="rp__heading">发布你的数码好物</Text>
-          <Text className="rp__hint">适用于手机、电脑、相机、耳机等数码产品</Text>
-        </View>
-        {/* —— 图片 —— */}
-        <View className="rp__card">
-          <View className="rp__section">
-            <Text className="rp__section-title">物品照片</Text>
-            <Text className="rp__hint">{images.length}/9</Text>
-          </View>
+        <View className="rp__card" id="field-images">
           <View className="rp__grid">
             {images.map((item, index) => (
               <View key={item.objectKey} className="rp__thumb">
                 <Image className="rp__thumb-img" src={item.preview} mode="aspectFill" />
                 {index === 0 ? <Text className="rp__cover-label">封面</Text> : null}
                 <View className="rp__thumb-del" onClick={() => removeImage(item.objectKey)}>
-                  ×
+                  <Image className="rp__delete-icon" src={ICONS.closeWhite} mode="aspectFit" />
                 </View>
               </View>
             ))}
@@ -279,44 +287,35 @@ export default function RentalPublishPage() {
               </View>
             ) : null}
             {objectKeys.length + uploading < 9 ? (
-              <View className="rp__thumb rp__thumb--add" onClick={pickAndUpload}>
-                <Image className="rp__add-icon" src={ICONS.plusBrand} mode="aspectFit" />
-                <Text>添加照片</Text>
-              </View>
+              <PublishPhotoButton
+                count={objectKeys.length + uploading}
+                limit={9}
+                hint="拍下数码设备和配件"
+                onClick={pickAndUpload}
+              />
             ) : null}
           </View>
           {fieldErrors.images ? <Text className="rp__err">{fieldErrors.images}</Text> : null}
-        </View>
-
-        {/* —— 基本信息 —— */}
-        <View className="rp__card">
-          <View className="rp__section">
-            <Text className="rp__section-title">物品信息</Text>
-          </View>
-          <Text className="rp__label">标题</Text>
-          <Input
-            className="rp__input"
-            value={title}
-            maxlength={60}
-            placeholder="例如：iPad Air 5 出租，含保护壳"
-            onInput={(event) => setTitle(String(event.detail.value))}
+          <PublishEditor
+            title={title}
+            titleLimit={60}
+            titleHint="标题，写清设备型号"
+            titleError={fieldErrors.title}
+            onTitle={(value) => {
+              setTitle(value)
+              clearError('title')
+            }}
+            description={description}
+            descriptionLimit={2000}
+            descriptionHint="介绍设备成色、随附配件和校内取还地点（必填）"
+            descriptionError={fieldErrors.description}
+            onDescription={(value) => {
+              setDescription(value)
+              clearError('description')
+            }}
           />
-          {fieldErrors.title ? <Text className="rp__err">{fieldErrors.title}</Text> : null}
-
-          <Text className="rp__label">描述</Text>
-          <Textarea
-            className="rp__textarea"
-            value={description}
-            maxlength={2000}
-            placeholder="成色、配件、取物地点等"
-            onInput={(event) => setDescription(String(event.detail.value))}
-          />
-          {fieldErrors.description ? (
-            <Text className="rp__err">{fieldErrors.description}</Text>
-          ) : null}
-
           <Text className="rp__label">成色</Text>
-          <View className="rp__chips">
+          <View className="rp__conditions">
             {CONDITION_OPTIONS.map((option) => (
               <Button
                 key={option.value}
@@ -336,27 +335,35 @@ export default function RentalPublishPage() {
             <Text className="rp__section-title">费用与租期</Text>
           </View>
           <View className="rp__row rp__row--fees">
-            <View className="rp__row-item">
+            <View className="rp__row-item" id="field-dailyPrice">
               <Text className="rp__label">日租价（元/天）</Text>
               <Input
-                className="rp__input rp__input--number"
+                className={`rp__input rp__input--number${fieldErrors.dailyPrice ? ' is-err' : ''}`}
                 type="digit"
                 value={dailyPrice}
-                placeholder="0.00"
-                onInput={(event) => setDailyPrice(String(event.detail.value))}
+                placeholder="如 30"
+                cursorSpacing={100}
+                onInput={(event) => {
+                  setDailyPrice(event.detail.value)
+                  clearError('dailyPrice')
+                }}
               />
               {fieldErrors.dailyPrice ? (
                 <Text className="rp__err">{fieldErrors.dailyPrice}</Text>
               ) : null}
             </View>
-            <View className="rp__row-item">
+            <View className="rp__row-item" id="field-deposit">
               <Text className="rp__label">{RENTAL_DEPOSIT_LABEL}</Text>
               <Input
-                className="rp__input rp__input--number"
+                className={`rp__input rp__input--number${fieldErrors.deposit ? ' is-err' : ''}`}
                 type="digit"
                 value={deposit}
-                placeholder="0"
-                onInput={(event) => setDeposit(String(event.detail.value))}
+                placeholder="免押填 0"
+                cursorSpacing={100}
+                onInput={(event) => {
+                  setDeposit(event.detail.value)
+                  clearError('deposit')
+                }}
               />
               {fieldErrors.deposit ? <Text className="rp__err">{fieldErrors.deposit}</Text> : null}
             </View>
@@ -365,46 +372,65 @@ export default function RentalPublishPage() {
           <Text className="rp__notice">{RENTAL_DEPOSIT_NOTICE.short}</Text>
 
           <View className="rp__row">
-            <View className="rp__row-item">
+            <View className="rp__row-item" id="field-minDays">
               <Text className="rp__label">最短租期（天）</Text>
               <Input
-                className="rp__input"
+                className={`rp__input${fieldErrors.minDays ? ' is-err' : ''}`}
                 type="number"
                 value={minDays}
                 placeholder={String(RENTAL_MIN_DAYS)}
-                onInput={(event) => setMinDays(String(event.detail.value))}
+                cursorSpacing={100}
+                onInput={(event) => {
+                  const value = event.detail.value
+                  setMinDays(value)
+                  clearError('minDays')
+                  if (
+                    fieldErrors.maxDays &&
+                    !validateRentalDays(parseDays(value), parseDays(maxDays)).maxDays
+                  ) {
+                    clearError('maxDays')
+                  }
+                }}
               />
+              {fieldErrors.minDays ? <Text className="rp__err">{fieldErrors.minDays}</Text> : null}
             </View>
-            <View className="rp__row-item">
+            <View className="rp__row-item" id="field-maxDays">
               <Text className="rp__label">最长租期（天）</Text>
               <Input
-                className="rp__input"
+                className={`rp__input${fieldErrors.maxDays ? ' is-err' : ''}`}
                 type="number"
                 value={maxDays}
                 placeholder={String(RENTAL_MAX_DAYS)}
-                onInput={(event) => setMaxDays(String(event.detail.value))}
+                cursorSpacing={100}
+                onInput={(event) => {
+                  setMaxDays(event.detail.value)
+                  clearError('maxDays')
+                }}
               />
+              {fieldErrors.maxDays ? <Text className="rp__err">{fieldErrors.maxDays}</Text> : null}
             </View>
           </View>
           <Text className="rp__hint">
-            平台允许 {RENTAL_MIN_DAYS}–{RENTAL_MAX_DAYS} 天，由你在这段范围内自行设定
+            可租 {RENTAL_MIN_DAYS}–{RENTAL_MAX_DAYS} 天，最长租期不能短于最短租期
           </Text>
-          {fieldErrors.minDays ? <Text className="rp__err">{fieldErrors.minDays}</Text> : null}
-          {fieldErrors.maxDays ? <Text className="rp__err">{fieldErrors.maxDays}</Text> : null}
         </View>
 
         {/* —— 出租规则 —— */}
         <View className="rp__card">
-          <View className="rp__section">
+          <View className="rp__section" id="field-rules">
             <Text className="rp__section-title">出租规则</Text>
             <Text className="rp__hint">选填</Text>
           </View>
           <Textarea
-            className="rp__textarea"
+            className={`rp__textarea${fieldErrors.rules ? ' is-err' : ''}`}
             value={rules}
-            maxlength={2000}
+            maxlength={RENTAL_RULES_MAX}
+            cursorSpacing={100}
             placeholder="取物验机、损坏赔付等约定"
-            onInput={(event) => setRules(String(event.detail.value))}
+            onInput={(event) => {
+              setRules(event.detail.value)
+              clearError('rules')
+            }}
           />
           {/* 预置条目：点一下追加到规则文本，减少「漏写关键条款」的情况。 */}
           <View className="rp__chips">
@@ -412,13 +438,16 @@ export default function RentalPublishPage() {
               <Button
                 key={preset}
                 className="rp__chip rp__chip--preset"
-                onClick={() =>
-                  setRules((current) =>
-                    current.includes(preset)
-                      ? current
-                      : `${current}${current ? '\n' : ''}${preset}`,
-                  )
-                }
+                onClick={() => {
+                  if (rules.includes(preset)) return
+                  const next = rules ? `${rules}\n${preset}` : preset
+                  if (next.length > RENTAL_RULES_MAX) {
+                    void Taro.showToast({ title: '规则字数已达上限，请先精简内容', icon: 'none' })
+                    return
+                  }
+                  setRules(next)
+                  clearError('rules')
+                }}
               >
                 {preset.length > 12 ? `${preset.slice(0, 12)}…` : preset}
               </Button>
@@ -429,8 +458,13 @@ export default function RentalPublishPage() {
       </View>
 
       <View className="rp__bar">
-        <Button className="rp__submit" disabled={!canSubmit} loading={submitting} onClick={submit}>
-          {submitting ? '提交中…' : '发布出租'}
+        <Button
+          className="rp__submit"
+          disabled={submitting || uploading > 0}
+          loading={submitting}
+          onClick={submit}
+        >
+          {submitting ? '提交中…' : uploading > 0 ? '照片上传中…' : '发布出租'}
         </Button>
       </View>
     </View>
@@ -441,5 +475,5 @@ const CONDITION_OPTIONS: { value: ListingCondition; label: string }[] = [
   { value: 'NEW', label: '全新' },
   { value: 'LIKE_NEW', label: '几乎全新' },
   { value: 'GOOD', label: '成色良好' },
-  { value: 'FAIR', label: '有明显使用痕迹' },
+  { value: 'FAIR', label: '痕迹明显' },
 ]

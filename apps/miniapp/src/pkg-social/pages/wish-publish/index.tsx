@@ -1,11 +1,11 @@
-import { Image, Input, ScrollView, Text, Textarea, View } from '@tarojs/components'
-import Taro, { usePageScroll, useRouter } from '@tarojs/taro'
+import { Image, Input, Text, View } from '@tarojs/components'
+import Taro, { useRouter } from '@tarojs/taro'
 import { useRef, useState } from 'react'
 import { HOME_CATEGORY_ICONS } from '@/assets/home-icons'
-import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
-import NavBar from '@/components/nav-bar'
 import PhoneBindSheet from '@/components/phone-bind-sheet'
+import { PublishEditor } from '@/components/publish-editor'
+import TopBar from '@/components/top-bar'
 import {
   guardCampusVerified,
   handleCampusVerificationError,
@@ -19,8 +19,10 @@ import { markWishesDirty } from '@/features/wish/refresh'
 import { categoryLabel, WISH_CATEGORIES } from '@/lib/listing-labels'
 import { isApiError } from '@/lib/request'
 import { routeParam } from '@/lib/route-param'
+import { useFormErrors } from '@/lib/use-form-errors'
 import { POOL_MIN_COUNT } from '@/lib/wish-pool'
 import type { MockWish } from '@/mock/types'
+import { validateWishForm } from './form'
 import './index.scss'
 
 /**
@@ -43,21 +45,9 @@ import './index.scss'
  * MATCH_WISH job，匹配由 Worker 异步完成。
  */
 
-type FieldErrors = {
-  keyword?: string
-  budget?: string
-}
+const WISH_FIELDS = ['title', 'budgetMin', 'budgetMax'] as const
 
 export default function WishPublish() {
-  /**
-   * 顶栏两态（#386 批次 2）：返回键常驻吸顶，滚过阈值后玻璃底 + 标题「许个愿」
-   * 浮现在返回键隔壁（Owner 2026-10-01 拍板，同 `pages/settings`）。
-   * 表单不长，多数时候停在阈值之前 —— 玻璃底只在真的滚起来后出现。
-   * 阈值 40 设备 px，与 `pages/user` 的 `GLASS_AT` 同值。
-   */
-  const REVEAL_AT = 40
-  const [revealed, setRevealed] = useState(false)
-  usePageScroll(({ scrollTop }) => setRevealed(scrollTop > REVEAL_AT))
   // 发布是登录态写操作（POST /wishes 挂 requireAuth）；二级页由守卫 redirectTo 登录页
   const authStatus = useAuthGuard()
   const { params } = useRouter()
@@ -70,8 +60,8 @@ export default function WishPublish() {
   const [budgetMax, setBudgetMax] = useState('')
   const [description, setDescription] = useState('')
   const [acceptSimilar, setAcceptSimilar] = useState(true)
-  const [errors, setErrors] = useState<FieldErrors>({})
-  /** 防连点重复提交（页面没有「发布中」的展示位，用 ref 不必触发重渲染） */
+  const { fieldErrors, clearError, showErrors } = useFormErrors(WISH_FIELDS)
+  const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
   /**
    * 发布前绑定手机号（#514）。绑好只关 sheet + 提示再点一次，**不**自动重发、不清表单。
@@ -95,36 +85,8 @@ export default function WishPublish() {
 
   const submit = async () => {
     if (submittingRef.current) return
-    const next: FieldErrors = {}
-
-    const trimmed = keyword.trim()
-    /**
-     * 长度按**码点**数（`[...str].length`），与契约一致：`z.string().min/max` 数的是
-     * 码点，不是 UTF-16 code unit —— 一个 emoji 算 1 个字符。用 `trimmed.length` 的话，
-     * 单个 emoji 前端会放过（2 个 code unit）、服务端会拒（1 个码点），16 个 emoji
-     * 则反过来。`maxlength={30}` 是 code unit 口径，只会**更严**（截断在 30 个 code unit），
-     * 不会放过服务端会拒的输入。
-     */
-    const keywordLength = [...trimmed].length
-    if (keywordLength < 2 || keywordLength > 30) {
-      next.keyword = '关键词需要 2–30 个字'
-    } else if (!/[^\s\p{P}]/u.test(trimmed)) {
-      next.keyword = '关键词不能只有空白或标点'
-    }
-
-    // 最低可空 = 0；两个都必须是非负/正整数（与契约的 .int() 一致，小数与空串都拦下）
-    const minYuan = budgetMin.trim() === '' ? 0 : Number(budgetMin.trim())
-    const maxYuan = Number(budgetMax.trim())
-    if (!Number.isInteger(minYuan) || minYuan < 0) {
-      next.budget = '最低价需为 0 或正整数'
-    } else if (!Number.isInteger(maxYuan) || maxYuan <= 0) {
-      next.budget = '最高价需为正整数'
-    } else if (maxYuan < minYuan) {
-      next.budget = '最高价不能低于最低价'
-    }
-
-    setErrors(next)
-    if (next.keyword || next.budget) return
+    const { errors, ...values } = validateWishForm(keyword, budgetMin, budgetMax)
+    if (showErrors(errors)) return
     if (!guardCampusVerified(user, '发布许愿')) return
     // #514：没绑手机号就先弹绑定 sheet，不发 POST /wishes（许愿只有新建，没有编辑态）
     if (needsPhoneBeforePublish({ phoneBound: user?.phoneBound, editing: false })) {
@@ -133,13 +95,11 @@ export default function WishPublish() {
     }
 
     submittingRef.current = true
+    setSubmitting(true)
     try {
       const created = await createWish({
-        // 契约的 `keywordSchema` 会 trim + 转小写；这里先做一遍，与真实入库一致
-        keyword: trimmed.toLowerCase(),
+        ...values,
         category,
-        budgetMinCents: minYuan * 100,
-        budgetMaxCents: maxYuan * 100,
         description: description.trim() === '' ? undefined : description.trim(),
         acceptSimilar,
       })
@@ -168,6 +128,7 @@ export default function WishPublish() {
       })
     } finally {
       submittingRef.current = false
+      setSubmitting(false)
     }
   }
 
@@ -177,133 +138,123 @@ export default function WishPublish() {
     <View className="wp">
       <View className="wp__topbg" />
 
-      <NavBar fixed glass={revealed} title={revealed ? '许个愿' : undefined} />
-
+      <TopBar back spacer onBack={back} title="许个" titleEm="愿" />
       <View className="wp__body">
-        {/* ---------------- 想要什么 ---------------- */}
-        <View className="wp__field">
-          <View className="wp__frow">
-            <Text className="wp__label">
-              想要什么 <Text className="wp__req">*</Text>
-            </Text>
-          </View>
-          <Input
-            className={`wp__input${errors.keyword ? ' is-err' : ''}`}
-            value={keyword}
-            maxlength={30}
-            placeholder="例如：机械键盘"
-            onInput={(event) => setKeyword(event.detail.value)}
-          />
-          {errors.keyword ? (
-            <View className="wp__err">
-              <Image className="wp__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-              <Text className="wp__err-tx">{errors.keyword}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        {/* ---------------- 哪一类 ---------------- */}
-        <View className="wp__field">
-          <View className="wp__frow">
-            <Text className="wp__label">
-              哪一类 <Text className="wp__req">*</Text>
-            </Text>
-          </View>
-          <ScrollView className="wp__cats" scrollX enableFlex>
-            <View className="wp__cats-inner">
-              {WISH_CATEGORIES.map((key) => (
-                <View
-                  key={key}
-                  className={`wp__cat${key === category ? ' is-on' : ''}`}
-                  onClick={() => setCategory(key)}
-                >
-                  <Image className="wp__cat-ic" src={HOME_CATEGORY_ICONS[key]} mode="aspectFit" />
-                  <Text>{categoryLabel(key)}</Text>
-                </View>
-              ))}
-            </View>
-          </ScrollView>
-        </View>
-
-        {/* ---------------- 预算区间 ---------------- */}
-        <View className="wp__field">
-          <View className="wp__frow">
-            <Text className="wp__label">
-              预算区间 <Text className="wp__req">*</Text>
-            </Text>
-          </View>
-          <View className="wp__row2">
-            <Input
-              className={`wp__input wp__input--money${errors.budget ? ' is-err' : ''}`}
-              value={budgetMin}
-              type="number"
-              placeholder="最低价（选填）"
-              onInput={(event) => setBudgetMin(event.detail.value)}
-            />
-            <Input
-              className={`wp__input wp__input--money${errors.budget ? ' is-err' : ''}`}
-              value={budgetMax}
-              type="number"
-              placeholder="最高价"
-              onInput={(event) => setBudgetMax(event.detail.value)}
-            />
-          </View>
-          {errors.budget ? (
-            <View className="wp__err">
-              <Image className="wp__err-ic" src={ICONS.warnFg} mode="aspectFit" />
-              <Text className="wp__err-tx">{errors.budget}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        {/* ---------------- 具体要求 ---------------- */}
-        <View className="wp__field">
-          <View className="wp__frow">
-            <Text className="wp__label">具体要求</Text>
-            <Text className="wp__fhint">{`${description.length}/500`}</Text>
-          </View>
-          <Textarea
-            className="wp__input wp__input--area"
-            value={description}
-            maxlength={500}
-            disableDefaultPadding
-            placeholder="成色要求、可接受的替代型号、面交时间…"
-            onInput={(event) => setDescription(event.detail.value)}
+        <View className="wp__card">
+          <PublishEditor
+            title={keyword}
+            titleHint="想要什么？例如机械键盘"
+            titleLimit={30}
+            titleError={fieldErrors.title}
+            onTitle={(value) => {
+              setKeyword(value)
+              clearError('title')
+            }}
+            description={description}
+            descriptionLimit={500}
+            descriptionHint="补充型号、成色、面交时间等要求（选填）"
+            onDescription={setDescription}
           />
         </View>
 
-        <View className="wp__field">
-          <Text className="wp__sw-sub">
-            同一关键词和分类至少有 {POOL_MIN_COUNT} 位同学求购时，会以汇总形式公开展示。
-          </Text>
+        <View className="wp__card">
+          <Text className="wp__label">商品分类</Text>
+          <View className="wp__cats">
+            {WISH_CATEGORIES.map((key) => (
+              <View
+                key={key}
+                className={`wp__cat${key === category ? ' is-on' : ''}`}
+                aria-role="button"
+                aria-pressed={key === category}
+                onClick={() => setCategory(key)}
+              >
+                <Image className="wp__cat-ic" src={HOME_CATEGORY_ICONS[key]} mode="aspectFit" />
+                <Text>{categoryLabel(key)}</Text>
+              </View>
+            ))}
+          </View>
+          <View className="wp__budget-title">
+            <Text className="wp__label">预算区间</Text>
+            <Text className="wp__hint">单位：元，填整数</Text>
+          </View>
+          <View className="wp__budgets">
+            <View className="wp__amount" id="field-budgetMin">
+              <Text>最低价（选填）</Text>
+              <Input
+                className={`wp__input${fieldErrors.budgetMin ? ' is-err' : ''}`}
+                aria-label="最低价（元，选填）"
+                value={budgetMin}
+                type="number"
+                placeholder="不限"
+                cursorSpacing={100}
+                onInput={(event) => {
+                  const value = event.detail.value
+                  setBudgetMin(value)
+                  clearError('budgetMin')
+                  if (
+                    fieldErrors.budgetMax &&
+                    !validateWishForm(keyword, value, budgetMax).errors.budgetMax
+                  ) {
+                    clearError('budgetMax')
+                  }
+                }}
+              />
+              {fieldErrors.budgetMin ? (
+                <Text className="wp__err">{fieldErrors.budgetMin}</Text>
+              ) : null}
+            </View>
+            <View className="wp__amount" id="field-budgetMax">
+              <Text>最高价（必填）</Text>
+              <Input
+                className={`wp__input${fieldErrors.budgetMax ? ' is-err' : ''}`}
+                aria-label="最高价（元，必填）"
+                value={budgetMax}
+                type="number"
+                placeholder="例如 200"
+                cursorSpacing={100}
+                onInput={(event) => {
+                  setBudgetMax(event.detail.value)
+                  clearError('budgetMax')
+                }}
+              />
+              {fieldErrors.budgetMax ? (
+                <Text className="wp__err">{fieldErrors.budgetMax}</Text>
+              ) : null}
+            </View>
+          </View>
         </View>
 
-        {/* ---------------- 匹配偏好 ---------------- */}
-        <View className="wp__field">
-          <View className="wp__frow">
-            <Text className="wp__label">匹配偏好</Text>
-          </View>
-          <View className="wp__sw">
+        <View className="wp__card">
+          <View
+            className="wp__sw"
+            aria-role="switch"
+            aria-checked={acceptSimilar}
+            onClick={() => setAcceptSimilar((value) => !value)}
+          >
             <View className="wp__sw-tx">
-              <Text className="wp__sw-title">接受相似商品</Text>
-              <Text className="wp__sw-sub">关闭后只匹配完全命中的商品</Text>
+              <Text className="wp__label">接受相似商品</Text>
+              <Text className="wp__hint">关闭后只匹配完全命中的商品</Text>
             </View>
-            <View
-              className={`wp__track${acceptSimilar ? ' is-on' : ''}`}
-              onClick={() => setAcceptSimilar((value) => !value)}
-            >
+            <View className={`wp__track${acceptSimilar ? ' is-on' : ''}`}>
               <View className="wp__knob" />
             </View>
           </View>
         </View>
+        <Text className="wp__hint">
+          同一关键词和分类至少有 {POOL_MIN_COUNT} 位同学求购时，会以汇总形式公开展示。
+        </Text>
       </View>
 
       <View className="wp__bar">
-        <View className="wp__cancel" onClick={back}>
+        <View className="wp__cancel" aria-role="button" onClick={submitting ? undefined : back}>
           <Text>取消</Text>
         </View>
-        <View className="wp__submit" onClick={submit}>
-          <Text>发布愿望</Text>
+        <View
+          className={`wp__submit${submitting ? ' is-off' : ''}`}
+          aria-role="button"
+          onClick={submit}
+        >
+          <Text>{submitting ? '发布中…' : '发布愿望'}</Text>
         </View>
       </View>
 

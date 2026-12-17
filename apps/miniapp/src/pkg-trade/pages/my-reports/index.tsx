@@ -26,7 +26,7 @@ import './index.scss'
  * ## 页面形态：与「消息」页同构
  *
  * `TopBar glass` 吸顶玻璃栏：主行「我的 + 举报」双色标题，副行「商品 / 用户」纯文字
- * Tab（选中加粗 + 品牌渐变下划线短棒，计数走等宽字体品牌色、0 不显示 —— 与消息页
+ * Tab（选中加粗，计数走等宽字体品牌色、0 不显示 —— 与消息页
  * 同一判据）。列表从玻璃底下滚过；副行占位由本页自补（TopBar 的 spacer 只含主行）。
  * 页头放消息页同款渐变 hero，玻璃栏压在其上。
  *
@@ -216,7 +216,7 @@ export default function MyReports() {
             <EmptyState
               title={copyEmpty.title}
               text={copyEmpty.text}
-              icon={demo ? ICONS.docMuted : ICONS.shieldMuted}
+              icon={demo ? 'order' : 'shield'}
               actionText={copyEmpty.actionLabel ?? undefined}
               onAction={copyEmpty.actionLabel ? onEmptyAction : undefined}
             />

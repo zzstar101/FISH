@@ -1,6 +1,7 @@
 import { Image, Text, View } from '@tarojs/components'
 import type { ReactNode } from 'react'
 import { ICONS } from '@/assets/lib-icons'
+import { EMPTY_ICONS } from '@/assets/page-illustrations/empty'
 import './index.scss'
 
 type EmptyStateProps = {
@@ -9,8 +10,7 @@ type EmptyStateProps = {
   /** 底部行动按钮文案；不传则不渲染按钮 */
   actionText?: string
   onAction?: () => void
-  /** 自定义图标（默认用「分类」图标，对应设计稿空货架的语义） */
-  icon?: string
+  icon?: keyof typeof EMPTY_ICONS
   children?: ReactNode
 }
 
@@ -19,12 +19,12 @@ export default function EmptyState({
   text,
   actionText,
   onAction,
-  icon = ICONS.tagMuted,
+  icon = 'box',
 }: EmptyStateProps) {
   return (
     <View className="empty">
       <View className="empty__icon">
-        <Image className="empty__icon-img" src={icon} mode="aspectFit" />
+        <Image className="empty__icon-img" src={EMPTY_ICONS[icon]} mode="aspectFit" />
       </View>
       <Text className="empty__title">{title}</Text>
       <Text className="empty__text">{text}</Text>

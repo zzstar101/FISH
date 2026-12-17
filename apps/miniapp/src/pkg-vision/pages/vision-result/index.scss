@@ -79,13 +79,6 @@
   @include float-btn;
 }
 
-.vres__back-chevron {
-  border-left-style: solid;
-  border-left-color: var(--fg);
-  border-bottom-style: solid;
-  border-bottom-color: var(--fg);
-}
-
 .vres__title {
   position: absolute;
   left: 0;
@@ -351,25 +344,8 @@
 }
 
 .vres__fchip {
+  @include choice-chip;
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: 2px solid var(--border);
-  color: var(--fg);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-
-  &.is-on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--surface);
-    font-weight: 600;
-  }
 }
 
 .vres__fsort {

@@ -1,15 +1,11 @@
 /**
  * 图标资产出口（唯一入口）。**本文件由 `tools/icons/build.ts` 生成，不要手改。**
  *
- * 真源：`tools/icons/glyphs/*.svg`（字形）× `tools/icons/manifest.ts`（每个字形用到的语义色）。
- * 重出图：`bun run --filter @fish/miniapp icons`。
- *
- * 命名 = 字形 + 语义色：`Brand` 品牌蓝 / `Fg` 主文字 / `Muted` 次要灰 / `White` 反白 /
- * `Danger` 警示红；`tab*Brand`（TabBar 选中态）与 `entry*Brand`（「我的」交易入口）是加粗描边 + 半透明错位填充。页面与组件**只从这里取图标**，不要直接 import 具体 png。
- * 显示尺寸只用 24 / 32 / 40 / 48（SCSS px = rpx）四档；字形在 72px 画布里按 `GLYPH_ZOOM`
- * 放大到占满画布的 83%–93%，所以想要更大的图标请改 `GLYPH_ZOOM` 重出图，不要抬高显示尺寸。
+ * Kubai Icons · MIT · 映射见 tools/icons/manifest.ts。运行 bun run icons 重建。
  */
+import arrowRightWhite from '@/assets/lib-icons/arrow-right-white@3x.png'
 import backFg from '@/assets/lib-icons/back-fg@3x.png'
+import backWhite from '@/assets/lib-icons/back-white@3x.png'
 import bellFg from '@/assets/lib-icons/bell-fg@3x.png'
 import boxMuted from '@/assets/lib-icons/box-muted@3x.png'
 import cameraMuted from '@/assets/lib-icons/camera-muted@3x.png'
@@ -31,12 +27,15 @@ import checkDoubleBrand from '@/assets/lib-icons/check-double-brand@3x.png'
 import checkDoubleMuted from '@/assets/lib-icons/check-double-muted@3x.png'
 import checkWhite from '@/assets/lib-icons/check-white@3x.png'
 import chevronDownMuted from '@/assets/lib-icons/chevron-down-muted@3x.png'
+import chevronRightFg from '@/assets/lib-icons/chevron-right-fg@3x.png'
 import chevronRightMuted from '@/assets/lib-icons/chevron-right-muted@3x.png'
+import chevronUpBrand from '@/assets/lib-icons/chevron-up-brand@3x.png'
 import chevronUpMuted from '@/assets/lib-icons/chevron-up-muted@3x.png'
 import clockFg from '@/assets/lib-icons/clock-fg@3x.png'
 import clockMuted from '@/assets/lib-icons/clock-muted@3x.png'
 import closeFg from '@/assets/lib-icons/close-fg@3x.png'
-import commentMuted from '@/assets/lib-icons/comment-muted@3x.png'
+import closeWhite from '@/assets/lib-icons/close-white@3x.png'
+import copyMuted from '@/assets/lib-icons/copy-muted@3x.png'
 import crownBrand from '@/assets/lib-icons/crown-brand@3x.png'
 import docFg from '@/assets/lib-icons/doc-fg@3x.png'
 import docMuted from '@/assets/lib-icons/doc-muted@3x.png'
@@ -104,13 +103,19 @@ export const ICONS = {
   tabMeMuted,
   tabMeBrand,
   backFg,
+  backWhite,
+  copyMuted,
   closeFg,
+  closeWhite,
   searchMuted,
   plusBrand,
   plusWhite,
   chevronRightMuted,
+  chevronRightFg,
   chevronDownMuted,
   chevronUpMuted,
+  chevronUpBrand,
+  arrowRightWhite,
   checkBrand,
   checkWhite,
   checkCircleBrand,
@@ -142,7 +147,6 @@ export const ICONS = {
   heartMuted,
   heartWhite,
   heartFillBrand,
-  commentMuted,
   chatFg,
   chatWhite,
   feedbackFg,

@@ -1,0 +1,36 @@
+@mixin body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 24px calc(172px + env(safe-area-inset-bottom));
+}
+
+@mixin group {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 28px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  min-width: 0;
+}
+
+@mixin dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 32px calc(18px + env(safe-area-inset-bottom));
+  border-top: 2px solid var(--border);
+  background: var(--surface);
+}
+
+@mixin choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}

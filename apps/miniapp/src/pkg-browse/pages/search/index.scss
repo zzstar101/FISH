@@ -29,31 +29,13 @@
  * `calc(100% - …)`，因为右边界还要避让原生胶囊，那是 top-bar 按机型算出来的。
  */
 .search__field {
+  @include search-box(0 4px 0 24px);
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 64px;
-  padding: 0 8px 0 20px;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: 2px solid var(--field-line);
-  box-shadow: var(--shadow-field);
 }
 
 .search__input {
-  flex: 1;
-  /* 小程序 Input 有 UA 默认宽度，必须 width:0 + min-width:0 才能被 flex 正确压缩，
-     否则占位符会把胶囊撑爆、整条搜索栏换行 */
-  width: 0;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  font-size: var(--fs-body);
-  color: var(--fg);
-  @include ellipsis;
+  @include search-input;
 }
 
 .search__input-ph {
@@ -81,28 +63,15 @@
 }
 
 /*
- * 深色「搜索」按钮：内嵌在 `.search__field`（64px 胶囊）里，按 DESIGN.md §3.1
+ * 「搜索」按钮：内嵌在 `.search__field`（64px 胶囊）里，按 DESIGN.md §3.1
  * 的「胶囊内嵌例外」取「容器高 − 8」= 56px，不取四档里的任何一档 —— 容器 64px
  * 等于微信原生胶囊高，不能为了按钮升档把它顶高。
  */
 .search__submit {
+  @include btn-layout(var(--btn-h-cap), var(--btn-px-cap));
+  @include primary-action;
   flex: 0 0 auto;
-  height: var(--btn-h-cap);
-  padding: 0 var(--btn-px-cap);
-  display: flex;
-  align-items: center;
-  border-radius: var(--r-pill);
-  background: var(--ink);
-  color: #fff;
-  font-size: 24px;
-  font-weight: 600;
-  /* 行高收紧，避免按钮把整条搜索栏顶高 */
-  line-height: 1;
-  white-space: nowrap;
-
-  &:active {
-    background: var(--ink-press);
-  }
+  font-size: var(--fs-sm);
 }
 
 /*
@@ -197,22 +166,9 @@
 }
 
 .search__chip {
-  display: inline-flex;
-  align-items: center;
+  @include choice-chip;
   flex: 0 0 auto;
   min-width: 0;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  border: 2px solid var(--border);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 26px;
-
-  &:active {
-    border-color: var(--line);
-    background: var(--accent-weak);
-  }
 }
 
 .search__hist-empty {
@@ -297,25 +253,8 @@
 }
 
 .search__fchip {
+  @include choice-chip;
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  border: 2px solid var(--border);
-  background: var(--surface);
-  color: var(--fg);
-  font-size: 26px;
-
-  /* 选中态：品牌渐变底白字 */
-  &.is-on {
-    background: var(--grad-brand);
-    border-color: transparent;
-    color: #fff;
-    font-weight: 600;
-  }
 }
 
 .search__sort {

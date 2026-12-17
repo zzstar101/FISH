@@ -25,6 +25,10 @@ export function applyRentalHandoverStatus(
   return { ...order, status: handover.status, canCancel }
 }
 
+export function receiptAmount(cents: number) {
+  return cents % 100 === 0 ? `${formatYuan(cents)}.00` : formatYuan(cents)
+}
+
 export function rentalStatusLabel(order: RentalOrder) {
   if (order.requestExpired) return STATUS_LABELS.EXPIRED
   if (order.status === 'REQUESTED' && order.currentTerms) return '待重确认'

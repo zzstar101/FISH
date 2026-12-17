@@ -7,8 +7,6 @@
  * → 演示说明带 → 记录卡列表（缩略图/头像 + 对象名 + 状态胶囊 + 原因 tag + 说明摘录 +
  * 时间与编号脚行）→「已经到底了」。
  *
- * 副行 Tab 的样式照抄 `pages/chat` 的 `.chat__tab`（1版稿 `.chip` 参数）：
- * 未选 muted、选中加粗 + 品牌渐变下划线短棒（bottom 8 / 高 4 / 左右缩进 24px），
  * 计数等宽字体品牌色、0 不显示 —— 与消息页同一语言。副行占位 96px（20+68+8）由
  * `.rpts__header-gap` 自补（TopBar 的 spacer 只含主行）。
  *
@@ -48,38 +46,7 @@
 }
 
 .rpts__tab {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 68px;
-  padding: 0 24px;
-  color: var(--muted);
-  font-size: var(--fs-body);
-  transition: color 0.18s;
-
-  /* 选中下划线：品牌渐变短棒（1版稿 ::after） */
-  &::after {
-    content: "";
-    position: absolute;
-    left: 24px;
-    right: 24px;
-    bottom: 8px;
-    height: 4px;
-    border-radius: 999px;
-    background: transparent;
-    transition: background 0.18s;
-  }
-
-  &.is-on {
-    color: var(--fg);
-    font-weight: 600;
-
-    &::after {
-      background: var(--grad-brand);
-    }
-  }
+  @include filter-tab;
 }
 
 /* 计数：等宽字体品牌色（0 不渲染，与消息页口径一致） */

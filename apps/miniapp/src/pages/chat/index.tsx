@@ -33,8 +33,15 @@ import { fetchAllTransactions } from '@/features/transaction/api'
 import type { TxMessageEvent } from '@/features/transaction/tx-signal'
 import { useTabTransition } from '@/lib/use-tab-transition'
 import type { MockNotification } from '@/mock/types'
-import type { ChatListState } from './list-view'
-import { badgeText, chatListState, conversationTimeLabel, previewOf } from './list-view'
+import {
+  badgeText,
+  type ChatFilter,
+  type ChatListState,
+  chatListState,
+  conversationReadAction,
+  conversationTimeLabel,
+  previewOf,
+} from './list-view'
 import { NotificationList } from './notification-list'
 import {
   type ChatSearchResults,
@@ -57,7 +64,7 @@ import './index.scss'
 /**
  * 会话 / 通知页（#89：从 fixture 改为真实 `GET /conversations`）。
  *
- * 筛选只剩「全部」+「通知」两档。原「交易 / 许愿」两档与「鱼小应小助手」系统会话行
+ * 筛选只剩「消息」+「通知」两档。原「交易 / 许愿」两档与「鱼小应小助手」系统会话行
  * 已删除：契约的 `ConversationDto` **没有**分类字段、也没有系统会话这个概念
  * （会话严格是 (商品, 买家×卖家) 一对一），客户端无从派生 —— 留着就是在发明语义。
  * 「通知」本来就是独立于会话的真实数据（#23/#129），不需要一行假会话当入口。
@@ -67,13 +74,10 @@ import './index.scss'
  * 会话行的相对时间由 `lastMessageAt` 现算（见 `./list-view`）。
  */
 
-/** 1版稿筛选纯文字 Tab（顺序：全部 / 通知；「通知」页内直显通知列表） */
-type ChatFilter = 'all' | 'system'
-
-const FILTERS: { key: ChatFilter; label: string }[] = [
-  { key: 'all', label: '全部' },
+const FILTERS = [
+  { key: 'all', label: '消息' },
   { key: 'system', label: '通知' },
-]
+] as const
 
 /**
  * 一次进页最多拉多少个会话的消息页来判提案（见 `scanProposals`）。
@@ -572,6 +576,12 @@ export default function Chat() {
 
   /** 未读会话（「全部已读」的操作对象） */
   const unreadItems = useMemo(() => items.filter((item) => item.unreadCount > 0), [items])
+  const readAction = conversationReadAction({
+    filter,
+    searching: searchActive,
+    unreadCount: unreadItems.length,
+    hasMore: listNextCursor !== null,
+  })
 
   /**
    * 未读快照发布：底栏「消息」红点与页内角标同源（见 `features/chat/unread.ts`）。
@@ -600,10 +610,7 @@ export default function Chat() {
    * **真的成功了**才清本地角标；部分失败如实报数，不假称已全部读完。
    */
   const markAllRead = () => {
-    if (unreadItems.length === 0) {
-      void Taro.showToast({ title: '没有未读会话', icon: 'none' })
-      return
-    }
+    if (!readAction) return
     const epoch = listEpoch.current
     void Promise.allSettled(unreadItems.map((item) => markConversationRead(item.id))).then(
       (results) => {
@@ -621,7 +628,10 @@ export default function Chat() {
          * 属于上一个账号操作的结果，但这句反馈描述的是**真实发生过**的服务端写结果。
          */
         void Taro.showToast({
-          title: missed === 0 ? '已全部标为已读' : `有 ${missed} 个会话标记失败，请重试`,
+          title:
+            missed === 0
+              ? `已将 ${done.size} 个会话标为已读`
+              : `有 ${missed} 个会话标记失败，请重试`,
           icon: 'none',
         })
         if (epoch !== listEpoch.current) return
@@ -856,6 +866,8 @@ export default function Chat() {
 
   /** tab 切换：#431 任务二起进「通知」tab 不再整表清零 —— 未读逐条点击才消（见 `openNotif`） */
   const chooseFilter = (key: ChatFilter) => {
+    if (searchActive) closeSearch()
+    else if (filter !== key) void Taro.pageScrollTo({ scrollTop: 0, duration: 0 })
     if (key === 'system' && filter !== key && notifsReady) loadNotifs()
     setFilter(key)
   }
@@ -956,7 +968,6 @@ export default function Chat() {
     // 已登录用户会先看到一句与自己状态相反的文案（见 `guard.ts` 文件头第 1 条）
     return (
       <View className="chat">
-        <View className="chat__bg" />
         <TopBar variant="glass" spacer title="消" titleEm="息" />
         {authStatus === 'unknown' ? (
           <View className="chat__empty">
@@ -978,72 +989,53 @@ export default function Chat() {
 
   return (
     <View className="chat">
-      <View className="chat__bg" />
-
-      {/*
-        吸顶玻璃栏：主行「消息」+ 副行筛选 Tab（1版稿 .filterbar）在同一块玻璃里，
-        会话列表从底下滚过。「全部已读」小圆钮在副行右端 —— 食盒图标有两版：
-        有未读走主题色，全部已读转灰。
-      */}
       <TopBar
         variant="glass"
         spacer
-        title="消"
-        titleEm="息"
-        below={
-          <View className="chat__filters">
-            <View className="chat__tabs">
-              {FILTERS.map((item) => {
-                const on = item.key === filter
-                /**
-                 * 各 tab 的徽标数（#431 任务二：胶囊数据一律未读口径）——
-                 * 「全部」挂会话未读数和（原为会话总数，现取 #291 端点值；「不知道」
-                 * 记 `null` → 不显示胶囊）；「通知」挂通知未读数（#23 语义不变）
-                 */
-                const tabBadge = item.key === 'all' ? conversationUnread : unreadNotifications
-                return (
-                  <View
-                    key={item.key}
-                    // `--${key}` 修饰类供端上自动化定位（automator 选择器不支持 :nth-child）
-                    className={`chat__tab chat__tab--${item.key}${on ? ' is-on' : ''}`}
-                    onClick={() => chooseFilter(item.key)}
-                  >
-                    <Text>{item.label}</Text>
-                    {tabBadge !== null && tabBadge > 0 ? (
-                      // 2 位以上转胶囊（形状规则见 index.scss 的 num-badge）
-                      <Text className={`chat__tab-n num${tabBadge > 9 ? ' is-multi' : ''}`}>
-                        {badgeText(tabBadge)}
-                      </Text>
-                    ) : null}
-                  </View>
-                )
-              })}
-            </View>
-
-            <View className="chat__readall" onClick={markAllRead}>
-              <Image
-                className="chat__readall-ic"
-                src={unreadItems.length === 0 ? ICONS.checkDoubleMuted : ICONS.checkDoubleBrand}
-                mode="aspectFit"
-              />
-            </View>
+        left={
+          <View className="chat__tabs">
+            {FILTERS.map((item) => {
+              const tabBadge = item.key === 'all' ? conversationUnread : unreadNotifications
+              return (
+                <View
+                  key={item.key}
+                  className={`chat__tab chat__tab--${item.key}${item.key === filter ? ' is-on' : ''}`}
+                  aria-role="button"
+                  aria-selected={item.key === filter}
+                  onClick={() => chooseFilter(item.key)}
+                >
+                  <Text className="chat__tab-label">{item.label}</Text>
+                  {tabBadge !== null && tabBadge > 0 ? (
+                    <Text className={`chat__tab-n num${tabBadge > 9 ? ' is-multi' : ''}`}>
+                      {badgeText(tabBadge)}
+                    </Text>
+                  ) : null}
+                </View>
+              )
+            })}
           </View>
         }
       />
-      {/* 副行占位：筛选行高 28（上衬）+ 68（Tab 高）= 96px，组件的 spacer 只含主行 */}
-      <View className="chat__header-gap" />
-
-      {/*
-        搜索栏（#669）：**不吸顶** —— 放在副行占位之后的普通内容流里，跟着列表一起
-        滚走。点搜索框才进搜索模式（抢焦点 + 出最右 X），不点就只是一条占位。
-      */}
-      <ChatSearchBar
-        value={searchQuery}
-        active={searchActive}
-        onChange={setSearchQuery}
-        onActivate={activateSearch}
-        onClose={closeSearch}
-      />
+      <View className="chat__tools">
+        <ChatSearchBar
+          value={searchQuery}
+          active={searchActive}
+          onChange={setSearchQuery}
+          onActivate={activateSearch}
+          onClose={closeSearch}
+        />
+        {state === 'list' && readAction ? (
+          <View
+            className="chat__readall"
+            aria-role="button"
+            aria-label={`将已加载的 ${unreadItems.length} 个未读会话标为已读`}
+            onClick={markAllRead}
+          >
+            <Image className="chat__readall-ic" src={ICONS.checkDoubleBrand} mode="aspectFit" />
+            <Text>{readAction}</Text>
+          </View>
+        ) : null}
+      </View>
 
       {searchActive ? (
         /*
@@ -1072,12 +1064,7 @@ export default function Chat() {
           {filter === 'system' ? (
             <View className="notif__list">
               {notifsReady && !notifsFailed && notifs.length > 0 ? (
-                <NotificationList
-                  items={notifs}
-                  unreadCount={unreadNotifications}
-                  now={now}
-                  onOpen={openNotif}
-                />
+                <NotificationList items={notifs} now={now} onOpen={openNotif} />
               ) : null}
               {notifsNextCursor ? (
                 <View className="chat__more">
@@ -1108,7 +1095,7 @@ export default function Chat() {
                 <EmptyState
                   title="还没有通知"
                   text="愿望匹配上闲置、交易有进展时会出现在这里"
-                  icon={ICONS.bellFg}
+                  icon="bell"
                 />
               ) : null}
             </View>
@@ -1120,10 +1107,11 @@ export default function Chat() {
               <Text className="chat__empty-title">正在加载会话…</Text>
             </View>
           ) : state === 'empty' ? (
-            <View className="chat__empty">
-              <Text className="chat__empty-title">这里还没有会话</Text>
-              <Text className="chat__empty-text">在商品详情点「我想要」就能开聊</Text>
-            </View>
+            <EmptyState
+              icon="message"
+              title="还没有会话"
+              text="在商品详情点「聊一聊」，就能和同学交流"
+            />
           ) : (
             <>
               {items.map((item) => {
@@ -1157,12 +1145,11 @@ export default function Chat() {
                         {capsule ? (
                           <Text className={`chat__pill ${capsule.cls}`}>{capsule.label}</Text>
                         ) : null}
+                        <Text className="chat__tm">
+                          {conversationTimeLabel(item.lastMessageAt, now)}
+                        </Text>
                       </View>
                       <Text className="chat__msg">{previewOf(item, txMap.get(item.id))}</Text>
-                      {/* 1版稿时间在第三行（消息下方），不再是行右上角 */}
-                      <Text className="chat__tm num">
-                        {conversationTimeLabel(item.lastMessageAt, now)}
-                      </Text>
                     </View>
 
                     {/* 右侧商品缩略图（1版稿 .thumb）：契约 `listing.coverUrl` */}

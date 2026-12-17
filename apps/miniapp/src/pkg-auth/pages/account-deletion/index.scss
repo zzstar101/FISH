@@ -1,61 +1,33 @@
 @use "@/styles/mixins" as *;
-
-/**
- * 账号注销页（#464）。尺寸 = 设计稿 pt × 2（见 DESIGN.md）。
- *
- * 版式沿用设置中心的骨架（hero + 内容区），但**没有分组卡**：这一页只讲一件事，
- * 任何分组都会让用户以为「只是又一个设置项」。后果说明用一张白卡逐条列出，
- * 提交按钮沿用危险操作卡的红色构造（`--danger-weak` 底 + `--danger-ink` 字）。
- */
+@use "@/styles/publish" as publish;
 
 .ad {
-  position: relative;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  padding-bottom: 60px;
-}
-
-.ad__bg {
-  @include page-hero(440px, 64px);
-}
-
-/* ---------------------------------------------------------------- 页头 */
-
-.ad__head {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 168px 40px 0;
-}
-
-.ad__title {
-  font-size: var(--fs-h1);
-  font-weight: 600;
-  line-height: 1.33;
-  letter-spacing: -0.01em;
-  color: var(--fg);
-}
-
-.ad__title-hl {
-  color: var(--danger-ink);
-}
-
-.ad__meta {
-  font-size: var(--fs-xs);
-  color: var(--danger-ink);
+  background: var(--bg);
 }
 
 .ad__content {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 auto;
-  padding: 0 40px;
+  padding: 20px 24px calc(60px + env(safe-area-inset-bottom));
 }
 
-/* ------------------------------------------------- 读取中 / 读取失败 */
+.ad__warning {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+  background: var(--danger-weak);
+  border-radius: 24px;
+  color: var(--danger-ink);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.ad__warning-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
 
 .ad__hint {
   @include card;
@@ -79,13 +51,10 @@
 
 /* ------------------------------------------------------------ 后果说明 */
 
-.ad__card {
-  @include card;
-  margin-top: 36px;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  padding: 40px 36px;
+.ad__card,
+.ad__confirm {
+  @include publish.group;
+  margin-top: 20px;
 }
 
 .ad__card-title {
@@ -98,6 +67,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.ad__item + .ad__item {
+  border-top: 2px solid var(--border);
+  padding-top: 20px;
 }
 
 .ad__item-title {
@@ -115,16 +89,8 @@
 
 /* ------------------------------------------------------------ 确认词 */
 
-.ad__grouplabel {
-  @include group-label;
-}
-
-.ad__confirm {
-  @include card;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 32px 36px;
+.ad__mismatch {
+  @include field-error;
 }
 
 .ad__confirm-label {
@@ -134,7 +100,7 @@
 }
 
 .ad__input {
-  @include input-box;
+  @include text-field;
 }
 
 .ad__ph {

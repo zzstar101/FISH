@@ -55,6 +55,7 @@
         "@types/react": "^18.3.12",
         "acorn": "^8.18.0",
         "babel-preset-taro": "4.3.2",
+        "kubai-icons-static": "0.28.0",
         "postcss": "^8.5.6",
         "sass": "^1.75.0",
         "webpack": "5.104.1",
@@ -1765,6 +1766,8 @@
     "kind-of": ["kind-of@6.0.3", "", {}, "sha512-dcS1ul+9tmeD95T+x28/ehLgd9mENa3LsvDTtzm3vyBEO7RPptvAD+t44WVXaUjTBRcrpFeFlC8WCruUR456hw=="],
 
     "kleur": ["kleur@4.1.5", "", {}, "sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ=="],
+
+    "kubai-icons-static": ["kubai-icons-static@0.28.0", "", {}, "sha512-kUMsexMu77jbDAgZ50DxDUABbykC5VU1snFgrz90AGp7k6CwpKlNUBqdhl+xDm/4kTK8aVryCEtbpeI8pObXOA=="],
 
     "latest-version": ["latest-version@5.1.0", "", { "dependencies": { "package-json": "^6.3.0" } }, "sha512-weT+r0kTkRQdCdYCNtkMwWXQTMEswKrFBkm4ckQOMVhhqhIMI1UT2hMj+1iigIhgSZm5gTmrRXBNoGUgaTY1xA=="],
 

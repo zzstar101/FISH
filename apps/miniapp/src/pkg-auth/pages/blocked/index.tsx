@@ -19,7 +19,6 @@
 import { Text, View } from '@tarojs/components'
 import Taro, { useDidShow, usePullDownRefresh } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ICONS } from '@/assets/lib-icons'
 import AuthRequired from '@/components/auth-required'
 import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
@@ -281,7 +280,7 @@ export default function BlockedPage() {
 
         {ready && ready.rows.length === 0 ? (
           <EmptyState
-            icon={ICONS.shieldFg}
+            icon="shield"
             title="黑名单是空的"
             text="在他人主页点「拉黑该用户」，对方会出现在这里"
           />

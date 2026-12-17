@@ -80,23 +80,110 @@
   white-space: nowrap;
 }
 
-/* L 档主按钮：品牌渐变（整行 CTA、弹层主钮、底部操作栏） */
-@mixin btn-brand {
-  @include btn-layout(var(--btn-h-lg), var(--btn-px-lg));
+@mixin primary-action {
   background: var(--grad-brand);
-  color: #fff;
+  color: var(--surface);
+
+  &:active {
+    filter: brightness(0.92);
+  }
+}
+
+@mixin btn-brand {
+  @include btn-layout;
+  @include primary-action;
   font-size: var(--fs-title);
   box-shadow: var(--shadow-btn);
+
+  &.is-off {
+    background: var(--accent-faint);
+    color: var(--muted-2);
+    box-shadow: none;
+    filter: none;
+  }
 }
 
 /* L 档次按钮：白底描边 */
 @mixin btn-ghost {
-  @include btn-layout(var(--btn-h-lg), var(--btn-px-lg));
-  border: 2px solid var(--border);
+  @include btn-layout;
+  border: 2px solid var(--accent-mid);
   background: var(--surface);
-  color: var(--fg);
+  color: var(--brand-deep);
   font-size: var(--fs-title);
-  font-weight: 400;
+
+  &:active {
+    background: var(--accent-weak);
+  }
+}
+
+@mixin segment-track {
+  display: flex;
+  height: 88px;
+  box-sizing: border-box;
+  padding: 8px;
+  gap: 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent-faint);
+}
+
+@mixin segment-item($selected: ".is-on") {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted-2);
+  white-space: nowrap;
+  font-size: var(--fs-body);
+  font-weight: 500;
+
+  &#{$selected} {
+    background: var(--surface);
+    color: var(--brand-deep);
+    font-weight: 700;
+    box-shadow: var(--shadow-selected);
+  }
+}
+
+@mixin filter-tab {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: var(--btn-h-sm);
+  padding: 0 var(--btn-px-sm);
+  border-radius: var(--r-pill);
+  color: var(--muted-2);
+  font-size: var(--fs-body);
+  font-weight: 500;
+
+  &.is-on {
+    background: var(--accent-faint);
+    color: var(--brand-deep);
+    font-weight: 700;
+  }
+}
+
+@mixin choice-chip {
+  @include btn-sm(var(--surface), var(--muted-2));
+  border: 2px solid var(--border);
+  font-weight: 500;
+
+  &:active {
+    background: var(--accent-weak);
+    border-color: var(--line);
+  }
+
+  &.is-on {
+    background: var(--accent-weak);
+    color: var(--brand-deep);
+    border-color: var(--brand);
+    font-weight: 600;
+  }
 }
 
 /* 玻璃层：必须自带不透明兜底底，Android 不支持 backdrop-filter 时不至于透明穿帮 */
@@ -169,28 +256,85 @@
   gap: 12px;
 }
 
-/* 输入盒：48pt 高、--ice 底、12pt 圆角；聚焦转 --line 描边，错误转 --danger */
+@mixin focus-ring {
+  background: var(--surface);
+  border-color: var(--brand);
+  box-shadow: var(--shadow-focus);
+}
+
+@mixin search-box($padding: 0 var(--btn-px-cap)) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  box-sizing: border-box;
+  padding: $padding;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 2px solid var(--divide);
+  box-shadow: var(--shadow-field);
+
+  &:focus-within {
+    @include focus-ring;
+  }
+}
+
+@mixin search-input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-body);
+  color: var(--fg);
+  @include ellipsis;
+}
+
+@mixin field-surface {
+  box-sizing: border-box;
+  border-radius: 24px;
+  background: var(--field-bg);
+  border: 2px solid var(--border);
+  transition: border-color 0.16s, box-shadow 0.16s;
+
+  &.is-focus {
+    @include focus-ring;
+  }
+
+  &:focus-within {
+    @include focus-ring;
+  }
+
+  &.is-err,
+  &.is-error {
+    background: var(--danger-weak);
+    border-color: var(--danger);
+    box-shadow: none;
+  }
+}
+
+@mixin text-field {
+  @include field-surface;
+  width: 100%;
+  height: 96px;
+  padding: 0 24px;
+  font-size: var(--fs-body);
+  color: var(--fg);
+
+  &::placeholder {
+    color: var(--muted-2);
+  }
+}
+
 @mixin input-box {
+  @include field-surface;
   display: flex;
   align-items: center;
   gap: 16px;
   height: 96px;
-  padding: 0 26px;
-  border-radius: 24px;
-  background: var(--ice);
-  border: 2px solid transparent;
+  padding: 0 24px;
   font-size: var(--fs-body);
-
-  &.is-focus {
-    background: var(--surface);
-    border-color: var(--line);
-    box-shadow: 0 0 0 6px var(--accent-weak);
-  }
-
-  &.is-error {
-    background: var(--danger-weak);
-    border-color: var(--danger-line);
-  }
 
   &.is-off {
     opacity: 0.55;
@@ -386,18 +530,32 @@
 }
 
 /* 开关（B4 通知/隐私开关） */
-@mixin switch {
+@mixin switch($knob) {
   flex: 0 0 auto;
   width: 92px;
   height: 52px;
   border-radius: var(--r-pill);
-  background: var(--border);
+  background: var(--divide);
+  box-shadow: inset 0 2px 4px var(--ink-weak);
   padding: 4px;
   box-sizing: border-box;
-  transition: background 0.18s ease;
+  transition: background-color 0.18s ease;
+
+  #{$knob} {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 2px 6px rgba(23, 35, 61, 0.2);
+    transition: transform 0.18s ease;
+  }
 
   &.is-on {
     background: var(--brand);
+
+    #{$knob} {
+      transform: translateX(40px);
+    }
   }
 }
 

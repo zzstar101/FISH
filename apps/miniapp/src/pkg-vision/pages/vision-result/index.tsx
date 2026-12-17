@@ -445,7 +445,7 @@ export default function VisionResult() {
           goBackOrHome()
         }}
       >
-        <View className="vres__back-chevron" style={backGeo.chevronStyle} />
+        <Image src={ICONS.backFg} style={backGeo.chevronStyle} mode="aspectFit" />
       </View>
       <Text
         className="vres__title"
@@ -588,7 +588,7 @@ export default function VisionResult() {
                     actionText="回到首页"
                     onAction={() => void Taro.switchTab({ url: '/pages/home/index' })}
                     /* 参考图的图标映射：空态圆盘用「搜索」那枚（默认「分类」语义不对） */
-                    icon={ICONS.searchMuted}
+                    icon="search"
                   />
                 ) : loading ? (
                   /* 骨架屏：两列四张，图片区高度取真实卡片的两档（4:5 / 1:1） */
@@ -631,7 +631,7 @@ export default function VisionResult() {
                       text="换一张图或换个角度再拍一次；也可以把需求发到许愿墙，命中后会通知你。"
                       actionText={retaking ? '上传中…' : '重新拍一张'}
                       onAction={() => void retake()}
-                      icon={ICONS.searchMuted}
+                      icon="search"
                     />
                     <View className="vres__btn-ghost vres__btn-ghost--narrow" onClick={goWish}>
                       <Image className="vres__btn-ic" src={ICONS.wishMuted} mode="aspectFit" />

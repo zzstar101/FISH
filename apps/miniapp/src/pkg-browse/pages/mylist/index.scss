@@ -107,34 +107,11 @@
  * 宽度就该跟着它走（收藏页踩过「删掉一个分段后列数没跟着改」的坑）。
  */
 .ml__seg {
-  display: flex;
-  gap: 8px;
-  height: 88px;
-  padding: 8px;
-  box-sizing: border-box;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 2px var(--border), var(--shadow-card);
+  @include segment-track;
 }
 
 .ml__seg-item {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--r-pill);
-  font-size: 26px;
-  font-weight: 600;
-  color: var(--muted-2);
-  white-space: nowrap;
-
-  &.is-on {
-    /* #658：顶部 tab 高光改蓝（原 var(--ink) 黑底） */
-    background: var(--brand-deep);
-    color: var(--surface);
-  }
+  @include segment-item;
 }
 
 /* 计数：等宽字体、比标签弱一档（稿 `.seg button .n`） */
@@ -669,8 +646,8 @@
 }
 
 .ml__empty-ic {
-  width: 48px;
-  height: 48px;
+  width: 96px;
+  height: 96px;
 }
 
 .ml__empty-title {
