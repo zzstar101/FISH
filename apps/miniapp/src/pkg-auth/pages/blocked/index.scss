@@ -21,14 +21,14 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding: 24px 32px 0;
+  gap: var(--section-gap-compact);
+  padding: 24px var(--page-gutter-form) 0;
 }
 
 /* 口径说明：解除是单方的、双向语义一句话讲清 */
 .blk__note {
   font-size: var(--fs-xs);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
@@ -52,14 +52,14 @@
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 28px;
+  border-radius: var(--card-radius);
   overflow: hidden;
 }
 
 .blk__row {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: var(--space-24);
   padding: 28px 28px;
 
   & + & {
@@ -90,7 +90,7 @@
 
 .blk__name {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   overflow: hidden;
   white-space: nowrap;
@@ -112,7 +112,7 @@
   flex-shrink: 0;
   padding: 14px 32px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: var(--fs-sm);
   color: var(--fg);
 
@@ -128,7 +128,7 @@
   align-self: center;
   padding: 16px 44px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: var(--fs-sm);
   color: var(--muted-2);
 

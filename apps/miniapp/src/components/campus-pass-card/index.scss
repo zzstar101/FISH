@@ -2,7 +2,7 @@
 .profile__panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 36px;
+  border-radius: var(--r-card);
 }
 
 /* ---- 个人通行证卡片（V3.1 LV.1–LV.6） ---- */
@@ -35,7 +35,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: calc(var(--btn-h-sm) + 34px);
   padding: 24px 28px 10px;
   box-sizing: border-box;
@@ -49,7 +49,7 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -63,7 +63,7 @@
 .profile__pass-title {
   flex: 0 0 auto;
   font-size: var(--fs-body);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--pass-fg, var(--fg));
   white-space: nowrap;
 }
@@ -85,7 +85,7 @@
   border: 1px solid var(--pass-pill-edge);
   box-sizing: border-box;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--pass-pill-fg);
   white-space: nowrap;
 }
@@ -95,7 +95,7 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 18px 28px 22px;
 }
 
@@ -116,7 +116,7 @@
   align-items: center;
   justify-content: center;
   background: var(--grad-ph);
-  border: 2px solid var(--surface);
+  border: var(--stroke) solid var(--surface);
   overflow: hidden;
 }
 
@@ -136,13 +136,13 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
 }
 
 .profile__name {
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--pass-fg, var(--fg));
   /* 昵称可截断：长昵称省略号收尾，不挤压同行的小箭头与右侧元素 */
   flex: 0 1 auto;
@@ -179,12 +179,12 @@
   min-height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   box-sizing: border-box;
-  border: 2px dashed #f59e0b;
+  border: var(--stroke) dashed #f59e0b;
   border-radius: var(--r-pill);
   background: #fffbeb;
   color: #b45309;
   font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   white-space: nowrap;
 }
 
@@ -218,7 +218,7 @@
   flex: 0 0 auto;
   align-items: center;
   min-height: 44px;
-  gap: 10px;
+  gap: var(--space-10);
   box-sizing: border-box;
 
   &:active {
@@ -230,7 +230,7 @@
   color: var(--pass-uid);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   letter-spacing: 0.04em;
 }
 
@@ -246,7 +246,7 @@
 .profile__uid-txt {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--pass-uid);
   white-space: nowrap;
 }
@@ -255,7 +255,7 @@
    （`--muted-2`）更浅一档的 `--muted` —— `--muted-2`(#3e4b66) 与真实签名色
    (#36435d) 几乎同色，占位会被看成用户自己写的签名 */
 .profile__sig-txt.is-ph {
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .profile__pass-progress {
@@ -265,7 +265,7 @@
   margin: 4px 28px var(--pass-progress-bottom-gap);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .profile__pass-credential {
@@ -275,7 +275,7 @@
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .profile__pass-status {
@@ -295,7 +295,7 @@
 
 .profile__pass-stxt {
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--pass-status);
   white-space: nowrap;
   overflow: hidden;
@@ -359,7 +359,7 @@
 .profile__grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--space-4);
 
   &--5 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -382,7 +382,7 @@
 
 .profile__cell-num {
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   line-height: 1.1;
   color: var(--pass-fg, var(--fg));
 }
@@ -413,7 +413,7 @@ $pass-ripple: repeating-radial-gradient(
   --pass-pill-fg: #1d56d8;
   --pass-exp: linear-gradient(90deg, #60a5fa, #2563eb);
   background: $pass-ripple, linear-gradient(150deg, #ffffff 0%, #f3f8ff 62%, #e6f0ff 100%);
-  border: 2px solid var(--pass-edge);
+  border: var(--stroke) solid var(--pass-edge);
   box-shadow: 0 28px 60px -40px rgba(37, 99, 235, 0.22);
 }
 
@@ -431,7 +431,7 @@ $pass-ripple: repeating-radial-gradient(
     $pass-ripple,
     radial-gradient(360px 220px at 88% 12%, rgba(84, 245, 208, 0.28) 0%, transparent 70%),
     linear-gradient(146deg, #f2fcff 0%, #ddf5ff 52%, #d8fbf2 100%);
-  border: 2px solid var(--pass-edge);
+  border: var(--stroke) solid var(--pass-edge);
   box-shadow: 0 28px 60px -36px rgba(20, 184, 166, 0.24);
 }
 

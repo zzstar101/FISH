@@ -48,7 +48,7 @@
   position: absolute;
   box-sizing: border-box;
   border: 3px solid var(--surface);
-  border-radius: 16px;
+  border-radius: var(--r-sm);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 0 12px rgba(0, 0, 0, 0.32);
   pointer-events: none;
 }
@@ -64,7 +64,7 @@
 }
 
 .vres__photo-ph-text {
-  font-size: 26px;
+  font-size: var(--fs-body);
   letter-spacing: 0.08em;
   color: var(--on-dark-track);
 }
@@ -96,8 +96,8 @@
      点击区。与 `components/nav-bar`「只有按钮是实体，其余区域 pointer-events: none」同一约定。 */
   pointer-events: none;
   text-align: center;
-  font-size: 40px;
-  font-weight: 600;
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.01em;
   color: var(--surface);
 }
@@ -122,7 +122,7 @@
   background: var(--surface);
   border-radius: 40px 40px 0 0;
   box-shadow: 0 -12px 40px -20px rgba(23, 35, 61, 0.6);
-  transition: transform 0.26s cubic-bezier(0.33, 1, 0.68, 1);
+  transition: transform var(--motion-panel) var(--motion-ease-out);
   will-change: transform;
 
   &.is-dragging {
@@ -149,7 +149,7 @@
 .vres__hint {
   display: block;
   margin-top: 12px;
-  font-size: 24px;
+  font-size: var(--fs-sm);
   color: var(--muted-2);
 }
 
@@ -159,7 +159,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 4px 32px 0;
 }
 
@@ -173,7 +173,7 @@
   overflow: hidden;
   border-radius: 20px;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
 }
 
 .vres__qthumb-img {
@@ -184,7 +184,7 @@
 
 .vres__qthumb-ph {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 16px;
+  font-size: var(--vision-thumb-size);
   letter-spacing: 0.06em;
   color: var(--muted-2);
 }
@@ -197,7 +197,7 @@
 .vres__qtitle {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
 }
 
@@ -209,16 +209,16 @@
   padding: 0 12px;
   border-radius: var(--r-pill);
   background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   color: var(--brand-deep);
-  font-size: 19px;
-  font-weight: 600;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
 }
 
 .vres__qname {
   min-width: 0;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 1.25;
   color: var(--fg);
   @include ellipsis;
@@ -229,7 +229,7 @@
   margin-top: 8px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  line-height: 1.3;
+  line-height: var(--lh-title);
   color: var(--muted-2);
   @include ellipsis;
 }
@@ -251,15 +251,15 @@
 .vres__retake {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   color: var(--fg);
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 
   &:active {
@@ -284,7 +284,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: baseline;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 20px 32px 0;
   color: var(--muted-2);
 }
@@ -298,7 +298,7 @@
 .vres__stat {
   display: inline-flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--space-12);
   white-space: nowrap;
 }
 
@@ -307,8 +307,8 @@
 }
 
 .vres__stat-v {
-  font-size: 26px;
-  font-weight: 700;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
   color: var(--fg);
 
@@ -319,15 +319,15 @@
 
 .vres__stat-em {
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
   margin-left: 2px;
 }
 
 .vres__stat-dash {
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--muted);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  color: var(--text-caption);
 }
 
 .vres__stat-sep {
@@ -344,32 +344,14 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 20px 32px 0;
   overflow-x: auto;
   white-space: nowrap;
 }
 
 .vres__fchip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: 2px solid var(--border);
-  color: var(--fg);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-
-  &.is-on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--surface);
-    font-weight: 600;
-  }
+  @include filter-chip;
 }
 
 .vres__fsort {
@@ -395,14 +377,14 @@
   margin-top: 12px;
 }
 .vres__body {
-  padding: 0 32px 40px;
+  padding: 0 var(--grid-gutter) 40px;
 }
 
 /* 瀑布流容器与首页 / 搜索页同一套（左右内边距与面板一致、列间距 20px） */
 .waterfall {
   display: flex;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--grid-gap);
 }
 
 .waterfall__col {
@@ -410,7 +392,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--grid-gap);
 }
 
 /* ------------------------------------------------------------ 骨架屏 */
@@ -418,19 +400,19 @@
 .vres__skel {
   overflow: hidden;
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: var(--r-card);
+  border: var(--border-default);
+  border-radius: var(--card-product-radius);
 }
 
 .vres__skel-ph {
   width: 100%;
-  background: var(--accent-faint);
+  @include skeleton-fill;
 }
 
 .vres__skel-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-14);
   padding: 18px 22px 22px;
 }
 
@@ -470,16 +452,16 @@
 
 .vres__err-title {
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
 .vres__err-text {
   margin-top: 12px;
   max-width: 464px;
-  font-size: 24px;
-  line-height: 1.6;
-  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 .vres__err-acts {
@@ -497,42 +479,36 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: var(--space-14);
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
-  @include pressable;
-
-  &:active {
-    opacity: 0.9;
-  }
+  @include button-feedback;
 }
 
 .vres__btn-ghost {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: var(--space-14);
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   color: var(--fg);
-  font-size: 29px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
 
   &:active {
     border-color: var(--line);
     background: var(--accent-weak);
   }
 
-  &.is-busy {
-    opacity: 0.72;
-  }
+  @include button-feedback;
 }
 
 /** 空态里的次按钮：与 EmptyState 的内容同宽居中，不占满整屏 */

@@ -46,13 +46,13 @@
 .ab__name-row {
   display: flex;
   align-items: baseline;
-  gap: 14px;
+  gap: var(--space-14);
   margin-top: 32px;
 }
 
 .ab__name {
-  font-size: 44px;
-  font-weight: 700;
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
   color: var(--fg);
 }
@@ -60,8 +60,8 @@
 /* 稿 `.brand-name em`：等宽 + 宽字距的拉丁字标 */
 .ab__name-en {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.18em;
   color: var(--brand-deep);
 }
@@ -69,7 +69,7 @@
 .ab__slogan {
   margin-top: 16px;
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }
 
@@ -82,7 +82,7 @@
  */
 .ab__card {
   @include group-card;
-  margin: 36px 40px 0;
+  margin: var(--section-gap) var(--page-gutter) 0;
 
   & + & {
     margin-top: 24px;
@@ -111,15 +111,15 @@
 .ab__row-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 27px;
-  font-weight: 600;
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include ellipsis;
 }
 
 .ab__row-val {
   flex: 0 0 auto;
-  font-size: 26px;
+  font-size: var(--fs-body);
   color: var(--muted-2);
   letter-spacing: 0.01em;
 }
@@ -144,7 +144,7 @@
 /* 待填占位：虚线 + 警示色（稿 `.ph`，与法务两页同一口径） */
 .ab__ph {
   padding-bottom: 2px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--warn-ink);
   border-bottom: 3px dashed var(--warn);
 }
@@ -154,7 +154,7 @@
 /* 稿 `.pagefoot{margin-top:auto}`：页短时把版权行顶到屏底 */
 .ab__foot {
   margin-top: auto;
-  padding: 56px 40px calc(32px + env(safe-area-inset-bottom));
+  padding: 56px var(--page-gutter) calc(32px + env(safe-area-inset-bottom));
   text-align: center;
 }
 
@@ -162,5 +162,5 @@
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
   line-height: 1.9;
-  color: var(--muted);
+  color: var(--text-caption);
 }

@@ -27,7 +27,7 @@
 .dsp__body {
   position: relative;
   z-index: 1;
-  padding: 24px 40px 0;
+  padding: 24px var(--page-gutter) 0;
   box-sizing: border-box;
 }
 
@@ -36,28 +36,21 @@
   @include card;
   @include pressable;
 
-  padding: 28px;
-  margin-bottom: 20px;
+  padding: var(--card-padding);
+  margin-bottom: var(--card-gap);
 }
 
 .dsp__top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 /* 状态胶囊：三种基调，圆点用 currentColor 跟着文字色走（与 my-reports 同语言） */
 .dsp__chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
-  border: 2px solid transparent;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  flex: 0 0 auto;
+  @include status-label;
+  gap: var(--space-8);
+  border: var(--stroke) solid transparent;
 
   &.is-warn {
     background: var(--warn-weak);
@@ -74,14 +67,14 @@
   &.is-off {
     background: var(--ice);
     border-color: var(--border);
-    color: var(--muted);
+    color: var(--text-caption);
   }
 }
 
 .dsp__chip-dot {
   width: 10px;
   height: 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: currentColor;
 }
 
@@ -97,14 +90,14 @@
   flex: 0 0 auto;
   margin-left: auto;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsp__title {
   display: block;
   margin: 18px 0 10px;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include clamp(2);
 }
@@ -113,14 +106,14 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsp__role {
   color: var(--brand-deep);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .dsp__counter {
@@ -129,7 +122,7 @@
 }
 
 .dsp__sep {
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsp__amount {
@@ -145,7 +138,7 @@
 
 .dsp__id {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsp__chev {
@@ -159,8 +152,8 @@
   padding: 24px 0 8px;
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }
 
 /* ── 空态 / 骨架屏 ── */
@@ -178,8 +171,8 @@
 .dsp__skel {
   @include card;
 
-  padding: 28px;
-  margin-bottom: 20px;
+  padding: var(--card-padding);
+  margin-bottom: var(--card-gap);
 }
 
 .dsp__skel-lines {
@@ -198,6 +191,6 @@
   display: block;
   margin-top: 8px;
   text-align: center;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }

@@ -125,7 +125,7 @@
   gap: 2px;
   min-width: 0;
   max-width: 100%;
-  line-height: 1.2;
+  line-height: var(--lh-tight);
 }
 
 .conv__title-nm {
@@ -143,8 +143,8 @@
   white-space: nowrap;
   /* 与活跃信息 16px 成 2.5×（Owner 要 2~3×）：`--fs-h3` = 40px */
   font-size: var(--fs-h3);
-  font-weight: 600;
-  line-height: 1.2;
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
   letter-spacing: 0.01em;
 }
 
@@ -160,7 +160,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   max-width: 100%;
 }
 
@@ -176,10 +176,10 @@
 }
 
 .conv__presence-tx {
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1.2;
-  color: var(--muted);
+  font-size: var(--chat-presence-size);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-tight);
+  color: var(--text-caption);
 }
 
 .conv__presence.is-online .conv__presence-tx {
@@ -223,7 +223,7 @@
   flex: 0 0 auto;
   border-radius: 20px;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -249,7 +249,7 @@
 .conv__pbar-title {
   display: block;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   color: var(--fg);
   @include ellipsis;
@@ -280,13 +280,13 @@
  */
 .conv__pbar-price {
   color: var(--brand-deep-2);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 /* 状态词：默认随 meta 的灰，按 tone 换成「待我动手 / 等对方 / 完成 / 终态」四种深色字 */
 .conv__pbar-status {
   color: var(--muted-2);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* 动作区：品牌蓝实心药丸（浅底上要够显眼，也是本页唯一的主操作） */
@@ -302,7 +302,7 @@
   background: var(--brand);
   color: var(--surface);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /*
@@ -313,7 +313,7 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .conv__pbar-act--ghost {
@@ -350,16 +350,15 @@
  * （同一圆角/描边/灰底语言，宽度受气泡列约束，不再占满头部整行）。
  */
 .conv__lcard {
-  @include surface-glass;
+  @include surface-glass(var(--card-product-radius));
   display: flex;
   align-items: center;
   gap: 18px;
   width: 400px;
   max-width: 100%;
   padding: 14px;
-  border-radius: 24px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   box-shadow: var(--shadow-card);
 
   &:active {
@@ -373,7 +372,7 @@
   flex: 0 0 auto;
   border-radius: 18px;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -397,8 +396,8 @@
 
 .conv__lcard-title {
   display: block;
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   @include ellipsis;
 }
@@ -416,7 +415,7 @@
 /* 金额一律红：消息流商品卡仍走 `--price`（页头状态条的价格因渐变底另取深一档，见上方 .conv__pbar-price） */
 .conv__lcard-price {
   color: var(--price);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .conv__lcard-caret {
@@ -445,7 +444,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-12);
   /* 左右回到 32（= 屏宽 750rpx 下 16pt）：与上方商品摘要条 `.conv__pbar` 的
      `margin: 20px 32px 0` 同一栅格（#596 演示反馈：两边宽距要跟其它布局的外边距对齐）。
      头像再往外挑 16px（见 `.conv__ava` 的负外边距），所以头像贴边仍是 16px = 8pt。 */
@@ -491,19 +490,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--state-gap);
   padding: 40px 44px 12px;
-  color: var(--muted);
 }
 
 .conv__empty-title {
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--fg);
+  @include state-title;
 }
 
 .conv__empty-text {
-  font-size: var(--fs-sm);
+  @include state-description;
 }
 
 /* SYSTEM：居中灰色小胶囊。
@@ -522,9 +518,9 @@
   padding: 6px var(--btn-px-label);
   border-radius: var(--r-pill);
   background: var(--ink-weak);
-  font-size: 20px;
-  line-height: 1.5;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-normal);
+  color: var(--text-caption);
   text-align: center;
 }
 
@@ -532,7 +528,7 @@
 .conv__row {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: var(--space-16);
   max-width: 100%;
 }
 
@@ -558,13 +554,13 @@
   align-items: center;
   justify-content: center;
   background: var(--grad-icon);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 .conv__col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
   min-width: 0;
   /* 让出头像（76）：`.conv__row` 的 gap 16 由 `100%` 之外的负外边距抵掉 ——
      头像往外挑 16px 后整行可用宽是 `100% + 16px`，减去头像 76 就是 `100% - 76px`。 */
@@ -587,37 +583,24 @@
   padding: 18px 24px;
   border-radius: 24px;
   background: rgba(255, 255, 255, 0.92);
-  border: 2px solid rgba(255, 255, 255, 0.98);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.98);
   box-shadow: 0 12px 28px -20px rgba(20, 54, 108, 0.22), inset 0 2px 0 #ffffff;
 }
 
 .conv__bubble.is-mine {
-  /* 参考稿混色 + 白字（#596 第 3 点，Owner 参考稿的定稿形态）：
-     ①基类那条 `border: 2px solid` 原先是「透明描边占位」，已去掉（盒高 −4px；
-       本页几何全部运行时实测，贴底与尾行锚点不受影响）；
-     ②底色 = `--bubble-mine` = **主题色 `--brand`（#4285ff）**（2026-11-10 Owner「改成主题色」），
-     与首页 / 主按钮同一支蓝；页面里不要再写死色值，改令牌即可（历史色值沿革见
-      `_token-vars.scss` 的 `--bubble-mine`：头像图主蓝 #779fe5 等多档手工调色均已废弃）。
-     **不是渐变** —— Owner 先后否掉了渐变（「渐变色太怪了」），这里不要再出现
-     `linear-gradient`，也别用 `--grad-brand`。
-     ③前景色是**纯白**（`#fff`）：白字压 #4285ff = **3.48:1**（沿革 #19caf9 1.93 / #00d8ff 1.71 /
-       #00cbef 1.95 / #00bcf8 2.20 / #779fe5 2.67 —— Owner 指定新底色为更深的主题蓝，白字对比度反而
-       从 #779fe5 档的 2.67 升到 3.48），**已达非文本 3:1**（3.48 ≥ 3），但正文 AA 的 4.5:1 仍不到。
-       这是 Owner 指定观感优先的取舍：
-       按 Owner 指定还原参考稿；白字不达 AA，**若要可读性必须压深底色，不要改回深字** */
+  /* 我方气泡使用平涂主题色，正文为白色。 */
   background: var(--bubble-mine);
   border: none;
 }
 
 .conv__bubble-tx {
   font-size: var(--fs-body);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--fg);
   word-break: break-all;
 }
 
-/* 我方气泡正文：白字（参考稿）。实测 3.48:1，达非文本 3:1、正文 AA 仍不到 —— Owner 指定，别再翻回深字。
-   历史：#396fd4/#19d2ff/#8dbfff/#19a7ff/#36c0ff 五档纯色都是深字方案，自参考稿版起翻白。 */
+/* 回复正文与浅色引用块分别设置文字颜色。 */
 .conv__bubble.is-mine .conv__bubble-tx {
   color: #fff;
 }
@@ -643,13 +626,9 @@
   border-width: 2px;
 }
 
-/* 时间 / 读位这行（2026-11-10 Owner「感觉这字还是太大了」）：字号令牌阶梯最低只到
-   `--fs-2xs`（20px = 10pt），Owner 要更小，这里按 9pt 写死 18px —— 本文件这一行是阶梯外的
-   18px（9pt），全仓另有 3 处同尺寸字面量（`pages/sell/index.scss`、`pkg-browse/pages/history/index.scss`、
-   `pkg-browse/pages/search/index.scss`），一并按字面量债务基线冻结（`tests/font-size-scale.test.ts`）；
-   不为一处调用把 `--fs-*` 阶梯再加一档（#628 刚把字号收敛成整 pt 阶梯）。 */
+/* 会话时间与读位按专用的 9pt 小字绘制。 */
 .conv__time {
-  font-size: 18px;
+  font-size: var(--chat-time-size);
   color: var(--muted-2);
 }
 
@@ -678,14 +657,7 @@
   border-radius: var(--r-sm);
   background: var(--accent-mid);
 
-  /* 我方气泡是平色 #4285ff，内层块用**半透明白叠加**（`--quote-bg-mine` =
-     `rgba(255,255,255,.32)`，荧光档起提到 .32，理由见 token 文件），不用深色块 ——
-     参考稿就是这样提亮一档。叠在 #4285ff 上合成 **#7eacff**（vs 气泡 1.53:1），块内白字 **2.27:1** ——
-     与本气泡白字同一取舍，**低于 AA 但按 Owner 参考稿保留**，别再为此改深色。
-     分层：块 vs 气泡 **1.53:1**（.22=1.34、.28=1.45、.32=1.53、.36=1.62；底色越深，
-     同比例越分得开），另靠下面那条 **1px `rgba(255,255,255,.35)` 内描边**（压气泡 1.59:1）
-     补边界。仍然用 `inset` 而不是 `border`：`inset` 不参与布局，块高/行高/滚动锚点都不受影响
-     （本页几何全是运行时实测）。 */
+  /* 叠白 32%，内描边不参与布局。 */
   &.is-mine {
     background: var(--quote-bg-mine);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
@@ -695,32 +667,17 @@
 .conv__quote-tx {
   flex: 1;
   min-width: 0;
-  font-size: 22px;
-  line-height: 1.4;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-compact);
   color: var(--muted-2);
   @include ellipsis;
 
-  /* 我方内层块是白色叠加（合成 #7eacff），文字跟正文一样是白字：2.27:1，
-     按参考稿保留（不达 AA）。深字在这个底色上清楚得多（`--fg` 8.29:1），
-     但会破坏「整块白字」的参考稿观感 —— 不要再改回去。 */
   .conv__quote.is-mine & {
-    color: #fff;
+    color: var(--quote-fg-mine);
   }
 }
 
-/*
- * 失败态反色（PR #602 审查 A）：失败气泡的底色是浅灰 `--ice`（不是 `--bubble-mine`），
- * 而待发条目**恒**渲染 `.conv__quote.is-mine`（`index.tsx:3685-3691`）。
- * 所以失败态一律把内层块拉回浅蓝 `--accent-mid`，与「他人发的失败条目」同形态 ——
- * 不让它跟着 `.is-mine` 变成白色叠加块：那会在浅灰气泡里出现一块「亮一档的灰白」，
- * 同一个人同一屏出现两种引用块形态。可辨性/可读性都够：块压 `--ice` 1.28:1
- * （宿主是纯色浅灰、块是饱和浅蓝，肉眼分得出），块内 `--muted-2` 压 `--accent-mid` 6.28:1
- * （修这个 bug 之前是白字压派生浅底，只有 1.x:1）。
- * 文字那条写成四层类名 (0,4,0)，稳定压过 `.conv__quote.is-mine .conv__quote-tx` (0,3,0)，
- * 不靠源序 —— on-mine 那条现在是**白字**，压不住就会在浅蓝块上变白字（1.4:1），这条必须留着。
- * `box-shadow` 也在这里清掉：那条 1px 白色内描边是给渐变气泡上的半透明白块补边界的，
- * 浅蓝块压浅灰气泡 1.28:1 已经有边界，不需要。
- */
+/* 失败态宿主为浅底。覆盖 is-mine 的底色与文字，和收到的引用保持一致。 */
 .conv__bubble.is-failed .conv__quote {
   background: var(--accent-mid);
   box-shadow: none;
@@ -730,24 +687,7 @@
   color: var(--muted-2);
 }
 
-/*
- * 媒体消息的摘引在气泡**外面**（`index.tsx:2628` 的 `renderMediaQuote`），
- * 底下是列表本身的 `--bg`（`index.scss:18-24` 的 `.conv__list`，不是 `--grad-page`：那条渐变在
- * 页头，列表这里是纯色）—— 所以无论有没有 `.is-mine`
- * 都必须走「蓝块 + 深字」，否则就是白字压浅底（约 1.1:1，发送方看不见）。
- * 宿主本身就是浅蓝渐变，只靠底色分不出来（`--accent-mid` 压页头只有 1.15:1），
- * 所以这里再加一条 `--line` 描边（压页头 1.44:1、压最浅处 #f7faff 1.67:1）。
- * 文字：`.conv__quote-tx` 基类本来就是 `--muted-2`（深字），而 `.conv__quote.is-mine` 会把它
- * 翻成**白字** —— 白字压浅蓝 `--accent-mid` 只有 1.4:1，所以末尾那条 `.is-mine` 反色是**必须**的，
- * 不是给将来的兜底（`renderMediaQuote` 目前恒不产出 is-mine 类，但形态一旦用上就是错的）。
- * 写成四个类名 (0,4,0)，稳定高过 `.conv__quote.is-mine .conv__quote-tx` (0,3,0)，不靠源序。
- *
- * 底色那条也一样要**自己抬高权重**（PR #602 复审）：`.conv__quote.is-mine { background:
- * var(--quote-bg-mine) }` 是 (0,2,0)，与 `.conv__quote--floating.is-mine` 同权重 ——
- * 只靠源序赢。这里两个选择器都带上一层 `.conv__quote`，变成 (0,2,0) / (0,3,0)，
- * 浮动摘引的蓝底不再依赖书写顺序。`box-shadow: none` 清掉 `.is-mine` 那条 1px 白色内描边
- * （那是给渐变气泡上的半透明白块补边界的，浮动态已经有 `--line` 描边）。
- */
+/* 媒体引用浮在气泡外。提高权重以覆盖 is-mine，并为浅色列表补描边。 */
 .conv__quote.conv__quote--floating,
 .conv__quote.conv__quote--floating.is-mine {
   background: var(--accent-mid);
@@ -770,16 +710,16 @@
 }
 
 .conv__recalled-tx {
-  font-size: 22px;
-  line-height: 1.5;
-  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-caption);
 }
 
 /* 引用栏：吸在输入行上方，左侧竖线 + 摘引 + 右侧取消 */
 .conv__replybar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   margin-bottom: 16px;
   padding: 14px 16px;
   border-radius: 20px;
@@ -795,7 +735,7 @@
 .conv__replybar-tx {
   display: block;
   font-size: var(--fs-xs);
-  line-height: 1.4;
+  line-height: var(--lh-compact);
   color: var(--muted-2);
   @include ellipsis;
 }
@@ -841,22 +781,22 @@
    判据见 view.ts 的 messageReadLabel：只标我发出的消息，判不出来一律算未读。 */
 .conv__rd.is-unread {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* 失败重试胶囊：DESIGN.md §3.1 S 档（68 / 26），与媒体的上传失败共用 */
 .conv__retry {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
+  border: var(--stroke) solid var(--danger-line);
   color: var(--danger-ink);
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
 }
 
 /* 审核失败 / 限流文案（#694 M4）：挂在失败气泡下方，与重试胶囊同列右对齐 */
@@ -871,7 +811,7 @@
 .conv__fail-tx {
   max-width: 100%;
   font-size: var(--fs-xs);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   color: var(--danger-ink);
   text-align: right;
 }
@@ -880,7 +820,7 @@
 .conv__fail-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 「移除」只删本地失败草稿，视觉上比重试轻：无底无边，次要文字色 */
@@ -889,7 +829,7 @@
   align-items: center;
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-xs);
 }
 
@@ -951,7 +891,11 @@
 .conv__ring.is-spin {
   border: 4px solid rgba(255, 255, 255, 0.28);
   border-top-color: var(--surface);
-  animation: conv-ring-spin 0.9s linear infinite;
+  animation: conv-ring-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes conv-ring-spin {
@@ -974,8 +918,8 @@
   align-items: center;
   justify-content: center;
   color: var(--surface);
-  font-size: 20px;
-  font-weight: 700;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
 }
 
 /* ---------------------------------------------------------------- 语音气泡 */
@@ -1006,9 +950,7 @@
   align-items: center;
   justify-content: center;
 
-  /* 我方：白色实心钮 + 蓝三角（跟随参考稿的「白字/白件」族）。白钮压 #4285ff = 3.48:1，
-     已过非文本 3:1 线；正文 AA（4.5:1）仍不到，与本气泡白字同一取舍，按 Owner 参考稿保留。
-     三角用 `--bubble-mine`（#4285ff）压白钮 3.48:1，是同一套关系。 */
+  /* 我方使用白色实心钮和主题色三角。 */
   &.is-mine {
     background: var(--surface);
   }
@@ -1075,7 +1017,7 @@
     background: var(--brand);
   }
 
-  /* 我方已播：实心白，与未播的 75%（2.63:1）一档拉开（实心白 = 3.48:1） */
+  /* 已播放的波形使用实心白色。 */
   &.is-mine.is-on {
     background: #fff;
   }
@@ -1133,7 +1075,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   z-index: 20;
   flex: 0 0 auto;
   background: var(--surface);
-  border-top: 2px solid var(--border);
+  border-top: var(--border-default);
   padding: $bar-gap-px 24px;
 }
 
@@ -1154,7 +1096,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 .conv__bar-row {
   display: flex;
   align-items: flex-end;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 语音/键盘切换（稿子 .cbtn）：控件高的正圆，按下（语音态）走淡品牌底 */
@@ -1164,7 +1106,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   height: $bar-control-px;
   border-radius: 50%;
   background: var(--ice);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1203,7 +1145,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   border-radius: 34px;
   background: var(--ice);
   font-size: var(--fs-body);
-  line-height: 1.4;
+  line-height: var(--lh-compact);
   color: var(--fg);
 }
 
@@ -1281,7 +1223,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 
 .conv__hold-tx {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
 }
 
@@ -1299,7 +1241,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   align-items: center;
   justify-content: center;
   background: var(--ice);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 
   &.is-open {
     background: var(--ink);
@@ -1315,7 +1257,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 .conv__plus-ic {
   width: 48px;
   height: 48px;
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-change) var(--motion-ease);
 }
 
 .conv__send {
@@ -1335,14 +1277,14 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
     background: var(--accent-faint);
 
     .conv__send-tx {
-      color: var(--muted);
+      color: var(--text-caption);
     }
   }
 }
 
 .conv__send-tx {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
   color: var(--surface);
 }
 
@@ -1364,7 +1306,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   z-index: 21;
   display: flex;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--space-20);
   /* 水平 28px = 老版「输入栏 24px 内边距 + 面板 4px」，三格与旧版的视觉位置保持一致。
      下内边距带安全区（#577）：面板展开时它是**占用者**，`.conv__bottom` 的安全区内衬已被
      `resolveBottomReserveStyles` 内联清零，所以这里的 env 是那个状态下唯一一次计数 ——
@@ -1374,7 +1316,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
      `PANEL_LABEL_RPX` 一一对应，改这里必须同步改那里（单测钉住两边一致） */
   padding: 24px 28px calc(24px + env(safe-area-inset-bottom));
   background: var(--surface);
-  border-top: 2px solid var(--accent-faint);
+  border-top: var(--stroke) solid var(--accent-faint);
 }
 
 /* 注：点外部收起不再用遮罩层（#597）。改前那层透明浮层绝对定位铺满消息流
@@ -1387,7 +1329,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .conv__ptile-disc {
@@ -1398,7 +1340,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   align-items: center;
   justify-content: center;
   background: var(--grad-icon);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
 }
 
 .conv__ptile-ic {
@@ -1410,7 +1352,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
    不写 `line-height` 时行盒落在 `normal` 上、取端上字体的一套行距，纯函数算出来的就不是
    面板真实高度了。22px 字号配 1.36 倍 = 30px，与 `PANEL_LABEL_RPX` 逐项对应。 */
 .conv__ptile-label {
-  font-size: 22px;
+  font-size: var(--fs-xs);
   line-height: 30px;
   color: var(--muted-2);
 }
@@ -1436,7 +1378,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   padding: 4px 0 6px;
 }
 
@@ -1445,8 +1387,8 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   padding: 10px 22px;
   border-radius: var(--r-pill);
   font-size: var(--fs-2xs);
-  font-weight: 600;
-  line-height: 1.5;
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-normal);
   text-align: center;
   /* 长文案（「商品被拍下，前往确认」）在窄屏上省略，不挤压气泡宽度 */
   overflow: hidden;
@@ -1463,7 +1405,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 /* 琥珀 = 待面交 · 商品已原子锁定（`capsule.tone === 'is-warn'`） */
 .conv__txstage-pill.is-warn {
   background: var(--gold-soft);
-  border: 2px solid var(--gold-border);
+  border: var(--stroke) solid var(--gold-border);
   color: var(--gold-ink);
 }
 
@@ -1485,7 +1427,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .conv__ticket-status {
@@ -1493,7 +1435,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .conv__ticket-dot {
@@ -1514,7 +1456,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 
 .conv__ticket-headline {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--gold-ink);
   overflow: hidden;
   white-space: nowrap;
@@ -1524,7 +1466,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 .conv__ticket-amount {
   flex: 0 0 auto;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--fg);
   white-space: nowrap;
 }
@@ -1536,20 +1478,20 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 .conv__ticket-rows {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .conv__ticket-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .conv__ticket-key {
   flex: 0 0 auto;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .conv__ticket-val {
@@ -1557,7 +1499,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   min-width: 0;
   text-align: right;
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -1568,7 +1510,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 .conv__ticket-acts {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   padding-top: 4px;
 }
 
@@ -1584,13 +1526,13 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   background: #0f172a;
   color: #ffffff;
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 
   &.is-ghost {
     background: rgba(255, 255, 255, 0.9);
     color: var(--fg);
-    border: 2px solid var(--border);
+    border: var(--border-default);
     box-sizing: border-box;
   }
 }
@@ -1601,17 +1543,17 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 28px;
   border-radius: 38px 38px 28px 28px;
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(255, 250, 238, 0.94));
-  border: 2px solid var(--gold-border);
+  border: var(--stroke) solid var(--gold-border);
   box-shadow: var(--shadow-glass), inset 0 2px 0 rgba(255, 255, 255, 0.96);
 }
 
 .conv__txstage-title {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--ink);
   overflow: hidden;
   white-space: nowrap;
@@ -1624,7 +1566,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   border-radius: 18px;
   color: var(--gold-ink);
   font-size: var(--fs-2xs);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
 }
 
 /* 一行三段：商品图 + 名与价 + 右侧动作区（动作区竖排，卖家的「确认 / 拒绝」就靠它） */
@@ -1634,7 +1576,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   flex-wrap: wrap;
   gap: 18px;
   padding-bottom: 18px;
-  border-bottom: 2px dashed var(--gold-border);
+  border-bottom: var(--stroke) dashed var(--gold-border);
 }
 
 .conv__txstage-thumb {
@@ -1665,7 +1607,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .conv__txstage-nm {
@@ -1680,7 +1622,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 
 .conv__txstage-price {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--price);
   white-space: nowrap;
 }
@@ -1695,7 +1637,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   display: flex;
   flex-direction: row;
   justify-content: flex-end;
-  gap: 14px;
+  gap: var(--space-14);
 }
 
 .conv__txstage-act {
@@ -1709,7 +1651,7 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
   background: #0f172a;
   color: var(--surface);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
 
@@ -1729,13 +1671,13 @@ $bar-input-max-px: 176px; // 多行输入的高度上限（88pt），超出后�
 
 .conv__rental-title {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--ink);
 }
 
 .conv__rental-dates {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .conv__rental-action {

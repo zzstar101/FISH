@@ -7,6 +7,7 @@ import EmptyState from '@/components/empty-state'
 import LoadError from '@/components/load-error'
 import NativeGlassAdSlot from '@/components/native-glass-ad-slot'
 import ProductCard from '@/components/product-card'
+import { RATIO_HEIGHT } from '@/components/product-card/layout'
 import { scanPageUrl } from '@/components/scan-tabs/tabs'
 import TopBar from '@/components/top-bar'
 import { useIntentStripAd } from '@/features/ads/use-intent-strip-ad'
@@ -29,18 +30,6 @@ import {
 } from '@/lib/search-defaults'
 import type { MockListing, SearchFilter } from '@/mock/types'
 import './index.scss'
-
-/** 结果瀑布流列宽（设计值 = 2×pt）：750 - 左右各 40 - 列间距 24，再除以 2 */
-const COLUMN_WIDTH = 337
-
-/** 设计稿的错落比例 → 图片区高度 */
-const RATIO_HEIGHT: Record<MockListing['ratio'], number> = {
-  '1x1': COLUMN_WIDTH,
-  '4x5': Math.round((COLUMN_WIDTH * 5) / 4),
-  '5x6': Math.round((COLUMN_WIDTH * 6) / 5),
-  '3x4': Math.round((COLUMN_WIDTH * 4) / 3),
-  '4x3': Math.round((COLUMN_WIDTH * 3) / 4),
-}
 
 /** 搜索历史最多留 10 条，新的放最前 */
 const HISTORY_LIMIT = 10
@@ -390,6 +379,8 @@ export default function Search() {
                 <View
                   key={item}
                   className={`search__fchip${item === sort ? ' is-on' : ''}`}
+                  hoverClass="is-pressed"
+                  aria-pressed={item === sort}
                   onClick={() => changeSort(item)}
                 >
                   <Text>{item}</Text>

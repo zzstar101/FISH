@@ -589,6 +589,8 @@ export default function ReportListing() {
                 <View
                   key={reason.key}
                   className={`rpl__pill${chosen === reason.key ? ' is-on' : ''}`}
+                  hoverClass="is-pressed"
+                  aria-pressed={chosen === reason.key}
                   onClick={() => {
                     setChosen(reason.key)
                     setTypeErr(false)

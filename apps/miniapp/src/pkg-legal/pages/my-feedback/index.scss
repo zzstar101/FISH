@@ -29,14 +29,14 @@
   background: transparent;
   border-bottom-left-radius: 64px;
   border-bottom-right-radius: 64px;
-  padding: 32px 40px 40px;
+  padding: 32px var(--page-gutter) 40px;
   /* 背板底色去掉后这圈空投影只剩盒边，一并去掉 */
 }
 
 .mfb__kicker {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
   letter-spacing: 0.1em;
@@ -52,8 +52,8 @@
 .mfb__title {
   display: block;
   margin-top: 16px;
-  font-size: 48px;
-  font-weight: 700;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
   color: var(--fg);
 }
@@ -62,12 +62,12 @@
   display: block;
   margin-top: 16px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
 .mfb__strong {
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -79,9 +79,9 @@
   margin: 20px 40px 0;
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  line-height: 1.6;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 /* ──────────────────────────────── 列表 */
@@ -93,22 +93,22 @@
 }
 
 .mfb__list {
-  padding: 24px 40px 0;
+  padding: 24px var(--page-gutter) 0;
 }
 
 .mfb__card {
-  margin-bottom: 20px;
-  padding: 28px;
+  margin-bottom: var(--card-gap);
+  padding: var(--card-padding);
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: 32px;
+  border: var(--border-default);
+  border-radius: var(--card-radius);
   box-shadow: var(--shadow-card);
 }
 
 .mfb__top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 类型胶囊：品牌浅底（与举报卡的「原因」tag 同一形态） */
@@ -117,27 +117,20 @@
   align-items: center;
   flex: 0 0 auto;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
   background: var(--accent-weak);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
 }
 
 /* 状态胶囊：pending=处理中、replied=已回复、closed=已处理（带同色圆点） */
 .mfb__chip {
+  @include status-label;
   margin-left: auto;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 20px;
-  font-weight: 600;
-  padding: 6px 18px;
-  border-radius: 999px;
-  border: 2px solid;
-  line-height: 1.2;
+  gap: var(--space-8);
+  border: var(--stroke) solid transparent;
 
   &.is-pending {
     color: var(--warn-ink);
@@ -169,7 +162,7 @@
 .mfb__content {
   margin-top: 20px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -190,7 +183,7 @@
 .mfb__reply-k {
   display: block;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.04em;
   color: var(--brand-deep);
 }
@@ -199,7 +192,7 @@
   display: block;
   margin-top: 8px;
   font-size: var(--fs-xs);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--fg);
 }
 
@@ -207,10 +200,10 @@
   margin-top: 20px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }
 
 .mfb__sep {
@@ -231,7 +224,7 @@
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ──────────────────────────────── 骨架屏 / 空态 */
@@ -241,11 +234,11 @@
 }
 
 .mfb__skel {
-  margin-bottom: 20px;
-  padding: 28px;
+  margin-bottom: var(--card-gap);
+  padding: var(--card-padding);
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: 32px;
+  border: var(--border-default);
+  border-radius: var(--card-radius);
 }
 
 .mfb__skel-bar {
@@ -263,7 +256,7 @@
   display: block;
   text-align: center;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .mfb__emptypad {

@@ -4,14 +4,14 @@
 .rental-order__quick-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .rental-order__quick-link {
   @include btn-layout(var(--btn-h-md), var(--btn-px-md));
   @include rental.native-button;
   min-width: 0;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
   color: var(--fg);
   font-size: var(--fs-body);

@@ -29,8 +29,10 @@ describe('LoaderDots 三点颜色深度波', () => {
     const scss = await source('../src/components/loader-dots/index.scss')
     // SCSS 用嵌套写法：`&__dot--1` 展开即 `.loader-dots__dot--1`
     expect(scss).toMatch(/&__dot--1\s*\{\s*animation-delay:\s*0s/)
-    expect(scss).toMatch(/&__dot--2\s*\{\s*animation-delay:\s*0\.2s/)
-    expect(scss).toMatch(/&__dot--3\s*\{\s*animation-delay:\s*0\.4s/)
+    expect(scss).toMatch(/&__dot--2\s*\{\s*animation-delay:\s*var\(--motion-dot-step\)/)
+    expect(scss).toMatch(
+      /&__dot--3\s*\{\s*animation-delay:\s*calc\(2 \* var\(--motion-dot-step\)\)/,
+    )
   })
 
   test('共用一条 opacity 深度波关键帧（不是缩放/旋转）', async () => {

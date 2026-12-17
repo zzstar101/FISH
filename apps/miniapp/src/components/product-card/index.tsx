@@ -278,12 +278,18 @@ export default function ProductCard({
         {outLabel === null ? null : <View className="pcard__shade" />}
         {/*
           角标二选一（#566）：已出局就只交代状态 —— 「卖掉了 / 下架了」比「0 元送 / 急出」重要，
-          两个叠在同一角上会互相压字。在售卡仍然只有 `badge`（像素级零变化）。
+          两个叠在同一角上会互相压字。在售卡按商品属性、急出与免费区分角标。
         */}
         {outLabel !== null ? (
           <Text className="pcard__mark">{outLabel}</Text>
         ) : listing.badge ? (
-          <Text className="pcard__badge">{listing.badge}</Text>
+          <Text
+            className={
+              listing.free ? 'pcard__badge-free' : listing.urgent ? 'pcard__badge' : 'pcard__cond'
+            }
+          >
+            {listing.badge}
+          </Text>
         ) : !hideFeaturedSeller && seller?.pass?.featuredSeller ? (
           <Text className="pcard__badge pcard__badge--featured">名仕严选</Text>
         ) : (

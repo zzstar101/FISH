@@ -14,21 +14,15 @@
 page {
   @include vars;
 
-  background-color: var(--bg);
-  color: var(--fg);
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    "PingFang SC",
-    "Noto Sans SC",
-    "Microsoft YaHei",
-    sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
   font-size: var(--fs-body);
-  line-height: 1.45;
+  line-height: var(--lh-body);
   -webkit-font-smoothing: antialiased;
 }
 
 /* 等宽数字（价格、计数、时间） */
 .num {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--font-num);
 }

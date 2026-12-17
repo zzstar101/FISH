@@ -32,10 +32,10 @@
 .chat__filters {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   /* 上 20 / 下 8：内容整体上提，右端圆钮不压在玻璃栏底边的描边上；
      20 + 68 + 8 = 96，与 .chat__header-gap 保持一致 */
-  padding: 20px 40px 8px;
+  padding: 20px var(--page-gutter) 8px;
 }
 
 /* 左：纯文字 Tab，选中加粗 + 品牌渐变下划线（1版稿 .chip） */
@@ -44,7 +44,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .chat__tab {
@@ -52,13 +52,13 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: 68px;
   padding: 0 24px;
   /* 稿是「主文字 62% 透明」的派生灰，--muted 最接近 */
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-body);
-  transition: color 0.18s;
+  transition: color var(--motion-change) var(--motion-ease);
 
   /* 选中下划线：品牌渐变短棒（1版稿 ::after） */
   &::after {
@@ -68,14 +68,14 @@
     right: 24px;
     bottom: 8px;
     height: 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: transparent;
-    transition: background 0.18s;
+    transition: background var(--motion-change) var(--motion-ease);
   }
 
   &.is-on {
     color: var(--fg);
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
 
     &::after {
       background: var(--grad-brand);
@@ -102,7 +102,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   background: rgba(255, 255, 255, 0.74);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -126,19 +126,19 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px 24px 0;
+  gap: var(--card-gap);
+  padding: 16px var(--page-gutter-compact) 0;
 }
 
 .chat__conv {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 26px;
+  gap: var(--space-26);
   padding: 26px 20px;
-  border-radius: 32px;
+  border-radius: var(--card-radius);
   background: var(--glass-bg);
-  border: 2px solid var(--glass-border);
+  border: var(--stroke) solid var(--glass-border);
   box-shadow: var(--shadow-glass);
 
   &:active {
@@ -161,7 +161,7 @@
   border-radius: 50%;
   overflow: hidden;
   background: var(--grad-ph);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -169,7 +169,7 @@
 }
 
 /*
- * 未读角标：设计稿 --badge 红底（#fa5151），1版稿移到圆形头像右上。
+ * 会话头像右上角与底栏数字徽标共用高对比度红底，保留独立圆形尺寸。
  * Owner 2026-09-29 端上定版：**正圆**（不再按位数拉长的胶囊），字号与圆同大 ——
  * 内径 = 38 − 两侧各 4 的描边 = 30，所以单数字用 30px 撑满整圆。
  *
@@ -185,12 +185,12 @@
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: #fa5151;
+  background: var(--badge-count-bg);
   border: 4px solid var(--bg);
-  color: #fff;
+  color: var(--text-inverse);
   font-size: var(--fs-title);
-  line-height: 1;
-  font-weight: 700;
+  line-height: var(--lh-single);
+  font-weight: var(--fw-bold);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -198,7 +198,7 @@
 
   /* 两位数 / `99+`：缩到 20px（三位宽 36px，仍在 38px 盒内不裁字） */
   &.is-multi {
-    font-size: 20px;
+    font-size: var(--fs-2xs);
     letter-spacing: -1px;
   }
 }
@@ -209,19 +209,19 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .chat__corp-top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
 }
 
 .chat__nm-tx {
-  font-size: 29px;
-  font-weight: 600;
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
   @include ellipsis;
 }
 
@@ -245,7 +245,7 @@
   border-radius: var(--r-pill);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 1.55;
   white-space: nowrap;
 
@@ -276,8 +276,8 @@
 
 .chat__msg {
   font-size: var(--fs-sm);
-  line-height: 1.4;
-  color: var(--muted);
+  line-height: var(--lh-compact);
+  color: var(--text-caption);
   @include ellipsis;
 }
 
@@ -289,9 +289,9 @@
 /* 时间：1版稿在第三行（消息下方），不再是行右上角 */
 .chat__tm {
   flex: 0 0 auto;
-  font-size: 20px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.02em;
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* 右侧商品缩略图（1版稿 .thumb：58pt 圆角 16pt） */
@@ -302,7 +302,7 @@
   border-radius: 32px;
   overflow: hidden;
   background: var(--grad-ph);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -328,19 +328,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--state-gap);
   padding: 84px 44px 12px;
-  color: var(--muted);
 }
 
 .chat__empty-title {
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--fg);
+  @include state-title;
 }
 
 .chat__empty-text {
-  font-size: var(--fs-sm);
+  @include state-description;
 }
 
 /* 「加载更多会话」/ 更早一页失败重试：列表尾部居中一颗胶囊 */
@@ -367,21 +364,21 @@
 .notif__list {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: var(--section-gap-compact);
 }
 
 .notif__heading {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 16px 12px 0;
 }
 
 .notif__heading-title {
   color: var(--fg);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .notif__unread {
@@ -389,7 +386,7 @@
   font-size: var(--fs-sm);
 
   &.is-clear {
-    color: var(--muted);
+    color: var(--text-caption);
   }
 }
 
@@ -397,7 +394,7 @@
   position: relative;
   overflow: hidden;
   padding: 28px;
-  border: 2px solid var(--surface);
+  border: var(--stroke) solid var(--surface);
   border-radius: var(--r-card);
   background: var(--accent-weak);
   box-shadow: var(--shadow-soft);
@@ -416,7 +413,7 @@
 .notif__featured-main {
   display: flex;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 .notif__featured-top {
@@ -430,7 +427,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 20px;
   padding-left: 92px;
 }
@@ -439,7 +436,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
@@ -456,20 +453,19 @@
 .notif__group {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .notif__date {
   padding-left: 12px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-sm);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .notif__group-card {
-  @include surface-glass;
+  @include surface-glass(var(--card-radius));
   overflow: hidden;
-  border-radius: var(--r-card);
   background: var(--glass-bg);
   box-shadow: var(--shadow-glass);
 }
@@ -478,7 +474,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   min-height: 88px;
   padding: 20px 24px;
 
@@ -554,13 +550,13 @@
 .notif__body-title {
   color: var(--fg);
   font-size: var(--fs-lead);
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-compact);
   overflow-wrap: break-word;
 }
 
 .notif__tm {
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
@@ -569,7 +565,7 @@
   display: block;
   color: var(--muted-2);
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   overflow-wrap: break-word;
 }
 
@@ -607,7 +603,7 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   /* 横向 40 与筛选行（.chat__filters）对齐；上 8 给筛选 Tab 留一口气 */
   padding: 8px 40px 0;
 }
@@ -617,14 +613,14 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   /* 64 = 微信原生胶囊高（DESIGN.md §3.1 规则 6：搜索字段固定 64，不套按钮档位表）；
      左右内边距取 --btn-px-cap(24)，与胶囊内按钮同一口径 */
   height: 64px;
   padding: 0 var(--btn-px-cap);
   border-radius: var(--r-pill);
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 /* 进了搜索模式：描边转主题色，告诉用户这一行现在是「在搜」而不是占位 */
@@ -652,7 +648,7 @@
 /* 占位文案的类要给 Input 的 placeholderClass（小程序里占位不是 ::placeholder） */
 .csearch__ph {
   font-size: var(--fs-body);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* 最右的 X：只在搜索模式里出现，点它清空并退出搜索模式 */
@@ -666,7 +662,7 @@
   height: var(--btn-h-cap);
   border-radius: 50%;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 .csearch__close-ic {
@@ -679,7 +675,7 @@
 .csres {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   padding-bottom: 24px;
 }
 
@@ -687,39 +683,39 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   padding: 96px 40px 0;
 }
 
 .csres__hint-title {
   font-size: var(--fs-lead);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
 .csres__hint-tx {
   font-size: var(--fs-xs);
-  line-height: 1.5;
-  color: var(--muted);
+  line-height: var(--lh-normal);
+  color: var(--text-caption);
   text-align: center;
 }
 
 .csres__head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   padding: 20px 16px 8px;
 }
 
 .csres__head-tx {
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
 }
 
 .csres__head-n {
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .csres__row {
@@ -727,9 +723,9 @@
   align-items: center;
   gap: 22px;
   padding: 22px 16px;
-  border-radius: 32px;
+  border-radius: var(--card-radius);
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 .csres__ava {
@@ -747,25 +743,25 @@
 .csres__corp-top {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .csres__nm {
   font-size: var(--fs-lead);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include ellipsis;
 }
 
 .csres__sub {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
   @include ellipsis;
 }
 
 .csres__price {
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
 }
 
@@ -802,14 +798,14 @@
 
 .csres__msg {
   font-size: var(--fs-sm);
-  line-height: 1.45;
-  color: var(--muted);
+  line-height: var(--lh-body);
+  color: var(--text-caption);
   @include clamp(1);
 }
 
 .csres__tm {
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .csres__arrow {
@@ -822,7 +818,7 @@
 .csres__warn {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 16px 20px;
   border-radius: 24px;
   background: var(--ice);
@@ -840,7 +836,7 @@
   margin: -22px 0;
   padding-left: 24px;
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand);
 }
 
@@ -856,7 +852,7 @@
 
 .csres__more-tx {
   font-size: var(--fs-2xs);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   color: var(--muted-2);
   text-align: center;
 }
@@ -867,7 +863,7 @@
 
 .csres__foot-tx {
   font-size: var(--fs-2xs);
-  line-height: 1.5;
-  color: var(--muted);
+  line-height: var(--lh-normal);
+  color: var(--text-caption);
   text-align: center;
 }

@@ -31,35 +31,35 @@
   z-index: 1;
   /* 顶部避让交给 `TopBar` 的 spacer（它按运行时读到的状态栏 + 胶囊高度顶出等高留白），
      这里只留设计稿 `.body` 那 14pt 间距 */
-  padding: 28px 32px 0;
+  padding: 28px var(--page-gutter-form) 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--section-gap-compact);
 }
 
 .sell__head {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
   padding: 0 8px;
 }
 
 .sell__kicker {
-  font-size: 22px;
+  font-size: var(--fs-xs);
   color: var(--muted-2);
 }
 
 .sell__title {
   font-size: var(--fs-h1);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.01em;
   line-height: 1.14;
   color: var(--fg);
 }
 
 .sell__sub {
-  font-size: 24px;
-  line-height: 1.6;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }
 
@@ -70,9 +70,9 @@
   align-items: flex-start;
   gap: 18px;
   padding: 24px;
-  border-radius: 36px;
+  border-radius: var(--r-card);
   background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
+  border: var(--stroke) solid var(--danger-line);
   color: var(--danger-ink);
 }
 
@@ -91,24 +91,24 @@
 .sell__alert-title {
   display: block;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .sell__alert-desc {
   display: block;
   margin-top: 8px;
   font-size: var(--fs-xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
 }
 
 /* ---------------------------------------------------------------- 表单卡 */
 
 .sell__card {
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: var(--r-card);
+  border: var(--border-default);
+  border-radius: var(--card-feature-radius);
   box-shadow: var(--shadow-card);
-  padding: 32px 28px;
+  padding: var(--section-gap) var(--card-padding);
   display: flex;
   flex-direction: column;
   gap: 34px;
@@ -132,7 +132,7 @@
 .sell__photos {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-12);
   margin-top: 4px;
 }
 
@@ -142,7 +142,7 @@
   height: 147px;
   border-radius: 20px;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   box-sizing: border-box;
 }
 
@@ -161,14 +161,14 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 30px;
+  height: var(--tag-promo-height);
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 0 0 18px 18px;
   background: rgba(23, 35, 61, 0.62);
   color: var(--surface);
-  font-size: 18px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.04em;
 }
 
@@ -185,7 +185,7 @@
   border-radius: 10px;
   background: rgba(23, 35, 61, 0.62);
   color: var(--surface);
-  font-size: 17px;
+  font-size: var(--fs-2xs);
 
   &.is-err {
     background: var(--danger);
@@ -218,7 +218,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px dashed var(--line);
+  border: var(--stroke) dashed var(--line);
   background: var(--ice);
 }
 
@@ -232,7 +232,7 @@
 .sell__field {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 标签行：左标签 + 右说明（必填/字数、或成色的「必选」） */
@@ -240,12 +240,12 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .sell__label {
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
 }
 
@@ -268,14 +268,14 @@
 .sell__label-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 /* 标题行右侧：字数提示 + 自动识别按钮 */
 .sell__frow-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 /* 自动识别写过的字段：小圆角标签，用户手动编辑后由页面移除 */
@@ -285,7 +285,7 @@
   background: var(--accent-weak);
   color: var(--brand-deep-2);
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* stub 传输时的「演示」角标 */
@@ -293,7 +293,7 @@
   padding: 2px 8px;
   border-radius: var(--r-pill);
   background: var(--ice);
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-2xs);
 }
 
@@ -302,7 +302,7 @@
   padding: 0 24px;
   border-radius: 24px;
   background: var(--ice);
-  border: 2px solid transparent;
+  border: var(--stroke) solid transparent;
   font-size: var(--fs-body);
   color: var(--fg);
 
@@ -336,28 +336,25 @@
   bottom: 16px;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   color: var(--brand-deep-2);
   font-size: var(--fs-xs);
-  font-weight: 600;
-
-  /* 生成中：降透明度，避免连点 */
-  &.is-busy {
-    opacity: 0.7;
-  }
+  font-weight: var(--fw-semibold);
 
   /* 429 冷却中（「今日次数已用完」/「请稍后再试」）：置灰，与可点状态明显区分 */
   &.is-off {
     background: var(--ice);
     border-color: var(--border);
-    color: var(--muted);
-    font-weight: 500;
+    color: var(--text-caption);
+    font-weight: var(--fw-medium);
   }
+
+  @include button-feedback($dim-off: false);
 }
 
 .sell__polish-ic {
@@ -370,26 +367,24 @@
 .sell__draft {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
   background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
   color: var(--brand-deep-2);
   font-size: var(--fs-xs);
-  font-weight: 600;
-
-  &.is-busy {
-    opacity: 0.7;
-  }
+  font-weight: var(--fw-semibold);
 
   &.is-off {
     background: var(--ice);
     border-color: var(--border);
-    color: var(--muted);
-    font-weight: 500;
+    color: var(--text-caption);
+    font-weight: var(--fw-medium);
   }
+
+  @include button-feedback($dim-off: false);
 }
 
 .sell__draft-ic {
@@ -409,11 +404,11 @@
 .sell__err {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: var(--space-14);
   padding: 18px 20px;
   border-radius: 24px;
   background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
+  border: var(--stroke) solid var(--danger-line);
   color: var(--danger-ink);
 }
 
@@ -436,12 +431,12 @@
 .sell__price-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   height: 96px;
   padding: 0 24px;
   border-radius: 24px;
   background: var(--ice);
-  border: 2px solid transparent;
+  border: var(--stroke) solid transparent;
 }
 
 /* 0 元送锁定态：底色更淡、整体降透明度（稿子的 price-wrap.is-off） */
@@ -452,26 +447,26 @@
 
 .sell__price-cur {
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--price);
 }
 
 .sell__price-row.is-off .sell__price-cur {
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .sell__price-input {
   flex: 1;
   min-width: 0;
   height: 96px;
-  font-size: 40px;
-  font-weight: 700;
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
   color: var(--price);
 }
 
 .sell__pnote {
   font-size: var(--fs-2xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }
 
@@ -480,26 +475,11 @@
 .sell__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .sell__chip {
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  display: flex;
-  align-items: center;
-  border-radius: var(--r-pill);
-  border: 2px solid var(--border);
-  background: var(--surface);
-  font-size: 26px;
-  color: var(--fg);
-
-  &.is-on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: #fff;
-    font-weight: 500;
-  }
+  @include filter-chip;
 }
 
 /* ------------------------------------------------------ 角标开关（D1 新增） */
@@ -508,17 +488,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-24);
   min-height: 128px;
 
   & + & {
-    border-top: 2px solid var(--accent-faint);
+    border-top: var(--stroke) solid var(--accent-faint);
   }
 
   /* 锁定行（0 元送开启后的议价）：整行降对比度 */
   &.is-locked .sell__swlab,
   &.is-locked .sell__swdesc {
-    color: var(--muted);
+    color: var(--text-caption);
   }
 }
 
@@ -530,7 +510,7 @@
 .sell__swlab {
   display: block;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -538,7 +518,7 @@
   display: block;
   margin-top: 6px;
   font-size: var(--fs-xs);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
   color: var(--muted-2);
 }
 
@@ -550,7 +530,7 @@
   padding: 4px;
   border-radius: var(--r-pill);
   background: var(--accent-faint);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   box-sizing: border-box;
 
   &.is-on {
@@ -569,7 +549,7 @@
   border-radius: 50%;
   background: var(--surface);
   box-shadow: 0 2px 6px rgba(23, 35, 61, 0.18);
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-change) var(--motion-ease);
 }
 
 /* ---- 角标落位预览：让「开关」和「卡片上的样子」同屏可见 ---- */
@@ -577,18 +557,18 @@
 .sell__badge-preview {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   margin: 8px 0 24px;
   padding: 20px;
   border-radius: 32px;
   background: var(--ice);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   flex-wrap: wrap;
 }
 
 .sell__badge-preview-k {
   flex: 1 0 100%;
-  font-size: 20px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.06em;
   color: var(--muted-2);
 }
@@ -601,7 +581,7 @@
   border-radius: 24px;
   overflow: hidden;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
 }
 
 .sell__badge-thumb-img {
@@ -632,7 +612,7 @@
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .sell__corner {
@@ -653,8 +633,8 @@
 .sell__badge-title {
   display: block;
   font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-compact);
   color: var(--fg);
   @include clamp(2);
 }
@@ -663,7 +643,7 @@
   display: block;
   margin-top: 10px;
   font-size: var(--fs-title);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--price);
 }
 
@@ -674,9 +654,9 @@
 }
 
 .sell__hint-text {
-  font-size: 22px;
-  line-height: 1.6;
-  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 /* #514：未绑定手机号的提醒，另起一行 */
@@ -695,7 +675,7 @@
 .sell__acts {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   margin: 8px 8px 0;
 }
 
@@ -716,10 +696,10 @@
   padding: 0 var(--btn-px-lg);
   border-radius: var(--r-pill);
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   color: var(--fg);
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .sell__submit-icon {
@@ -729,7 +709,7 @@
 
 .sell__submit-text {
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: #fff;
 }
 
@@ -760,7 +740,7 @@
 .sell__sheet-h {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
 }
 
 .sell__sheet-h-ic {
@@ -769,8 +749,8 @@
 }
 
 .sell__sheet-h-tx {
-  font-size: 32px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -785,12 +765,12 @@
   padding: 14px 20px;
   border-radius: 20px;
   background: var(--warn-weak);
-  border: 2px solid var(--warn);
+  border: var(--stroke) solid var(--warn);
 }
 
 .sell__sheet-stub-tx {
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--warn-ink);
 }
 
@@ -805,8 +785,8 @@
 .sell__sheet-redact {
   display: block;
   margin-top: 8px;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }
 
 /* 失败态的补充说明（「你的描述没有改动」），比主文案轻一档 */
@@ -830,7 +810,11 @@
   border-radius: 50%;
   border: 4px solid var(--accent-mid);
   border-top-color: var(--brand-deep);
-  animation: sell-spin 0.7s linear infinite;
+  animation: sell-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes sell-spin {
@@ -845,7 +829,7 @@
   padding: 22px 24px;
   border-radius: 32px;
   background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
 }
 
 .sell__cand-flag {
@@ -856,15 +840,15 @@
   border-radius: 10px;
   background: var(--brand);
   color: var(--surface);
-  font-size: 20px;
-  font-weight: 600;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
 }
 
 .sell__cand-tx {
   display: block;
   margin-top: 14px;
-  font-size: 27px;
-  line-height: 1.7;
+  font-size: var(--fs-lead);
+  line-height: var(--lh-loose);
   color: var(--fg);
 }
 
@@ -874,12 +858,12 @@
   padding: 20px 22px;
   border-radius: 28px;
   background: var(--ice);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 .sell__origin-k {
   display: block;
-  font-size: 20px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.06em;
   color: var(--muted-2);
 }
@@ -896,14 +880,14 @@
 .sell__sheet-acts {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 24px;
 }
 
 .sell__dots {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   margin-right: auto;
 }
 
@@ -928,8 +912,8 @@
   padding: 0 var(--btn-px-md);
   border-radius: var(--r-pill);
   color: var(--muted-2);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
 
   &--pill {
     margin-left: 0;
@@ -946,7 +930,7 @@
   background: var(--brand);
   color: var(--surface);
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* ---- 审核中结果视图（REVIEW：商品已受理但不在公开列表） ---- */
@@ -970,7 +954,7 @@
   margin: 32px auto 0;
   padding: 32px 28px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: var(--r-card);
   box-shadow: var(--shadow-card);
   text-align: center;
@@ -992,14 +976,14 @@
 }
 
 .sell__result-title {
-  font-size: 38px;
-  font-weight: 700;
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
   color: var(--ink);
 }
 
 .sell__result-text {
-  font-size: 26px;
-  line-height: 1.7;
+  font-size: var(--fs-body);
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
@@ -1057,7 +1041,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 40px 48px;
   border-radius: 32px;
   background: var(--surface);
@@ -1065,6 +1049,6 @@
 }
 
 .sell__busy-text {
-  font-size: 26px;
+  font-size: var(--fs-body);
   color: var(--ink);
 }

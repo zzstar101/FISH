@@ -36,7 +36,7 @@
   align-items: center;
   /* 上 20 / 下 8：内容整体上提，不压在玻璃栏底边的描边上；20 + 68 + 8 = 96，
      与 .rpts__header-gap 保持一致 */
-  padding: 20px 40px 8px;
+  padding: 20px var(--page-gutter) 8px;
 }
 
 .rpts__tabs {
@@ -44,7 +44,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .rpts__tab {
@@ -52,12 +52,12 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: 68px;
   padding: 0 24px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-body);
-  transition: color 0.18s;
+  transition: color var(--motion-change) var(--motion-ease);
 
   /* 选中下划线：品牌渐变短棒（1版稿 ::after） */
   &::after {
@@ -67,14 +67,14 @@
     right: 24px;
     bottom: 8px;
     height: 4px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: transparent;
-    transition: background 0.18s;
+    transition: background var(--motion-change) var(--motion-ease);
   }
 
   &.is-on {
     color: var(--fg);
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
 
     &::after {
       background: var(--grad-brand);
@@ -85,8 +85,8 @@
 /* 计数：等宽字体品牌色（0 不渲染，与消息页口径一致） */
 .rpts__tab-n {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
   color: var(--brand);
 }
 
@@ -105,9 +105,9 @@
   margin: 8px 40px 0;
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  line-height: 1.6;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 /* ── 记录卡列表 ── */
@@ -118,19 +118,19 @@
 }
 
 .rpts__list {
-  padding: 12px 40px 0;
+  padding: 12px var(--page-gutter) 0;
 }
 
 .rpts__card {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: var(--space-24);
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: 32px;
+  border: var(--border-default);
+  border-radius: var(--card-radius);
   box-shadow: var(--shadow-card);
-  padding: 24px;
-  margin-bottom: 20px;
+  padding: var(--card-padding-compact);
+  margin-bottom: var(--card-gap);
 
   &:active {
     transform: translateY(2px);
@@ -151,7 +151,7 @@
   &.rpts__thumb--ava {
     border-radius: 50%;
     background: var(--accent-weak);
-    border: 2px solid var(--accent-mid);
+    border: var(--stroke) solid var(--accent-mid);
   }
 }
 
@@ -168,15 +168,15 @@
 .rpts__top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .rpts__name {
   display: block;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 27px;
-  font-weight: 600;
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
   color: var(--fg);
   white-space: nowrap;
   @include ellipsis;
@@ -184,17 +184,9 @@
 
 /* 状态胶囊：warn=审核中、ok=已处理、danger=已驳回（带同色圆点） */
 .rpts__chip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  font-size: 20px;
-  font-weight: 600;
-  border-radius: var(--r-pill);
-  border: 2px solid;
-  line-height: 1.2;
+  @include status-label;
+  gap: var(--space-8);
+  border: var(--stroke) solid transparent;
 
   &.is-pending {
     color: var(--warn-ink);
@@ -226,7 +218,7 @@
   margin-top: 10px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
 }
 
@@ -235,10 +227,10 @@
   align-items: center;
   flex: 0 0 auto;
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
   background: var(--accent-weak);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
 }
@@ -248,7 +240,7 @@
   flex: 1 1 auto;
   min-width: 0;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
   white-space: nowrap;
   @include ellipsis;
 }
@@ -257,10 +249,10 @@
   margin-top: 12px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }
 
 .rpts__sep {
@@ -287,7 +279,7 @@
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ── 骨架屏 / 空态 ── */
@@ -298,12 +290,12 @@
 .rpts__skel {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: var(--space-24);
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: 32px;
-  padding: 24px;
-  margin-bottom: 20px;
+  border: var(--border-default);
+  border-radius: var(--card-radius);
+  padding: var(--card-padding-compact);
+  margin-bottom: var(--card-gap);
 }
 
 .rpts__skel-thumb {
@@ -334,7 +326,7 @@
   display: block;
   text-align: center;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .rpts__emptypad {

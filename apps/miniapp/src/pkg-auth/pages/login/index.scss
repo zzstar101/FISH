@@ -73,7 +73,7 @@
 .login__tagline {
   margin-top: 22px;
   font-size: var(--fs-body);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }
 
@@ -87,7 +87,7 @@
   margin-top: 52px;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: var(--space-32);
 }
 
 /* ---------------------------------------------------------------- 协议勾选 */
@@ -95,9 +95,9 @@
 .login__agree {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
-  font-size: 24px;
-  line-height: 1.6;
+  gap: var(--space-16);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
   color: var(--muted-2);
 }
 
@@ -106,7 +106,7 @@
   width: 32px;
   height: 32px;
   margin-top: 4px;
-  border-radius: 8px;
+  border-radius: var(--r-xs);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -144,13 +144,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-12);
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
   background: var(--brand);
   color: #fff;
-  font-size: 32px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 
   &:active {
@@ -160,7 +160,7 @@
   /* 未勾选协议 / 登录中：禁用态 */
   &.is-off {
     background: var(--ice);
-    color: var(--muted);
+    color: var(--text-caption);
     box-shadow: none;
   }
 }
@@ -176,7 +176,11 @@
   border-radius: 50%;
   border: 4px solid rgba(255, 255, 255, 0.45);
   border-top-color: #fff;
-  animation: login-spin 0.7s linear infinite;
+  animation: login-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes login-spin {

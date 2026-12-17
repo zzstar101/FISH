@@ -19,7 +19,7 @@
   padding: 18px 24px;
   border-radius: 28px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   box-shadow: 0 12px 32px rgb(27 37 64 / 12%);
   /* 层叠上下文由 `.conv__bar`（z-index: 20）建立，这里只需压过 bar 自身内容 */
   z-index: 1;
@@ -62,7 +62,7 @@
 
 .vrec__time {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--muted-2);
   font-variant-numeric: tabular-nums;
 }

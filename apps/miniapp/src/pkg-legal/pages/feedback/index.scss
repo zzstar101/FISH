@@ -53,14 +53,14 @@
   background: transparent;
   border-bottom-left-radius: 64px;
   border-bottom-right-radius: 64px;
-  padding: 32px 40px 40px;
+  padding: 32px var(--page-gutter) 40px;
   /* 背板底色去掉后这圈空投影只剩盒边，一并去掉 */
 }
 
 .fb__kicker {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
   letter-spacing: 0.1em;
@@ -76,8 +76,8 @@
 .fb__title {
   display: block;
   margin-top: 16px;
-  font-size: 48px;
-  font-weight: 700;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-bold);
   letter-spacing: -0.01em;
   color: var(--fg);
 }
@@ -86,14 +86,14 @@
   display: block;
   margin-top: 16px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
 /* 正文里的强调：稿有 `.fh-sub strong{color:var(--fg)}` 与 `.card-sub strong`（只加粗、仍取父级色），
    所以分成两个类，别把两处都染成 --fg。 */
 .fb__strong {
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .fb__strong--fg {
@@ -106,13 +106,13 @@
   margin: 28px 40px 0;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 20px 24px;
   border-radius: 28px;
   background: var(--warn-weak);
-  border: 2px solid var(--warn-line);
+  border: var(--stroke) solid var(--warn-line);
   font-size: var(--fs-xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--warn-ink);
 }
 
@@ -130,7 +130,7 @@
 .fb__draft-clear {
   flex: 0 0 auto;
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--warn-ink);
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -153,10 +153,10 @@
   margin-bottom: 24px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 24px 28px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   border-radius: 32px;
   box-shadow: var(--shadow-card);
 
@@ -179,7 +179,7 @@
 .fb__mine-t {
   display: block;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -187,7 +187,7 @@
   display: block;
   margin-top: 4px;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .fb__mine-arrow {
@@ -198,10 +198,10 @@
 
 .fb__card {
   margin-bottom: 24px;
-  padding: 28px;
+  padding: var(--card-padding);
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: 40px;
+  border: var(--border-default);
+  border-radius: var(--card-feature-radius);
   box-shadow: var(--shadow-card);
 
   /* 校验失败：整卡转危险色（稿 .card.is-err） */
@@ -214,28 +214,28 @@
 .fb__card-hd {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .fb__card-h2 {
   flex: 0 0 auto;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
 .fb__req {
   color: var(--danger);
-  font-weight: 700;
-  font-size: 26px;
-  line-height: 1;
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-body);
+  line-height: var(--lh-single);
 }
 
 .fb__opt {
   margin-left: auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .fb__card-sub {
@@ -243,7 +243,7 @@
   margin-top: 10px;
   font-size: var(--fs-xs);
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ──────────────────────────────── 反馈类型：6 枚胶囊排两行（3×2） */
@@ -259,36 +259,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .fb__pill {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: var(--btn-h-sm);
-  padding: 0 var(--btn-px-sm);
-  border-radius: var(--r-pill);
-  border: 2px solid var(--border);
-  background: var(--surface);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted-2);
-  white-space: nowrap;
-  transition: background 0.16s, border-color 0.16s, color 0.16s;
-
-  &:active {
-    transform: translateY(2px);
-  }
-
-  &.is-on {
-    background: var(--accent-weak);
-    border-color: var(--brand);
-    color: var(--brand-deep);
-    box-shadow: inset 0 0 0 2px var(--brand);
-  }
+  @include filter-chip;
 }
 
 .fb__pill-ic {
@@ -303,9 +278,9 @@
   margin-top: 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   font-size: var(--fs-xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--danger-ink);
 }
 
@@ -320,9 +295,11 @@
 .fb__field {
   margin-top: 24px;
   border-radius: 28px;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
-  transition: border-color 0.16s, box-shadow 0.16s;
+  transition:
+    border-color var(--motion-press) var(--motion-ease),
+    box-shadow var(--motion-press) var(--motion-ease);
 
   &.is-focus {
     border-color: var(--brand);
@@ -340,7 +317,7 @@
   min-height: 208px;
   padding: 24px;
   box-sizing: border-box;
-  font-size: 26px;
+  font-size: var(--fs-body);
   line-height: 1.75;
   color: var(--fg);
 }
@@ -348,27 +325,27 @@
 .fb__fieldfoot {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 0 24px 20px;
 }
 
 .fb__kb {
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 20px;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .fb__count {
   margin-left: auto;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 
   /* 超过 500 字：计数转警示色（提交会被拦住） */
   &.is-over {
     color: var(--danger);
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
   }
 }
 
@@ -378,13 +355,15 @@
   margin-top: 24px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   height: 88px;
   padding: 0 24px;
   border-radius: 28px;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
-  transition: border-color 0.16s, box-shadow 0.16s;
+  transition:
+    border-color var(--motion-press) var(--motion-ease),
+    box-shadow var(--motion-press) var(--motion-ease);
 
   &.is-focus {
     border-color: var(--brand);
@@ -401,7 +380,7 @@
 .fb__input {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 26px;
+  font-size: var(--fs-body);
   color: var(--fg);
 }
 
@@ -410,9 +389,9 @@
 .fb__privacy {
   margin: 4px 0 28px;
   display: flex;
-  gap: 14px;
+  gap: var(--space-14);
   font-size: var(--fs-xs);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
@@ -430,7 +409,7 @@
 
 .fb__link {
   color: var(--brand-deep);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -441,13 +420,13 @@
   margin-bottom: 20px;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-12);
   padding: 20px 24px;
   border-radius: 28px;
   background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
+  border: var(--stroke) solid var(--danger-line);
   font-size: var(--fs-xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--danger-ink);
 }
 
@@ -467,16 +446,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: var(--space-14);
   width: 100%;
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
-  transition: filter 0.16s, background 0.16s, box-shadow 0.16s;
 
   &:active {
     transform: translateY(2px);
@@ -485,7 +463,7 @@
   /* 未填齐：浅底灰字（仍可点 —— 点了会指出缺哪一项，同稿） */
   &.is-off {
     background: var(--accent-faint);
-    color: var(--muted);
+    color: var(--text-caption);
     box-shadow: none;
   }
 
@@ -493,6 +471,8 @@
     background: var(--brand-deep-2);
     box-shadow: none;
   }
+
+  @include button-feedback($dim-off: false);
 }
 
 .fb__formfoot {
@@ -501,7 +481,7 @@
   text-align: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ──────────────────────────────── 提交结果弹层 */
@@ -526,7 +506,7 @@
 .fb__sheet-grip {
   width: 76px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--accent-mid);
   margin: 20px auto 0;
 }
@@ -543,12 +523,12 @@
 
   &.is-ok {
     background: var(--ok-weak);
-    border: 2px solid var(--ok-line);
+    border: var(--stroke) solid var(--ok-line);
   }
 
   &.is-warn {
     background: var(--warn-weak);
-    border: 2px solid var(--warn-line);
+    border: var(--stroke) solid var(--warn-line);
   }
 }
 
@@ -561,8 +541,8 @@
   display: block;
   margin-top: 24px;
   text-align: center;
-  font-size: 32px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -580,11 +560,11 @@
   margin-top: 28px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   padding: 20px 24px;
   border-radius: 28px;
   background: var(--accent-weak);
-  border: 2px solid var(--accent-mid);
+  border: var(--stroke) solid var(--accent-mid);
 }
 
 .fb__result-k {
@@ -598,7 +578,7 @@
   min-width: 0;
   text-align: right;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
   word-break: break-all;
 }
@@ -609,15 +589,15 @@
   margin-top: 20px;
   text-align: center;
   font-size: var(--fs-2xs);
-  line-height: 1.6;
-  color: var(--muted);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 .fb__sheet-acts {
   margin-top: 32px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 主按钮（查看我的反馈）：与页尾提交钮同一视觉重量但矮一档 */
@@ -625,14 +605,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-12);
   width: 100%;
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: var(--surface);
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 
   &:active {
@@ -647,8 +627,8 @@
   justify-content: center;
   width: 100%;
   height: 68px;
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
 
   &:active {

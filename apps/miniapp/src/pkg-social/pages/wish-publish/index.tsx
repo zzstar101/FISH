@@ -71,7 +71,8 @@ export default function WishPublish() {
   const [description, setDescription] = useState('')
   const [acceptSimilar, setAcceptSimilar] = useState(true)
   const [errors, setErrors] = useState<FieldErrors>({})
-  /** 防连点重复提交（页面没有「发布中」的展示位，用 ref 不必触发重渲染） */
+  /** ref 同步拦截连点，state 负责按钮反馈。 */
+  const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
   /**
    * 发布前绑定手机号（#514）。绑好只关 sheet + 提示再点一次，**不**自动重发、不清表单。
@@ -133,6 +134,7 @@ export default function WishPublish() {
     }
 
     submittingRef.current = true
+    setSubmitting(true)
     try {
       const created = await createWish({
         // 契约的 `keywordSchema` 会 trim + 转小写；这里先做一遍，与真实入库一致
@@ -168,6 +170,7 @@ export default function WishPublish() {
       })
     } finally {
       submittingRef.current = false
+      setSubmitting(false)
     }
   }
 
@@ -215,6 +218,8 @@ export default function WishPublish() {
                 <View
                   key={key}
                   className={`wp__cat${key === category ? ' is-on' : ''}`}
+                  hoverClass="is-pressed"
+                  aria-pressed={key === category}
                   onClick={() => setCategory(key)}
                 >
                   <Image className="wp__cat-ic" src={HOME_CATEGORY_ICONS[key]} mode="aspectFit" />
@@ -302,8 +307,13 @@ export default function WishPublish() {
         <View className="wp__cancel" onClick={back}>
           <Text>取消</Text>
         </View>
-        <View className="wp__submit" onClick={submit}>
-          <Text>发布愿望</Text>
+        <View
+          className={`wp__submit${submitting ? ' is-loading' : ''}`}
+          hoverClass="is-pressed"
+          aria-disabled={submitting}
+          onClick={submit}
+        >
+          <Text>{submitting ? '发布中…' : '发布愿望'}</Text>
         </View>
       </View>
 

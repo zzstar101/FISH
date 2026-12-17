@@ -371,7 +371,12 @@ export default function ReviewDialog({ transactionId, listingTitle, onClose, onS
           <View className="rvw__cancel" onClick={close}>
             <Text>再想想</Text>
           </View>
-          <View className={`rvw__ok${tier === null ? ' is-off' : ''}`} onClick={submit}>
+          <View
+            className={`rvw__ok${busy ? ' is-loading' : tier === null ? ' is-off' : ''}`}
+            hoverClass="is-pressed"
+            aria-disabled={busy}
+            onClick={submit}
+          >
             <Text>{busy ? '提交中…' : '提交评价'}</Text>
           </View>
         </View>

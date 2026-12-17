@@ -27,15 +27,15 @@
   padding: 40px;
   border-radius: 48px;
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   box-shadow: var(--shadow-float);
   box-sizing: border-box;
 }
 
 .rvw__title {
   display: block;
-  font-size: 32px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
   text-align: center;
   color: var(--fg);
 }
@@ -52,7 +52,7 @@
 /* 三档评分：红绿灯三色（ok / warn / danger），与「我的评论」页的档位胶囊同一套令牌 */
 .rvw__tiers {
   display: flex;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 28px;
 }
 
@@ -63,10 +63,10 @@
   justify-content: center;
   height: var(--btn-h-sm);
   border-radius: var(--r-pill);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
 
   &.is-on {
@@ -94,7 +94,7 @@
   margin-top: 24px;
   padding: 20px;
   border-radius: 24px;
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: var(--surface);
   box-sizing: border-box;
 }
@@ -103,7 +103,7 @@
   width: 100%;
   height: 140px;
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--fg);
 }
 
@@ -111,7 +111,7 @@
 .rvw__photos {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-12);
   margin-top: 24px;
 }
 
@@ -121,7 +121,7 @@
   height: 172px;
   border-radius: 20px;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   box-sizing: border-box;
 }
 
@@ -147,7 +147,7 @@
   border-radius: 10px;
   background: rgba(23, 35, 61, 0.62);
   color: var(--surface);
-  font-size: 17px;
+  font-size: var(--fs-2xs);
 
   &.is-err {
     background: var(--danger);
@@ -179,7 +179,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px dashed var(--line);
+  border: var(--stroke) dashed var(--line);
   background: var(--ice);
 }
 
@@ -197,7 +197,7 @@
 
 .rvw__acts {
   display: flex;
-  gap: 20px;
+  gap: var(--space-20);
   margin-top: 32px;
 }
 
@@ -209,24 +209,20 @@
   justify-content: center;
   height: var(--btn-h-lg);
   border-radius: var(--r-pill);
-  font-size: 29px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
+  @include button-feedback;
 }
 
 .rvw__cancel {
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: var(--border-default);
   color: var(--fg);
 }
 
 .rvw__ok {
   background: var(--brand);
   color: var(--surface);
-
-  /* 未选档位：降透明度示意「还没选」，点下去由 submit 给一句提示 */
-  &.is-off {
-    opacity: 0.45;
-  }
 }
 
 .rvw__exp {

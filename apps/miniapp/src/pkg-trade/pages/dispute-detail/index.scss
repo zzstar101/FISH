@@ -24,21 +24,21 @@
 .dsd__body {
   position: relative;
   z-index: 1;
-  padding: 24px 40px 0;
+  padding: 24px var(--page-gutter) 0;
   box-sizing: border-box;
 }
 
 .dsd__content {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--card-gap);
 }
 
 /* ── 通用卡 ── */
 .dsd__card {
   @include card;
 
-  padding: 28px;
+  padding: var(--card-padding);
 }
 
 .dsd__card-head {
@@ -50,39 +50,33 @@
 
 .dsd__card-h {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
 .dsd__card-count {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsd__hint {
   display: block;
   font-size: var(--fs-sm);
-  color: var(--muted);
-  line-height: 1.6;
+  color: var(--text-caption);
+  line-height: var(--lh-relaxed);
 }
 
 /* ── 状态卡 ── */
 .dsd__top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .dsd__chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--btn-h-label);
-  padding: 0 var(--btn-px-label);
-  border-radius: var(--r-pill);
-  border: 2px solid transparent;
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  @include status-label;
+  gap: var(--space-8);
+  border: var(--stroke) solid transparent;
 
   &.is-warn {
     background: var(--warn-weak);
@@ -99,14 +93,14 @@
   &.is-off {
     background: var(--ice);
     border-color: var(--border);
-    color: var(--muted);
+    color: var(--text-caption);
   }
 }
 
 .dsd__chip-dot {
   width: 10px;
   height: 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: currentColor;
 }
 
@@ -119,7 +113,7 @@
   display: block;
   margin-top: 14px;
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* 结论块：三种基调与状态胶囊同一套颜色语言 */
@@ -127,7 +121,7 @@
   margin-top: 16px;
   padding: 20px;
   border-radius: 24px;
-  border: 2px solid transparent;
+  border: var(--stroke) solid transparent;
 
   &.is-ok {
     background: var(--ok-weak);
@@ -148,7 +142,7 @@
 .dsd__verdict-label {
   display: block;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -163,7 +157,7 @@
   display: block;
   margin-top: 12px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--fg);
   white-space: pre-wrap;
 }
@@ -172,20 +166,20 @@
   display: block;
   margin-top: 10px;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsd__meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   margin-top: 16px;
 }
 
 .dsd__meta-t {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ── 争议说明 ── */
@@ -202,18 +196,18 @@
 .dsd__row {
   display: flex;
   align-items: flex-start;
-  gap: 24px;
+  gap: var(--space-24);
   padding: 12px 0;
 
   & + & {
-    border-top: 2px solid var(--accent-faint);
+    border-top: var(--stroke) solid var(--accent-faint);
   }
 }
 
 .dsd__k {
   flex: 0 0 140px;
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsd__v {
@@ -229,14 +223,14 @@
   text-align: center;
   font-size: var(--fs-sm);
   color: var(--brand-deep);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* ── 附件 ── */
 .dsd__thumbs {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-12);
   margin-bottom: 8px;
 }
 
@@ -257,7 +251,7 @@
 
 .dsd__inline-actions {
   display: flex;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 16px;
 }
 
@@ -271,18 +265,18 @@
   padding: 0 var(--btn-px-md);
   border-radius: var(--r-pill);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   @include pressable;
 
   &--sec {
     background: var(--ice);
-    border: 2px solid var(--border);
+    border: var(--border-default);
     color: var(--brand-deep);
   }
 
   &--danger {
     background: var(--danger-weak);
-    border: 2px solid var(--danger-line);
+    border: var(--stroke) solid var(--danger-line);
     color: var(--danger-ink);
     margin-top: 4px;
   }
@@ -296,7 +290,7 @@
 .dsd__evidences {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .dsd__evidence {
@@ -308,7 +302,7 @@
 .dsd__evidence-top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   margin-bottom: 8px;
 }
 
@@ -319,7 +313,7 @@
   font-size: var(--fs-2xs);
   color: var(--brand-deep);
   background: var(--accent-weak);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
 }
@@ -335,36 +329,36 @@
 .dsd__evidence-time {
   flex: 0 0 auto;
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsd__evidence-text {
   display: block;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--fg);
   word-break: break-word;
 
   // 撤回态：不显示正文，只留一句灰色占位（与聊天页的撤回碑一致）
   &.is-recalled {
     font-size: var(--fs-xs);
-    color: var(--muted);
+    color: var(--text-caption);
   }
 }
 
 .dsd__note {
   display: block;
   font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--muted);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 .dsd__foot {
   display: block;
   padding: 8px 0 24px;
   text-align: center;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }
 
 /* ── 选证据底部弹层 ── */
@@ -399,26 +393,26 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   margin-bottom: 16px;
 }
 
 .dsd__sheet-title {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
 .dsd__sheet-close {
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* 证据范围说明：只列最近一页文字消息（不提供翻更早） */
 .dsd__sheet-note {
   display: block;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsd__sheet-hint {
@@ -426,13 +420,13 @@
   padding: 24px 0;
   text-align: center;
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsd__sheet-fail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
   padding-bottom: 16px;
 }
 
@@ -467,25 +461,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   margin-bottom: 8px;
 }
 
 .dsd__cand-sender {
   font-size: var(--fs-xs);
   color: var(--muted-2);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .dsd__cand-time {
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsd__cand-text {
   display: block;
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   color: var(--fg);
   @include clamp(3);
 }
@@ -513,8 +507,8 @@
 
 .dsd__skel-hint {
   text-align: center;
-  font-size: 20px;
-  color: var(--muted);
+  font-size: var(--fs-2xs);
+  color: var(--text-caption);
 }
 
 .dsd__emptypad {

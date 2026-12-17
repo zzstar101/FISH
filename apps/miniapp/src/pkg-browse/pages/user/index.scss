@@ -66,9 +66,9 @@
    玻璃底与白描边被商品卡的 `--surface` / `--border` 覆盖。 */
 .uhome__idcard {
   padding: 28px;
-  border-radius: var(--r-card);
+  border-radius: var(--card-feature-radius);
   background: rgba(255, 255, 255, 0.72);
-  border: 2px solid rgba(255, 255, 255, 0.78);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.78);
   box-shadow: var(--shadow-card);
   /* 等级条左右下贴边（负 margin 吃掉卡片内边距），圆角交给这里裁 */
   overflow: hidden;
@@ -77,7 +77,7 @@
 .uhome__profile {
   display: flex;
   align-items: center;
-  gap: 26px;
+  gap: var(--space-26);
 }
 
 .uhome__avatar {
@@ -101,7 +101,7 @@
 .uhome__nameRow {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   /* 不换行：稿 `.pname .nm` 是 nowrap + 省略号，整行永远一行高。
      `wrap` 会让长昵称 + 徽章在关注钮（#188 起真实钮，已登录且非本人主页时常驻）挤占
      宽度时折到第二行，头像行高度随昵称长度变化 —— 页头跟着跳。 */
@@ -109,8 +109,8 @@
 }
 
 .uhome__pname {
-  font-size: 44px;
-  font-weight: 600;
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include ellipsis;
 }
@@ -151,7 +151,7 @@
 .uhome__presence {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   margin-top: 10px;
 }
 
@@ -169,7 +169,7 @@
 
 .uhome__presence-tx {
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .uhome__presence.is-online .uhome__presence-tx {
@@ -210,16 +210,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: var(--btn-h-md); /* M 档（DESIGN.md §3.1） */
   padding: 0 var(--btn-px-md);
   border-radius: var(--r-pill);
   white-space: nowrap;
-  border: 2px solid transparent;
-  background: var(--grad-brand);
+  border: var(--stroke) solid transparent;
+  background: var(--btn-primary-bg);
   color: #fff;
-  font-size: 26px; /* 稿 13pt ×2 */
-  font-weight: 600;
+  font-size: var(--fs-body); /* 稿 13pt ×2 */
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 }
 
@@ -233,7 +233,7 @@
   width: 188px;
   height: var(--btn-h-md);
   border-radius: var(--r-pill);
-  background: var(--accent-faint);
+  background: var(--skeleton-base);
 }
 
 .uhome__follow-ic {
@@ -250,7 +250,11 @@
   border-radius: 50%;
   border: 3px solid var(--accent-mid);
   border-top-color: var(--brand-deep);
-  animation: uhome-follow-spin 0.8s linear infinite;
+  animation: uhome-follow-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes uhome-follow-spin {
@@ -269,7 +273,7 @@
 .uhome__follow--busy {
   background: var(--accent-faint);
   border-color: var(--accent-faint);
-  color: var(--muted);
+  color: var(--text-caption);
   box-shadow: none;
 }
 
@@ -308,7 +312,7 @@
   top: 4px;
   width: 32px;
   height: 32px;
-  transition: transform 0.22s ease;
+  transition: transform var(--motion-change) var(--motion-ease);
 }
 
 .uhome__psign--open .uhome__psign-toggle {
@@ -331,9 +335,9 @@
   align-items: stretch;
   margin-top: 36px;
   padding: 28px 0;
-  border-radius: 36px;
+  border-radius: var(--r-card);
   background: rgba(255, 255, 255, 0.72);
-  border: 2px solid rgba(255, 255, 255, 0.78);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.78);
   box-shadow: var(--shadow-card);
 }
 
@@ -343,7 +347,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   /* 每格 88px（44pt）是这一行的高度基准：
      · 数据态给「在售 / 卖出」两格撑出触控高度（整格就是入口）；
      · 「好评率」那格内容只有 40+8+22≈70px，靠 `align-items: stretch` 拉到同高；
@@ -354,18 +358,18 @@
 
 /* 分隔线画在中间两项的左侧，避免给每项加边框导致首尾多一条 */
 .uhome__stat + .uhome__stat {
-  border-left: 2px solid var(--accent-faint);
+  border-left: var(--stroke) solid var(--accent-faint);
 }
 
 .uhome__stat-num {
-  font-size: 40px;
-  font-weight: 700;
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
   color: var(--fg);
-  line-height: 1;
+  line-height: var(--lh-single);
 }
 
 .uhome__stat-label {
-  font-size: 22px;
+  font-size: var(--fs-xs);
   color: var(--muted-2);
 }
 
@@ -391,7 +395,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-24);
   padding: 0 40px 20px;
 }
 
@@ -401,7 +405,7 @@
  */
 .uhome__sect-title {
   font-size: var(--fs-h3);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -412,8 +416,8 @@
 
 .uhome__grid {
   display: flex;
-  gap: 24px;
-  padding: 0 40px;
+  gap: var(--grid-gap);
+  padding: 0 var(--grid-gutter);
   align-items: flex-start;
 }
 
@@ -422,13 +426,13 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--grid-gap);
 }
 
 /* ---------------------------------------------------------------- 商品卡 */
 
 .uhome__card {
-  @include card(36px);
+  @include card(var(--card-product-radius));
   overflow: hidden;
 
   &:active {
@@ -441,7 +445,7 @@
   width: 100%;
   height: 300px;
   background: var(--grad-ph);
-  border-bottom: 2px solid var(--accent-faint);
+  border-bottom: var(--stroke) solid var(--accent-faint);
 }
 
 .uhome__img-real {
@@ -458,14 +462,14 @@
   height: var(--btn-h-label);
   padding: 0 var(--btn-px-label);
   border-radius: var(--r-pill);
-  font-size: 20px;
-  font-weight: 600;
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
 }
 
 .uhome__corner--hot {
   background: var(--danger-weak);
   color: var(--tag-hot-ink);
-  border: 2px solid var(--danger-line);
+  border: var(--stroke) solid var(--danger-line);
 }
 
 .uhome__corner--free {
@@ -495,7 +499,7 @@
 .uhome__card--out .uhome__porig,
 .uhome__card--out .uhome__pwant,
 .uhome__card--out .uhome__ptime {
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .uhome__pbody {
@@ -503,9 +507,9 @@
 }
 
 .uhome__ptitle {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: var(--product-title-size);
+  font-weight: var(--card-title-weight);
+  line-height: var(--card-title-line);
   color: var(--fg);
   @include clamp(2);
 }
@@ -513,19 +517,19 @@
 .uhome__pmeta {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--space-12);
   margin-top: 14px;
 }
 
 .uhome__pprice {
   font-size: var(--fs-title);
-  font-weight: 700;
-  line-height: 1;
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-single);
   color: var(--price);
 }
 
 .uhome__porig {
-  font-size: 20px;
+  font-size: var(--fs-2xs);
   color: var(--muted-2);
   text-decoration: line-through;
 }
@@ -533,7 +537,7 @@
 .uhome__pfoot {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   margin-top: 16px;
 }
 
@@ -560,7 +564,7 @@
 .uhome__list-end {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 32px 40px 12px;
 }
 
@@ -593,46 +597,32 @@
 }
 
 .uhome__empty-disc {
-  width: 120px;
-  height: 120px;
+  width: var(--state-icon-size);
+  height: var(--state-icon-size);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--grad-icon);
-  border: 2px solid var(--accent-faint);
+  background: var(--state-icon-bg);
+  border: var(--stroke) solid var(--accent-faint);
 }
 
 .uhome__empty-ic {
-  width: 48px;
-  height: 48px;
+  width: var(--state-icon-glyph);
+  height: var(--state-icon-glyph);
 }
 
 .uhome__empty-title {
-  margin-top: 28px;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--fg);
+  margin-top: var(--state-icon-gap);
+  @include state-title;
 }
 
 .uhome__empty-text {
-  margin-top: 12px;
-  font-size: 24px;
-  line-height: 1.6;
-  color: var(--muted-2);
+  margin-top: var(--state-gap);
+  @include state-description;
 }
 
 /* ---------------------------------------------------------------- 骨架屏 */
-
-@keyframes uhome-skeleton-shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-
-  100% {
-    background-position: 0% 0;
-  }
-}
 
 /* 页头骨架：头像盘 + 昵称条（稿 04 帧的页头骨架，无关注钮占位） */
 .uhome__skel-disc {
@@ -647,7 +637,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .uhome__skel-bar {
@@ -660,7 +650,7 @@
 
 /* 列表骨架卡 */
 .uhome__skel {
-  @include card(36px);
+  @include card(var(--card-product-radius));
   overflow: hidden;
 }
 
@@ -672,32 +662,13 @@
 .uhome__skel-lines {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   padding: 18px 20px 20px;
 }
 
-/*
- * 骨架占位统一走水平 shimmer：一条柔光从左往右扫过灰色块。
- * 只动 `background-position`，不改宽高/transform，占位块本身不缩放、不抖动。
- * 本组规则必须排在 `.uhome__skel-bar` / `.uhome__skel-img` 之后；`@mixin skeleton`
- * 用 `background` 简写铺静态渐变，这里必须用 `background-image` 长写覆盖它。
- */
 .uhome__skel-disc,
-.uhome__follow-skel,
-.uhome__skel-bar,
-.uhome__skel-img {
-  background-color: transparent;
-  background-image: linear-gradient(
-    90deg,
-    var(--ice) 0%,
-    var(--accent-faint) 42%,
-    rgba(255, 255, 255, 0.82) 50%,
-    var(--accent-faint) 58%,
-    var(--ice) 100%
-  );
-  background-size: 200% 100%;
-  background-repeat: no-repeat;
-  animation: uhome-skeleton-shimmer 1.8s ease-in-out infinite;
+.uhome__follow-skel {
+  @include skeleton-fill;
 }
 
 /* ------------------------------------------------------------ 举报入口 */
@@ -714,7 +685,7 @@
   align-items: center;
   justify-content: center;
   background: rgba(255, 255, 255, 0.82);
-  border: 2px solid rgba(255, 255, 255, 0.6);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.6);
   box-shadow: 0 4px 16px -8px rgba(65, 70, 78, 0.4);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
@@ -747,7 +718,7 @@
 
 .uhome__block {
   padding: 10px 24px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: var(--fs-xs);
   color: var(--muted-2);
 
@@ -773,13 +744,13 @@
 .uhome__selfnote {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 22px;
   height: var(--btn-h-lg);
   padding: 0 var(--btn-px-lg);
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.72);
-  border: 2px solid rgba(255, 255, 255, 0.78);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.78);
   box-shadow: var(--shadow-card);
 }
 
@@ -799,7 +770,7 @@
 
 .uhome__selfnote-title {
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include ellipsis;
 }
@@ -820,7 +791,7 @@
 /* 「回我的」用品牌深色：这一行里唯一可动的动作，要看得出来可点 */
 .uhome__selfnote-exit-txt {
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
 }
 
@@ -834,21 +805,21 @@
   /* 卡片下沿整条：左「等级」右「信用」两端对拉 */
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-24);
   box-sizing: border-box;
   margin: 24px -28px -28px;
   padding: 20px 28px;
-  border-top: 2px solid rgba(23, 35, 61, 0.06);
+  border-top: var(--stroke) solid rgba(23, 35, 61, 0.06);
   background: rgba(37, 99, 235, 0.05);
   color: var(--ink);
   font-size: var(--fs-2xs);
-  line-height: 1.5;
+  line-height: var(--lh-normal);
 }
 
 .uhome__pass-main {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
 }
 
@@ -894,8 +865,8 @@
 }
 
 .uhome__pass-title {
-  font-weight: 700;
-  font-size: 28px;
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-lead);
 }
 
 .uhome__pass--lv3 .uhome__pass-title {
@@ -911,12 +882,12 @@
 .uhome__featured {
   align-self: center;
   padding: 0 12px;
-  border: 2px solid var(--gold-border);
+  border: var(--stroke) solid var(--gold-border);
   border-radius: var(--r-pill);
   background: var(--gold-soft);
   color: var(--gold-ink);
   font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .uhome__avatar.user-av--frame-full {

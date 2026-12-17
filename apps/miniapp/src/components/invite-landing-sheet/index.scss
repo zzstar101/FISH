@@ -50,7 +50,7 @@
 .invite-sheet__inviter {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   margin-top: 24px;
 }
 
@@ -69,7 +69,7 @@
 .invite-sheet__name-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .invite-sheet__name {
@@ -87,7 +87,7 @@
 .invite-sheet__campus {
   display: block;
   margin-top: 4px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-xs);
 }
 
@@ -108,9 +108,9 @@
 .invite-sheet__sub {
   display: block;
   margin-top: 10px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-body);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
 }
 
 .invite-sheet__perks {
@@ -120,7 +120,7 @@
 .invite-sheet__perk {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   padding: 12px 0;
 }
 
@@ -154,7 +154,7 @@
 .invite-sheet__perk-text {
   display: block;
   margin-top: 2px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-xs);
 }
 
@@ -163,7 +163,7 @@
   margin-top: 8px;
   color: #b42318;
   font-size: var(--fs-xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   text-align: center;
 }
 
@@ -185,9 +185,9 @@
   border: none;
   border-radius: var(--r-pill);
   background: transparent;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 80px;
 
   &::after {
@@ -198,9 +198,9 @@
 .invite-sheet__fine {
   display: block;
   margin-top: 6px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-2xs);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
   text-align: center;
 }
 
@@ -221,14 +221,14 @@
 .invite-sheet__state-title {
   color: var(--fg);
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .invite-sheet__state-text {
   margin-top: 8px;
-  color: var(--muted);
+  color: var(--text-caption);
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: var(--lh-relaxed);
 }
 
 .invite-sheet__success-icon {

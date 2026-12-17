@@ -23,14 +23,14 @@
 .dsc__body {
   position: relative;
   z-index: 1;
-  padding: 24px 40px 0;
+  padding: 24px var(--page-gutter) 0;
   box-sizing: border-box;
 }
 
 .dsc__content {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--card-gap);
 }
 
 .dsc__loading {
@@ -38,7 +38,7 @@
   padding: 120px 0;
   text-align: center;
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .dsc__emptypad {
@@ -50,9 +50,9 @@
 
 /* ── 卡 ── */
 .dsc__card {
-  @include card;
+  @include card(var(--card-feature-radius));
 
-  padding: 28px;
+  padding: var(--card-padding);
 
   &.is-err {
     border-color: var(--danger-line);
@@ -63,13 +63,13 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   margin-bottom: 8px;
 }
 
 .dsc__card-h {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -81,8 +81,8 @@
 .dsc__card-sub {
   display: block;
   font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--muted);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
   margin-bottom: 16px;
 }
 
@@ -91,7 +91,7 @@
   display: block;
   margin-top: 8px;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   @include clamp(2);
 }
@@ -100,14 +100,14 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
   margin-top: 10px;
   font-size: var(--fs-xs);
   color: var(--muted-2);
 }
 
 .dsc__sep {
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ── 窗口关闭警示 ── */
@@ -115,13 +115,13 @@
   padding: 28px;
   border-radius: 28px;
   background: var(--warn-weak);
-  border: 2px solid var(--warn-line);
+  border: var(--stroke) solid var(--warn-line);
 }
 
 .dsc__warn-t {
   display: block;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--warn-ink);
 }
 
@@ -129,7 +129,7 @@
   display: block;
   margin-top: 10px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--muted-2);
 }
 
@@ -137,7 +137,7 @@
 .dsc__opts {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .dsc__opt {
@@ -149,7 +149,7 @@
   padding: 20px;
   border-radius: 24px;
   background: var(--ice);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 
   &.is-on {
     background: var(--accent-weak);
@@ -162,8 +162,8 @@
   width: 36px;
   height: 36px;
   margin-top: 2px;
-  border-radius: 999px;
-  border: 2px solid var(--line);
+  border-radius: var(--r-pill);
+  border: var(--stroke) solid var(--line);
   box-sizing: border-box;
 
   &.is-on {
@@ -179,7 +179,7 @@
 .dsc__opt-label {
   display: block;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -187,8 +187,8 @@
   display: block;
   margin-top: 6px;
   font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--muted);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 /* ── 说明输入 ── */
@@ -208,7 +208,7 @@
   width: 100%;
   min-height: 200px;
   font-size: var(--fs-sm);
-  line-height: 1.7;
+  line-height: var(--lh-loose);
   color: var(--fg);
 }
 
@@ -221,7 +221,7 @@
 
 .dsc__kb {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 /* ── 错误 ── */
@@ -236,7 +236,7 @@
     padding: 20px 24px;
     border-radius: 20px;
     background: var(--danger-weak);
-    border: 2px solid var(--danger-line);
+    border: var(--stroke) solid var(--danger-line);
     margin-top: 0;
   }
 }
@@ -249,8 +249,8 @@
 .dsc__note-t {
   display: block;
   font-size: var(--fs-xs);
-  line-height: 1.7;
-  color: var(--muted);
+  line-height: var(--lh-loose);
+  color: var(--text-caption);
 }
 
 .dsc__submit {

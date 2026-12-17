@@ -13,7 +13,7 @@
 .psheet__panel {
   padding: 20px 32px calc(168px + env(safe-area-inset-bottom));
   border-radius: 52px 52px 0 0;
-  border-top: 2px solid rgba(255, 255, 255, 0.96);
+  border-top: var(--stroke) solid rgba(255, 255, 255, 0.96);
   background: linear-gradient(180deg, rgba(248, 250, 255, 0.98), rgba(244, 247, 252, 1));
   box-shadow: 0 -24px 64px -24px rgba(15, 23, 42, 0.36);
 }
@@ -30,14 +30,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: var(--space-20);
   margin-bottom: 26px;
 }
 
 .psheet__title {
   display: block;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--fg);
 }
 
@@ -45,7 +45,7 @@
   display: block;
   margin-top: 4px;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .psheet__close {
@@ -66,7 +66,7 @@
 .psheet__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: var(--space-20);
 }
 
 .psheet__card {
@@ -74,7 +74,7 @@
   display: flex;
   flex-direction: column;
   padding: 28px 24px;
-  border-radius: 36px;
+  border-radius: var(--card-feature-radius);
   overflow: hidden;
 
   &:active {
@@ -83,7 +83,7 @@
 }
 
 .psheet__card--idle {
-  border: 2px solid var(--border);
+  border: var(--border-default);
   background: linear-gradient(155deg, var(--surface) 0%, var(--accent-weak) 100%);
   box-shadow: 0 18px 40px -28px rgba(37, 99, 235, 0.36);
 }
@@ -97,7 +97,7 @@
     position: absolute;
     inset: 10px;
     border-radius: 26px;
-    border: 2px solid rgba(229, 178, 103, 0.28);
+    border: var(--stroke) solid rgba(229, 178, 103, 0.28);
     pointer-events: none;
   }
 }
@@ -113,12 +113,12 @@
 }
 
 .psheet__card-badge--idle {
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   background: var(--accent-weak);
 }
 
 .psheet__card-badge--gold {
-  border: 2px solid rgba(243, 202, 130, 0.34);
+  border: var(--stroke) solid rgba(243, 202, 130, 0.34);
   background: rgba(243, 202, 130, 0.14);
 }
 
@@ -129,7 +129,7 @@
 
 .psheet__card-title {
   font-size: var(--fs-title);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--fg);
   line-height: 1.25;
 }
@@ -141,8 +141,8 @@
 .psheet__card-desc {
   margin-top: 8px;
   font-size: var(--fs-xs);
-  color: var(--muted);
-  line-height: 1.45;
+  color: var(--text-caption);
+  line-height: var(--lh-body);
 }
 
 .psheet__card-desc--gold {
@@ -156,7 +156,7 @@
   min-height: 88px;
   margin-top: 24px;
   padding: 8px 6px 0;
-  border-top: 2px solid var(--ink-weak);
+  border-top: var(--stroke) solid var(--ink-weak);
 
   &:active {
     opacity: 0.72;
@@ -167,7 +167,7 @@
 .psheet__manage-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .psheet__manage-dot {
@@ -179,13 +179,13 @@
 
 .psheet__manage-title {
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg-2);
 }
 
 .psheet__manage-hint {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
 
 .psheet__manage-ic {

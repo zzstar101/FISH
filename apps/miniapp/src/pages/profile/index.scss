@@ -128,7 +128,7 @@
   left: 26px;
   z-index: 1;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
@@ -138,7 +138,7 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /**
@@ -156,11 +156,11 @@
   align-items: center;
   justify-content: center;
   background: var(--glass-strong);
-  border: 2px solid rgba(255, 255, 255, 0.72);
+  border: var(--stroke) solid rgba(255, 255, 255, 0.72);
   box-shadow: 0 8px 24px -16px rgba(23, 45, 90, 0.55);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  transition: transform 0.16s ease;
+  transition: transform var(--motion-press) var(--motion-ease);
 
   &:active {
     transform: scale(0.94);
@@ -173,14 +173,14 @@
 }
 
 .profile__header-action--entry {
-  gap: 4px;
+  gap: var(--space-4);
   padding: 0 14px 0 22px;
   border-radius: var(--r-pill);
 }
 
 .profile__header-title {
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg-2);
   white-space: nowrap;
 }
@@ -205,10 +205,11 @@
   flex-direction: column;
 }
 
-.profile__panel--trade {
+/* 通行证也会导入 .profile__panel，功能卡的材质和圆角不应依赖加载顺序。 */
+.profile__panel.profile__panel--trade {
   margin-top: 24px;
   padding: 20px 10px 18px;
-  @include surface-glass;
+  @include surface-glass(var(--card-feature-radius));
 }
 
 .profile__cell-tile {
@@ -217,7 +218,7 @@
   height: 74px;
   border-radius: 22px;
   background: linear-gradient(145deg, #dcebff 0%, #eff5ff 100%);
-  border: 2px solid #d4e4fc;
+  border: var(--stroke) solid #d4e4fc;
   box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.9), 0 6px 14px -8px rgba(66, 133, 255, 0.28);
   display: flex;
   align-items: center;
@@ -245,15 +246,15 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 28px;
+  border-radius: var(--card-radius);
   background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 18px 40px -36px rgba(23, 35, 61, 0.32);
+  box-shadow: var(--shadow-card);
 }
 
 .profile__row-item {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
   min-height: 76px;
   padding: 0 24px;
   box-sizing: border-box;
@@ -270,7 +271,7 @@
 
 .profile__row-title {
   font-size: var(--fs-sm);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--fg);
   flex: 1 1 auto;
 }
@@ -278,8 +279,8 @@
 .profile__row-status {
   flex: 0 0 auto;
   font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--muted);
+  font-weight: var(--fw-semibold);
+  color: var(--text-caption);
 
   &.is-verified {
     color: var(--brand);
@@ -301,7 +302,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 40px 12px;
+  padding: 12px var(--page-gutter) 12px;
 }
 
 /* lockup 4.21:1（与首页顶栏同一张），定高 48px；盒子沿用 205px，aspectFit 居中 */
@@ -341,7 +342,7 @@
   align-items: center;
   justify-content: center;
   background: var(--accent-weak);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 .profile__guest-ic {
@@ -352,15 +353,15 @@
 .profile__guest-title {
   margin-top: 28px;
   font-size: var(--fs-lg);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--fg);
 }
 
 .profile__guest-text {
   margin-top: 12px;
-  font-size: 24px;
-  line-height: 1.6;
-  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+  color: var(--text-caption);
 }
 
 .profile__guest-btn {
@@ -371,10 +372,10 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: #fff;
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 
   &:active {
@@ -389,7 +390,7 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--gold-border);
+  border: var(--stroke) solid var(--gold-border);
   border-radius: 12px;
   background: var(--gold-soft);
 }
@@ -407,7 +408,7 @@
 .profile__bento {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--card-gap);
   margin-top: 20px;
 }
 
@@ -415,14 +416,13 @@
   grid-template-columns: 1fr;
 }
 
-.profile__bento-card {
-  @include surface-glass;
+.profile__panel.profile__bento-card {
+  @include surface-glass(var(--card-feature-radius));
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
   min-width: 0;
   padding: 18px 20px 18px;
-  border-radius: 28px;
   box-sizing: border-box;
 
   &:active {
@@ -430,15 +430,15 @@
   }
 }
 
-.profile__bento-card--gold {
-  @include surface-glass-gold(28px);
+.profile__panel.profile__bento-card--gold {
+  @include surface-glass-gold(var(--card-feature-radius));
 }
 
 .profile__bento-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-10);
   margin-bottom: 4px;
 }
 
@@ -448,7 +448,7 @@
   padding: 4px 12px;
   border-radius: var(--r-pill);
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   @include ellipsis;
 }
@@ -460,13 +460,13 @@
 
 .profile__bento-tag--gold {
   background: var(--gold-soft);
-  border: 2px solid var(--gold-border);
+  border: var(--stroke) solid var(--gold-border);
   color: var(--gold-ink);
 }
 
 .profile__bento-title {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   color: var(--fg);
   @include ellipsis;
 }

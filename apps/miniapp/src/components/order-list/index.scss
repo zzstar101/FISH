@@ -35,7 +35,7 @@
  * 同款。
  */
 .orders__filters {
-  padding: 24px 40px 8px;
+  padding: 24px var(--page-gutter) 8px;
 }
 
 /**
@@ -47,7 +47,7 @@
  */
 .orders__filters-inner {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
   height: 88px;
   padding: 8px;
   box-sizing: border-box;
@@ -62,10 +62,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   border-radius: var(--r-pill);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
   color: var(--muted-2);
   white-space: nowrap;
 
@@ -80,7 +80,7 @@
 .orders__pill-cnt {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: var(--fs-2xs);
-  font-weight: 400;
+  font-weight: var(--fw-regular);
   opacity: 0.9;
 }
 
@@ -109,7 +109,7 @@
 .orders__dispute {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: var(--btn-h-sm);
   padding: 0 var(--btn-px-sm);
   border-radius: var(--r-pill);
@@ -124,7 +124,7 @@
 
 .orders__dispute-t {
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--brand-deep);
 }
 
@@ -149,13 +149,13 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 24px;
-  padding: 28px 40px 0;
+  gap: var(--space-24);
+  padding: 28px var(--page-gutter) 0;
 }
 
 .orders__sec-title {
   font-size: var(--fs-h3);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: -0.005em;
   color: var(--fg);
 }
@@ -164,7 +164,7 @@
 .orders__sort {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   font-size: var(--fs-2xs);
   color: var(--muted-2);
 
@@ -182,11 +182,11 @@
   width: 12px;
   height: 12px;
   box-sizing: border-box;
-  border-right: 2px solid var(--muted-2);
-  border-bottom: 2px solid var(--muted-2);
+  border-right: var(--stroke) solid var(--muted-2);
+  border-bottom: var(--stroke) solid var(--muted-2);
   border-radius: 2px;
   transform: rotate(45deg);
-  transition: transform 0.2s;
+  transition: transform var(--motion-change) var(--motion-ease);
 
   &.is-asc {
     transform: rotate(225deg);
@@ -200,15 +200,15 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 24px 40px 0;
+  gap: var(--card-gap);
+  padding: 24px var(--page-gutter) 0;
 }
 
 /* ---------------------------------------------------------------- 订单卡 */
 
 .orders__card {
-  @include card(40px);
-  padding: 28px;
+  @include card;
+  padding: var(--card-padding);
 }
 
 /* ---- 卡头：对方头像 + 昵称 + 我是买家/卖家 + 状态胶囊 ---- */
@@ -216,7 +216,7 @@
 .orders__top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 /* 头像：只放一张图（真头像或统一默认头像，#618），**不挂任何角标**（#534 把已认证徽章改成昵称右侧的行内成品图）——
@@ -231,7 +231,7 @@
   align-items: center;
   justify-content: center;
   background: var(--grad-icon);
-  border: 2px solid var(--border);
+  border: var(--border-default);
 }
 
 /* 已认证徽章（#534）：与「我的」页同一张设计稿「认证」3D 徽章，昵称右侧内联。
@@ -243,8 +243,8 @@
 }
 
 .orders__oname {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
   color: var(--fg);
   max-width: 300px;
   /* 昵称右侧还挂着认证徽章：允许先压到更窄再省略，避免长昵称顶出行（#534 审查） */
@@ -264,7 +264,7 @@
   height: 36px;
   margin-left: 12px;
   padding: 0 14px;
-  border: 2px dashed var(--border);
+  border: var(--stroke) dashed var(--border);
   border-radius: var(--r-pill);
   color: var(--muted-2);
   font-size: var(--fs-2xs);
@@ -299,7 +299,7 @@
   height: 152px;
   border-radius: 24px;
   background: var(--grad-ph);
-  border: 2px solid var(--accent-faint);
+  border: var(--stroke) solid var(--accent-faint);
   overflow: hidden;
 }
 
@@ -316,9 +316,9 @@
 }
 
 .orders__otitle {
-  font-size: 27px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: var(--card-title-size);
+  font-weight: var(--card-title-weight);
+  line-height: var(--card-title-line);
   color: var(--fg);
   @include clamp(2);
 }
@@ -326,7 +326,7 @@
 .orders__price {
   display: flex;
   align-items: baseline;
-  gap: 14px;
+  gap: var(--space-14);
   margin-top: auto;
   padding-top: 12px;
 }
@@ -338,11 +338,9 @@
 
 .orders__amount {
   font-size: var(--fs-h2);
-  font-weight: 700;
-  line-height: 1;
-  /* 卡片价格标红（Owner 2026-10-01）：与首页商品卡（product-card）同用 --danger，
-     不用蓝的 --price —— 别看着「其他卡都是蓝的」把它改回去 */
-  color: var(--danger);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-single);
+  color: var(--price-hot);
   letter-spacing: -0.01em;
 }
 
@@ -353,10 +351,10 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 24px;
   padding-top: 24px;
-  border-top: 2px solid var(--accent-faint);
+  border-top: var(--stroke) solid var(--accent-faint);
 }
 
 .orders__note {
@@ -374,11 +372,11 @@
  */
 .orders__btn {
   @include btn-sm;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .orders__btn--ghost {
-  gap: 10px;
+  gap: var(--space-10);
   background: transparent;
   color: var(--muted-2);
 
@@ -398,7 +396,7 @@
 }
 
 .orders__btn--sec {
-  border: 2px solid var(--border);
+  border: var(--border-default);
 
   &:active {
     border-color: var(--line);
@@ -428,33 +426,29 @@
 }
 
 .orders__empty-disc {
-  width: 120px;
-  height: 120px;
+  width: var(--state-icon-size);
+  height: var(--state-icon-size);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--grad-icon);
-  border: 2px solid var(--accent-faint);
+  background: var(--state-icon-bg);
+  border: var(--stroke) solid var(--accent-faint);
 }
 
 .orders__empty-ic {
-  width: 48px;
-  height: 48px;
+  width: var(--state-icon-glyph);
+  height: var(--state-icon-glyph);
 }
 
 .orders__empty-title {
-  margin-top: 32px;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--fg);
+  margin-top: var(--state-icon-gap);
+  @include state-title;
 }
 
 .orders__empty-text {
-  margin-top: 12px;
-  font-size: var(--fs-sm);
-  line-height: 1.65;
-  color: var(--muted-2);
+  margin-top: var(--state-gap);
+  @include state-description;
 }
 
 .orders__empty-act {
@@ -463,12 +457,12 @@
   justify-content: center;
   height: var(--btn-h-lg);
   padding: 0 var(--btn-px-lg);
-  margin-top: 44px;
+  margin-top: var(--state-action-gap);
   border-radius: var(--r-pill);
-  background: var(--grad-brand);
+  background: var(--btn-primary-bg);
   color: #fff;
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: var(--shadow-btn);
 }
 
@@ -477,7 +471,7 @@
 .orders__end {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-20);
   padding: 32px 0 12px;
 }
 
@@ -497,14 +491,14 @@
 /* ---------------------------------------------------------------- 骨架屏 */
 
 .orders__skel {
-  @include card(40px);
-  padding: 28px;
+  @include card;
+  padding: var(--card-padding);
 }
 
 .orders__skel-top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .orders__skel-av {
@@ -539,7 +533,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
   padding-top: 4px;
 }
 
@@ -552,10 +546,10 @@
 .orders__skel-foot {
   display: flex;
   justify-content: flex-end;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 24px;
   padding-top: 24px;
-  border-top: 2px solid var(--accent-faint);
+  border-top: var(--stroke) solid var(--accent-faint);
 }
 
 .orders__skel-btn {
@@ -567,7 +561,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: var(--space-16);
   margin-top: 36px;
   font-size: var(--fs-xs);
   color: var(--muted-2);
@@ -579,7 +573,11 @@
   border-radius: 50%;
   border: 4px solid var(--accent-mid);
   border-top-color: var(--brand-deep);
-  animation: orders-spin 0.8s linear infinite;
+  animation: orders-spin var(--motion-spin) linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @keyframes orders-spin {
@@ -592,17 +590,13 @@
 
 /* 取消交易：次级危险位（描边 + 深红字），不抢「打开二维码」的主位 */
 .orders__btn--danger {
-  border: 2px solid var(--danger-line);
+  border: var(--stroke) solid var(--danger-line);
   color: var(--danger-ink);
-
-  &.is-busy {
-    opacity: 0.5;
-  }
 }
 
 /* 已评价：转灰示意不可再点（点击由组件的 `reviewedIds` 守卫挡住） */
 .orders__btn--sec.is-done {
-  opacity: 0.55;
+  opacity: var(--btn-disabled-opacity);
 }
 
 /* ------------------------------------------------------------ 回到顶部 */

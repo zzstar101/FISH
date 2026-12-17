@@ -5,6 +5,15 @@
    （与 `top-bar/index.scss` 等共享组件互相插队）。样式文件仍放在组件目录下。 */
 @use "./components/user-avatar/index";
 
+@keyframes skeleton-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
 /* #612：只作用于四个 Tab 的内容区，始终可见；不移动页面壳或影响滚动几何。 */
 @keyframes tab-content-enter-a {
   from {
@@ -25,11 +34,11 @@
 }
 
 .tab-content-enter-a {
-  animation: tab-content-enter-a 140ms ease-out;
+  animation: tab-content-enter-a var(--motion-tab) var(--motion-ease-out);
 }
 
 .tab-content-enter-b {
-  animation: tab-content-enter-b 140ms ease-out;
+  animation: tab-content-enter-b var(--motion-tab) var(--motion-ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -53,8 +62,8 @@
 
 /* 通用内边距：设计稿左右各 20pt */
 .pad {
-  padding-left: 40px;
-  padding-right: 40px;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
 }
 
 /* 区块标题行 */
@@ -62,17 +71,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 52px 40px 24px;
+  padding: var(--space-52) var(--page-gutter) var(--space-24);
 }
 
 .sec__title {
   font-size: var(--fs-h3);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.02em;
 }
 
 .sec__note {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--font-num);
   font-size: var(--fs-2xs);
-  color: var(--muted);
+  color: var(--text-caption);
 }
