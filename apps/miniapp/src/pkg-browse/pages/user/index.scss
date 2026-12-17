@@ -274,9 +274,9 @@
 }
 
 /*
- * 个性签名（稿 `.psign`）：**头像行的下一行**、独占一行吃全宽，排在数据行之上。
- * 稿把「校区 · 加入天数」换成签名，就是为了这一行能吃满宽（与关注钮挤同一行
- * 只剩约 170pt）。默认单行省略号折叠；`.uhome__psign--open` 解除 nowrap 看全文，
+ * 个性签名（稿 `.psign`）：**名片卡内、身份行下一行**，与头像列同宽 ——
+ * 原先在卡外独占全宽，收进卡里后成为名片的一部分。
+ * 默认单行省略号折叠；`.uhome__psign--open` 解除 nowrap 看全文，
  * 行尾箭头旋转 180° 表示可收起。短签名（长度不到一行）不渲染箭头。
  */
 .uhome__psign {
@@ -760,75 +760,6 @@
   }
 }
 
-/* ---------------------------------------------------------------- 本人态提示
-   (#578)：本人访问自己的公开主页时，头像行下方一行「这是你的公开主页 + 回我的」。
-   与数据行同一套白玻璃底（`rgba(255,255,255,.72)` + 同款描边 / 圆角 / 卡片投影 /
-   不透明背景，逐条对齐 `.uhome__stats`；#758 后不再做实时背景模糊），坐在页头渐变上不抢眼；整行就是「回我的」的
-   触摸区，高度 88px = 44pt（同一句换算见 `components/legal-doc/index.scss:286`）。
-   这里写 `height` 而非 `min-height`：同行 `.uhome__stat--link` 的 `min-height: 88px`
-   是 #581 的独占契约（`apps/miniapp/tests/user-page-tabs.test.ts:218` 断言本文件里
-   只有**一处** `min-height: 88px`）；文案单行省略号不会撑高，固定高够用。
-   只在 `isSelf` 时渲染 —— 他人主页 / 匿名访客的页头一个像素都不变。 */
-
-.uhome__selfnote {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 22px;
-  height: var(--btn-h-lg);
-  padding: 0 var(--btn-px-lg);
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.72);
-  border: 2px solid rgba(255, 255, 255, 0.78);
-  box-shadow: var(--shadow-card);
-}
-
-/* 按下的反馈（`hoverClass`）：与可点的数据格同一档 —— 白玻璃底压深一档 */
-.uhome__selfnote--tap {
-  background: rgba(255, 255, 255, 0.92);
-}
-
-/* 文字块：主句 + 一行小字（两行塞进 88px 里，不折行、不省略号） */
-.uhome__selfnote-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.uhome__selfnote-title {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--fg);
-  @include ellipsis;
-}
-
-.uhome__selfnote-sub {
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
-  @include ellipsis;
-}
-
-.uhome__selfnote-exit {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* 「回我的」用品牌深色：这一行里唯一可动的动作，要看得出来可点 */
-.uhome__selfnote-exit-txt {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--brand-deep);
-}
-
-.uhome__selfnote-exit-ic {
-  width: 24px;
-  height: 24px;
-}
-
 .uhome__pass {
   display: flex;
   /* 卡片下沿整条：左「等级」右「信用」两端对拉 */
@@ -861,8 +792,8 @@
 
 /* 加载态的下沿条占位：与真实等级条**等高**（devtools 实测数据态 41.7px ≈ 84rpx = 正文
    20rpx × 1.5 行高 + 上下各 20rpx 内边距 + 2rpx 上边框）；骨架里只有两条 skel-bar
-   撑不到这么高，所以钉在 84px。数据到达时占位换成真条、高度不变，下面的签名 /
-   统计卡不会再跳一次。改真条字号或内边距时这里要跟着改，验收口径就是 41.7px。 */
+   撑不到这么高，所以钉在 84px。数据到达时占位换成真条、高度不变，上方的签名与
+   下方的统计卡都不会再跳一次。改真条字号或内边距时这里要跟着改，验收口径就是 41.7px。 */
 .uhome__pass--skel {
   min-height: 84px;
 }
