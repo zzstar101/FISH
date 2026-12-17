@@ -7,6 +7,7 @@ import {
 import Taro from '@tarojs/taro'
 
 declare const __APP_VERSION__: string | undefined
+declare const __APP_RELEASE_VERSION__: string | undefined
 
 /**
  * 当前小程序构建支持的能力清单。
@@ -61,10 +62,12 @@ export function buildMiniappClientHeaders(
 /** 微信实际版本优先；开发/体验包未返回版本时使用与上传版本同源的构建值。 */
 export function readAppMeta(
   buildVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+  releaseVersion = typeof __APP_RELEASE_VERSION__ === 'string' ? __APP_RELEASE_VERSION__ : '',
 ): { version: string; environment: '开发版' | '体验版' | null } {
   const { version, env } = readClientRuntimeMeta(buildVersion)
+  const rc = /^(\d+\.\d+\.\d+)-rc\.[1-9]\d*$/.exec(releaseVersion)
   return {
-    version: version ?? '版本未知',
+    version: env === 'trial' && rc?.[1] === version ? releaseVersion : (version ?? '版本未知'),
     environment: env === 'develop' ? '开发版' : env === 'trial' ? '体验版' : null,
   }
 }

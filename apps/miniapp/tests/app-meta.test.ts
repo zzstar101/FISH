@@ -17,6 +17,22 @@ describe('实际版本与独立环境标记', () => {
     account = { miniProgram: { envVersion: 'release', version: '0.0.7' } }
     expect(readAppMeta('0.0.6')).toEqual({ version: '0.0.7', environment: null })
   })
+  test.each(['', '1.2.3'])('体验版显示完整 RC，微信版本为「%s」时请求头仍为纯版本号', (version) => {
+    account = { miniProgram: { envVersion: 'trial', version } }
+    expect(readAppMeta('1.2.3', '1.2.3-rc.12')).toEqual({
+      version: '1.2.3-rc.12',
+      environment: '体验版',
+    })
+    expect(buildMiniappClientHeaders('1.2.3')['X-Fish-App-Version']).toBe('1.2.3')
+  })
+  test.each(['release', 'develop'])('%s 不显示同一构建的 RC 后缀', (envVersion) => {
+    account = { miniProgram: { envVersion, version: '' } }
+    expect(readAppMeta('1.2.3', '1.2.3-rc.12').version).toBe('1.2.3')
+  })
+  test('体验版不展示与微信版本不符的 RC', () => {
+    account = { miniProgram: { envVersion: 'trial', version: '1.2.4' } }
+    expect(readAppMeta('1.2.3', '1.2.3-rc.12').version).toBe('1.2.4')
+  })
   test.each([
     ['develop', '开发版'],
     ['trial', '体验版'],

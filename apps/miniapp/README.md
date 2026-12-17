@@ -68,6 +68,8 @@ $CLI upload --project "$PWD/apps/miniapp/dist" -v "$VERSION" -d "内部测试 $V
 关于页与设置页优先显示微信 `getAccountInfoSync().miniProgram.version`；开发版/体验版旁边另有环境胶囊。
 微信未返回版本时，显示构建时注入的 `TARO_APP_VERSION`，因此必须与上传 `-v` 使用同一值；
 两者均未提供时显示「版本未知」，不会把某个旧版本写死为兜底。本地开发也可显式设置该变量。
+发版流程另行注入 `TARO_APP_RELEASE_VERSION`（如 `1.2.3-rc.2`）。仅体验版在基础版本匹配时显示完整 RC 版本，
+同一包转正后自动隐藏 RC 后缀。微信上传版本和请求头仍使用 `X.Y.Z`。
 
 构建到上传之间不要在同一个 worktree 里再跑别的构建（包括 `dev:miniapp` 的 watch）：它们共用 `dist/`，
 上传的产物可能混进另一份 AppID / API 配置。
