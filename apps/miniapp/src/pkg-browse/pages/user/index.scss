@@ -74,43 +74,69 @@
   overflow: hidden;
 }
 
-/* 卡片上部底色：跟着下沿等级条的等级色走（lv1–lv6 + 纪念卡面 campus）。
-   只染上半张卡：顶部铺一层与等级条同族的淡色光晕，向下融进原来的白玻璃底；
-   文字、描边、阴影都沿用原卡，不另加色块边线。 */
+/* 卡片底色直接沿用「我的」页通行证卡面（components/campus-pass-card/index.scss）：
+   lv1–lv6 与纪念卡面各自的水波、光晕和渐变逐项对齐；文字仍沿用本卡深色墨色。 */
+$uhome-pass-ripple: repeating-radial-gradient(
+  circle at 84% 68%,
+  transparent 0,
+  transparent 30px,
+  rgba(37, 99, 235, 0.035) 31px,
+  transparent 33px
+);
+
 .uhome__idcard--lv1 {
-  background:
-    radial-gradient(300px 180px at 92% -20%, rgba(147, 197, 253, 0.26) 0%, transparent 70%),
-    linear-gradient(160deg, #f7fbff 0%, #edf5ff 45%, rgba(255, 255, 255, 0.72) 100%);
+  background: $uhome-pass-ripple, linear-gradient(150deg, #ffffff 0%, #f3f8ff 62%, #e6f0ff 100%);
+  border-color: #d4e4fc;
 }
 .uhome__idcard--lv2 {
   background:
-    radial-gradient(300px 180px at 92% -20%, rgba(84, 245, 208, 0.24) 0%, transparent 70%),
-    linear-gradient(160deg, #f1fdff 0%, #dcf8f4 45%, rgba(255, 255, 255, 0.72) 100%);
+    $uhome-pass-ripple,
+    radial-gradient(360px 220px at 88% 12%, rgba(84, 245, 208, 0.28) 0%, transparent 70%),
+    linear-gradient(146deg, #f2fcff 0%, #ddf5ff 52%, #d8fbf2 100%);
+  border-color: #99e8e4;
 }
 .uhome__idcard--lv3 {
   background:
-    radial-gradient(320px 190px at 90% -10%, rgba(56, 189, 248, 0.28) 0%, transparent 72%),
-    linear-gradient(160deg, #e8f3ff 0%, #d8eaff 46%, rgba(255, 255, 255, 0.72) 100%);
+    $uhome-pass-ripple,
+    radial-gradient(420px 240px at 88% 14%, rgba(56, 189, 248, 0.34) 0%, transparent 72%),
+    radial-gradient(360px 200px at 14% 88%, rgba(37, 99, 235, 0.14) 0%, transparent 70%),
+    linear-gradient(142deg, #eff6ff 0%, #d4e8ff 52%, #bfd9ff 100%);
+  border-color: #93c5fd;
 }
 .uhome__idcard--lv4 {
   background:
-    radial-gradient(320px 190px at 90% -10%, rgba(255, 194, 209, 0.3) 0%, transparent 72%),
-    linear-gradient(160deg, #f0e9ff 0%, #e0d5ff 46%, rgba(255, 255, 255, 0.72) 100%);
+    $uhome-pass-ripple,
+    radial-gradient(440px 260px at 86% 12%, rgba(25, 230, 255, 0.36) 0%, transparent 72%),
+    radial-gradient(400px 240px at 12% 85%, rgba(84, 245, 208, 0.32) 0%, transparent 72%),
+    linear-gradient(140deg, #e0f7ff 0%, #c4ebff 48%, #c7f9f1 100%);
+  border-color: #67d8f7;
 }
 .uhome__idcard--lv5 {
   background:
-    radial-gradient(320px 190px at 90% -10%, rgba(255, 198, 96, 0.3) 0%, transparent 72%),
-    linear-gradient(160deg, #fff5d8 0%, #ffedc0 42%, rgba(255, 255, 255, 0.72) 100%);
+    $uhome-pass-ripple,
+    radial-gradient(440px 260px at 88% 12%, rgba(245, 196, 105, 0.36) 0%, transparent 70%),
+    radial-gradient(400px 240px at 10% 80%, rgba(56, 189, 248, 0.22) 0%, transparent 72%),
+    linear-gradient(142deg, #f4f8ff 0%, #dcebff 52%, #fff6e5 100%);
+  border-color: #e2b86b;
 }
 .uhome__idcard--lv6 {
   background:
-    radial-gradient(320px 190px at 90% -10%, rgba(182, 164, 250, 0.3) 0%, transparent 72%),
-    linear-gradient(145deg, #eefdff 0%, #e7e3ff 50%, #fff7df 100%);
+    $uhome-pass-ripple,
+    linear-gradient(
+      122deg,
+      rgba(255, 255, 255, 0.75) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, 0.55) 48%,
+      rgba(255, 255, 255, 0) 64%
+    ),
+    radial-gradient(420px 240px at 86% 14%, rgba(251, 207, 118, 0.34) 0%, transparent 70%),
+    radial-gradient(440px 260px at 14% 16%, rgba(56, 189, 248, 0.34) 0%, transparent 72%),
+    linear-gradient(140deg, #f2fbff 0%, #dbeeff 46%, #dafaf3 76%, #fff8e8 100%);
+  border-color: #7dd3fc;
 }
 .uhome__idcard--campus {
-  background:
-    radial-gradient(320px 190px at 90% -10%, rgba(212, 152, 66, 0.2) 0%, transparent 72%),
-    linear-gradient(145deg, #fffdf2 0%, #e5fbf5 50%, #d8edff 100%);
+  background: $uhome-pass-ripple, linear-gradient(140deg, #f6fbff, #daf4ed 62%, #c7dcff);
+  border-color: #d4b768;
 }
 
 .uhome__profile {
@@ -837,30 +863,42 @@
   min-height: 84px;
 }
 
+/* 底边沿用「我的」页通行证卡面的浅色 pill 色：每档只取该卡面已有的浅底、
+   浅描边与深色字，不再用深色实底压住整张卡。 */
+.uhome__pass--lv1 {
+  border-color: #c6dcff;
+  background: #eff5ff;
+  color: #1d56d8;
+}
+.uhome__pass--lv2 {
+  border-color: #7ce3dc;
+  background: rgba(255, 255, 255, 0.82);
+  color: #0f766e;
+}
 .uhome__pass--lv3 {
-  border-color: rgba(255, 212, 130, 0.62);
-  background: rgba(15, 43, 122, 0.9);
-  color: #ffe8b8;
+  border-color: rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
 }
 .uhome__pass--lv4 {
-  border-color: rgba(255, 194, 209, 0.68);
-  background: rgba(34, 26, 92, 0.9);
-  color: #ffe4ec;
+  border-color: #38bdf8;
+  background: rgba(255, 255, 255, 0.72);
+  color: #0369a1;
 }
 .uhome__pass--lv5 {
-  border-color: rgba(255, 198, 96, 0.72);
-  background: #0e172a;
-  color: #f3ca82;
+  border-color: rgba(212, 152, 66, 0.55);
+  background: rgba(255, 245, 226, 0.92);
+  color: #9a5b13;
 }
 .uhome__pass--lv6 {
-  border-color: #b6a4fa;
-  background: linear-gradient(145deg, #ecfeff, #f5f3ff);
-  color: #3b2f7a;
+  border-color: #7dd3fc;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(14, 165, 233, 0.12));
+  color: #0c4a6e;
 }
 .uhome__pass--campus {
   border-color: rgba(212, 152, 66, 0.52);
-  background: linear-gradient(145deg, #fffdf6, #d4f7f3);
-  color: #0f172a;
+  background: rgba(255, 255, 255, 0.58);
+  color: #1e6e61;
 }
 
 .uhome__pass-title {
@@ -869,13 +907,13 @@
 }
 
 .uhome__pass--lv3 .uhome__pass-title {
-  color: #ffe8b8;
+  color: #1d4ed8;
 }
 .uhome__pass--lv4 .uhome__pass-title {
-  color: #ffe4ec;
+  color: #0369a1;
 }
 .uhome__pass--lv5 .uhome__pass-title {
-  color: #f3ca82;
+  color: #9a5b13;
 }
 
 .uhome__featured {

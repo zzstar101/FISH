@@ -76,4 +76,32 @@ describe('个人主页名片卡：签名入卡、本人态提示行移除', () =
       expect(scss).toContain(`.uhome__idcard--${tone} {`)
     }
   })
+
+  test('名片卡配色取“我的”页通行证卡面，底边不再用深色实底', async () => {
+    const scss = await source('../src/pkg-browse/pages/user/index.scss')
+    const passCardScss = await source('../src/components/campus-pass-card/index.scss')
+
+    // 每个等级的卡面渐变末段都来自“我的”页 CampusPassCard 的同级卡面
+    const toneStops = [
+      '#f3f8ff 62%, #e6f0ff 100%',
+      '#ddf5ff 52%, #d8fbf2 100%',
+      '#d4e8ff 52%, #bfd9ff 100%',
+      '#c4ebff 48%, #c7f9f1 100%',
+      '#dcebff 52%, #fff6e5 100%',
+      '#dbeeff 46%, #dafaf3 76%, #fff8e8 100%',
+      '#daf4ed 62%, #c7dcff',
+    ]
+    for (const stop of toneStops) {
+      expect(passCardScss).toContain(stop)
+      expect(scss).toContain(stop)
+    }
+    expect(scss).toContain('$uhome-pass-ripple: repeating-radial-gradient')
+    for (const tone of ['lv1', 'lv2', 'lv3', 'lv4', 'lv5', 'lv6', 'campus']) {
+      expect(scss).toContain(`.uhome__pass--${tone} {`)
+    }
+    expect(scss).not.toContain('background: rgba(15, 43, 122, 0.9)')
+    expect(scss).not.toContain('background: rgba(34, 26, 92, 0.9)')
+    expect(scss).not.toContain('background: #0e172a')
+    expect(scss).not.toContain('color: #ffe8b8')
+  })
 })
