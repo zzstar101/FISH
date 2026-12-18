@@ -160,10 +160,10 @@ function OrderDetail({ id }: { id: string }) {
             </View>
             <View className="rental-receipt__rule" />
             <View className="rental-receipt__columns">
-              <Text>品名</Text>
-              <Text>租期</Text>
-              <Text>日租金</Text>
-              <Text className="rental-receipt__title">{order.title}</Text>
+              <Text className="rental-receipt__col-head rental-receipt__col-start">品名</Text>
+              <Text className="rental-receipt__col-head">租期</Text>
+              <Text className="rental-receipt__col-head">日租金</Text>
+              <Text className="rental-receipt__title rental-receipt__col-start">{order.title}</Text>
               <Text>{days} 天</Text>
               <Text>{receiptAmount(order.terms.dailyPriceCents)}</Text>
             </View>
