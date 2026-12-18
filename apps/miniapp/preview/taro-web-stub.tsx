@@ -382,8 +382,16 @@ const noop = () => undefined
 /** 事件总线：`custom-tab-bar` 与 `lib/tabbar-sync.ts` 用的就是它，
  *  缺了 `eventCenter` 那个 effect 一挂载就抛 TypeError（整页空白）。 */
 const events = new Map<string, Set<() => void>>()
+const storage = new Map<string, unknown>()
 
 const Taro = {
+  getStorageSync: (key: string) => storage.get(key) ?? '',
+  setStorageSync: (key: string, value: unknown) => {
+    storage.set(key, value)
+  },
+  removeStorageSync: (key: string) => {
+    storage.delete(key)
+  },
   getEnterOptionsSync: () => ({ query: {} }),
   connectSocket: () => Promise.reject(new Error('预览模式不连接消息服务')),
   navigateTo: ({ url }: { url: string }) => {
