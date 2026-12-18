@@ -1,358 +1,316 @@
 @use "@/styles/mixins" as *;
 
-/**
- * B4 设置中心。尺寸 = 设计稿 pt × 2（见 DESIGN.md）。
- *
- * 分组白卡（账号 / 通用 / 隐私 / 关于）+ 展开式主题选项 + 独立危险操作卡
- * + 退出登录的吸底二次确认。危险操作与普通项**视觉上分开**：单独一张卡 + 红字。
- */
-
 .st {
-  position: relative;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  padding-bottom: 60px;
-}
-
-.st__bg {
-  @include page-hero(440px, 64px);
-}
-
-/* ---------------------------------------------------------------- 页头 */
-
-.st__head {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 168px 40px 0;
-}
-
-.st__title {
-  font-size: var(--fs-h1);
-  font-weight: 600;
-  line-height: 1.33;
-  letter-spacing: -0.01em;
+  box-sizing: border-box;
   color: var(--fg);
-}
+  background: var(--surface);
 
-.st__meta {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-xs);
-  color: var(--muted-2);
+  .topbar {
+    background: var(--surface);
+  }
 }
-
-/* ---------------------------------------------------------------- 分组卡 */
 
 .st__content {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 auto;
-  padding: 0 40px;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px calc(40px + env(safe-area-inset-bottom));
 }
 
-.st__grouplabel {
+.st__profile,
+.st__name-row,
+.st__row,
+.st__legal,
+.st__delete,
+.st__sheet-head,
+.st__option,
+.st__actions {
+  display: flex;
+  align-items: center;
+}
+
+.st__profile {
+  gap: 24px;
+  padding: 16px 20px 28px;
+
+  &:active {
+    opacity: 0.76;
+  }
+}
+
+.st__avatar {
+  width: 112px;
+  height: 112px;
+  flex: none;
+  border: 4px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: var(--shadow-soft);
+}
+
+.st__identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.st__name-row {
+  gap: 10px;
+}
+
+.st__name {
+  @include ellipsis;
+  font-size: var(--fs-h3);
+  font-weight: 700;
+}
+
+.st__badge {
+  flex: none;
+  width: 127px;
+  height: 50px;
+}
+
+.st__uid {
   display: block;
-  padding: 32px 4px 16px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--muted-2);
-  letter-spacing: 0.02em;
+  letter-spacing: 1px;
+}
+
+.st__edit {
+  @include btn-sm(var(--accent-weak), var(--brand-deep));
+  flex: none;
+}
+
+.st__arrow {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.st__account {
+  display: flex;
+  gap: 20px;
+  margin: 6px 20px 8px;
+}
+
+.st__credential {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 24px 28px;
+  gap: 6px;
+  border-radius: 24px;
+  background: var(--bg);
+  line-height: 1.4;
+
+  .st__arrow {
+    position: absolute;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
+
+.st__bind {
+  margin: 0;
+  border: 0;
+  text-align: left;
+
+  &::after {
+    border: 0;
+  }
+
+  &[disabled] {
+    opacity: 0.6;
+  }
+}
+
+.st__field {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--muted-2);
+}
+
+.st__status {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+
+  &.is-action {
+    color: var(--brand-deep);
+  }
 }
 
 .st__group {
-  @include group-card;
+  margin-top: 20px;
 }
-
-/* ---- 账号卡首行（头像 + 昵称 + 认证）---- */
-
-.st__acct {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  min-height: 128px;
-  padding: 0 28px;
-
-  &:active {
-    background: var(--accent-weak);
-  }
-}
-
-.st__av {
-  position: relative;
-  flex: 0 0 auto;
-  width: 88px;
-  height: 88px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--grad-icon);
-  border: 2px solid var(--line);
-}
-
-/* 头像本体（真实图或统一默认头像）：圆形裁切落在它身上；不给 `.st__av` 加
-   overflow:hidden，否则右下角徽章会被裁掉 */
-.st__av-face {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-}
-
-/* 认证徽章：与个人页 / 卖家卡同一个图标 */
-.st__av-bdg {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: 40px;
-  height: 40px;
-}
-
-.st__acct-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.st__acct-name {
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--fg);
-  @include ellipsis;
-}
-
-/* ---------------------------------------------------------------- 行 */
 
 .st__row {
-  @include group-row;
-
-  &:active {
-    background: var(--accent-weak);
-  }
-}
-
-.st__ric {
-  @include row-icon;
-}
-
-.st__ric-ic {
-  width: 32px;
-  height: 32px;
-}
-
-.st__rlabel {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-body);
-  font-weight: 600;
-  color: var(--fg);
-  @include ellipsis;
-}
-
-.st__rvalue {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: var(--fs-sm);
-  color: var(--muted-2);
-  white-space: nowrap;
-}
-
-/* 手机号行的原生授权钮（`open-type="getPhoneNumber"`，见 #204）。
-   小程序 button 自带 padding / 行高 / `::after` 灰边，不清掉会在行里撑出一块灰底
-   （同 `pkg-auth/pages/profile-edit` 的头像按钮）。 */
-.st__bind {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--btn-h-sm);
-  margin: 0;
-  padding: 0 var(--btn-px-sm);
-  border: none;
-  border-radius: var(--r-pill);
-  background: var(--accent-weak);
-  color: var(--accent);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-
-  &::after {
-    border: none;
-  }
-
-  &.is-off {
-    opacity: 0.6;
-  }
-}
-
-/* 右箭头：CSS 画的直角折线，展开时旋转 90° */
-.st__arrow {
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  margin-left: 8px;
-}
-
-/* ---- 开关 ---- */
-
-.st__sw {
-  @include switch(".st__sw-knob");
-}
-
-.st__note {
-  display: block;
-  padding: 20px 4px 0;
-  font-size: 22px;
-  line-height: 1.6;
-  color: var(--muted-2);
-}
-
-/* ---------------------------------------------------- 危险操作（独立卡） */
-
-.st__danger-card {
-  margin-top: 36px;
-  border-radius: var(--r-card);
-  background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
-  overflow: hidden;
-}
-
-.st__danger-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  box-sizing: border-box;
+  min-height: 100px;
+  padding: 0 20px;
   gap: 16px;
-  min-height: 108px;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--danger-ink);
-
-  /* 两行（退出登录 / 注销账号）之间的分隔：颜色比边框深一档，才看得出是两个动作 */
-  & + & {
-    border-top: 2px solid var(--danger-line);
-  }
-
-  &:active {
-    background: var(--danger-line);
-  }
+  border-radius: var(--r-sm);
+  line-height: 1.45;
 }
 
-.st__danger-ic {
+.st__icon {
   width: 40px;
   height: 40px;
+  flex: none;
 }
 
-.st__danger-note {
-  display: block;
-  padding: 20px 4px 0;
-  font-size: 22px;
-  line-height: 1.6;
-  color: var(--muted-2);
+.st__label {
+  flex: auto;
+  font-size: var(--fs-title);
+  font-weight: 400;
+  color: var(--fg);
+  white-space: nowrap;
 }
 
-.st__version {
-  display: block;
-  padding: 40px 0 24px;
-  text-align: center;
-  font-size: var(--fs-2xs);
+.st__value {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  font-size: var(--fs-body);
+  font-weight: 400;
   color: var(--muted);
 }
 
-/* ---------------------------------------------------- 退出确认弹层 */
+.st__bulk {
+  color: var(--brand-deep);
+  font-weight: 500;
+}
 
-.st__scrim {
-  @include scrim;
+.st__legal {
+  justify-content: center;
+  margin-top: 12px;
+  gap: 8px;
+}
+
+.st__link {
+  padding: 0 20px;
+  text-align: center;
+  line-height: 88px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.st__logout {
+  @include btn-layout;
+  margin: 20px 20px 0;
+  background: var(--bg);
+  font-size: var(--fs-title);
+  color: var(--danger);
+}
+
+.st__delete {
+  align-self: center;
+  gap: 10px;
+  min-height: 88px;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  color: var(--muted-2);
+
+  &:active {
+    opacity: 0.65;
+  }
+}
+
+.st__cooling {
+  margin-left: 6px;
+  color: var(--muted);
 }
 
 .st__sheet {
-  @include sheet;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 48px 40px calc(48px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 28px 36px calc(32px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-radius: var(--r-hero) var(--r-hero) 0 0;
 }
 
-.st__sheet-ic {
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--danger-weak);
-  border: 2px solid var(--danger-line);
-}
-
-.st__sheet-ic-img {
-  width: 48px;
-  height: 48px;
+.st__sheet-head,
+.st__option {
+  justify-content: space-between;
 }
 
 .st__sheet-title {
-  margin-top: 28px;
-  font-size: 38px;
+  display: block;
+  font-size: var(--fs-h3);
   font-weight: 600;
-  color: var(--fg);
+  line-height: 88px;
 }
 
-.st__sheet-text {
-  margin-top: 14px;
-  font-size: var(--fs-sm);
-  line-height: 1.7;
+.st__bulk {
+  line-height: 88px;
+  font-size: var(--fs-body);
+}
+
+.st__option {
+  min-height: 104px;
+  font-size: var(--fs-lead);
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.st__sw {
+  @include switch(".st__knob");
+}
+
+.st__hint {
+  display: block;
+  margin: 12px 0 32px;
+  font-size: var(--fs-body);
+  line-height: 1.6;
   color: var(--muted-2);
 }
 
-.st__sheet-acts {
-  display: flex;
+.st__actions {
   gap: 20px;
-  width: 100%;
-  margin-top: 40px;
 }
 
-.st__sheet-cancel,
-.st__sheet-ok {
+.st__cancel,
+.st__confirm {
+  @include btn-layout;
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  height: var(--btn-h-lg);
-  border-radius: var(--r-pill);
   font-size: var(--fs-title);
-  font-weight: 600;
 }
 
-.st__sheet-cancel {
-  background: var(--surface);
-  border: 2px solid var(--border);
+.st__cancel {
+  background: var(--bg);
   color: var(--fg);
 }
 
-.st__sheet-ok {
+.st__confirm {
   background: var(--danger);
-  color: #fff;
+  color: var(--surface);
 
   &.is-off {
     opacity: 0.6;
   }
 }
 
-.st__spin {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 4px solid rgba(255, 255, 255, 0.45);
-  border-top-color: #fff;
-  animation: st-spin 0.7s linear infinite;
+.st__done {
+  @include btn-brand;
 }
 
-@keyframes st-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.st__email:active,
+.st__bind:active,
+.st__row:active,
+.st__link:active,
+.st__logout:active,
+.st__option:active {
+  background: var(--accent-weak);
 }

@@ -14,6 +14,26 @@ import {
 } from '../src/features/settings/unread-badge'
 import { SETTINGS } from '../src/lib/settings-defaults'
 import type { MockSettings } from '../src/mock/types'
+import { notificationControls } from '../src/pkg-auth/pages/settings/view'
+
+test('红点汇总和批量操作涵盖四项，保留留言偏好', () => {
+  const prefs = { ...SETTINGS, commentPolicy: '仅好友' as const }
+  expect(notificationControls(prefs).summary).toBe('已开启 3 项')
+  const newsOnly = { notifyChat: false, notifyDeal: false, notifyWish: false, notifyNews: true }
+  const controls = notificationControls(newsOnly)
+  expect(controls.summary).toBe('已开启 1 项')
+  expect(controls.action).toBe('全部关闭')
+  const saved = parseStoredPrefs({ ...prefs, ...newsOnly, ...controls.patch }, SETTINGS)
+  expect(saved.commentPolicy).toBe('仅好友')
+  expect(gateUnreadForNotifyPrefs({ conversations: 1, notifications: 2 }, saved)).toEqual({
+    conversations: 0,
+    notifications: 0,
+  })
+  const off = notificationControls(saved)
+  expect(off.summary).toBe('已关闭')
+  expect(off.action).toBe('全部开启')
+  expect(notificationControls({ ...saved, ...off.patch }).summary).toBe('已开启 4 项')
+})
 
 /**
  * 偏好的本机读回与通知闸门（修「写而不读」：persist 落了 `fish:settings`，
