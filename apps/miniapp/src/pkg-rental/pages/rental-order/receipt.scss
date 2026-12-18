@@ -158,15 +158,15 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px 24px;
   text-align: right;
+}
 
-  > :nth-child(3n + 1) {
-    text-align: left;
-  }
+.rental-receipt__col-start {
+  text-align: left;
+}
 
-  > :nth-child(-n + 3) {
-    color: var(--muted-2);
-    font-size: var(--fs-xs);
-  }
+.rental-receipt__col-head {
+  color: var(--muted-2);
+  font-size: var(--fs-xs);
 }
 
 .rental-receipt__title {

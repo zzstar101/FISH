@@ -6,8 +6,9 @@
   "description": "FISH 微信小程序客户端（Taro 4 + React + TypeScript）",
   "scripts": {
     "dev:weapp": "taro build --type weapp --watch",
-    "build:weapp": "taro build --type weapp && bun run check:es5 && bun run check:size",
+    "build:weapp": "taro build --type weapp && bun run check:es5 && bun run check:wxss && bun run check:size",
     "check:es5": "bun scripts/check-es5.ts",
+    "check:wxss": "bun scripts/check-wxss.ts",
     "typecheck": "bun check --no-script -p tsconfig.json",
     "icons": "bun tools/icons/build.ts",
     "brand": "bun tools/brand/build.ts",
