@@ -74,6 +74,71 @@
   overflow: hidden;
 }
 
+/* 卡片底色直接沿用「我的」页通行证卡面（components/campus-pass-card/index.scss）：
+   lv1–lv6 与纪念卡面各自的水波、光晕和渐变逐项对齐；文字仍沿用本卡深色墨色。 */
+$uhome-pass-ripple: repeating-radial-gradient(
+  circle at 84% 68%,
+  transparent 0,
+  transparent 30px,
+  rgba(37, 99, 235, 0.035) 31px,
+  transparent 33px
+);
+
+.uhome__idcard--lv1 {
+  background: $uhome-pass-ripple, linear-gradient(150deg, #ffffff 0%, #f3f8ff 62%, #e6f0ff 100%);
+  border-color: #d4e4fc;
+}
+.uhome__idcard--lv2 {
+  background:
+    $uhome-pass-ripple,
+    radial-gradient(360px 220px at 88% 12%, rgba(84, 245, 208, 0.28) 0%, transparent 70%),
+    linear-gradient(146deg, #f2fcff 0%, #ddf5ff 52%, #d8fbf2 100%);
+  border-color: #99e8e4;
+}
+.uhome__idcard--lv3 {
+  background:
+    $uhome-pass-ripple,
+    radial-gradient(420px 240px at 88% 14%, rgba(56, 189, 248, 0.34) 0%, transparent 72%),
+    radial-gradient(360px 200px at 14% 88%, rgba(37, 99, 235, 0.14) 0%, transparent 70%),
+    linear-gradient(142deg, #eff6ff 0%, #d4e8ff 52%, #bfd9ff 100%);
+  border-color: #93c5fd;
+}
+.uhome__idcard--lv4 {
+  background:
+    $uhome-pass-ripple,
+    radial-gradient(440px 260px at 86% 12%, rgba(25, 230, 255, 0.36) 0%, transparent 72%),
+    radial-gradient(400px 240px at 12% 85%, rgba(84, 245, 208, 0.32) 0%, transparent 72%),
+    linear-gradient(140deg, #e0f7ff 0%, #c4ebff 48%, #c7f9f1 100%);
+  border-color: #67d8f7;
+}
+.uhome__idcard--lv5 {
+  background:
+    $uhome-pass-ripple,
+    radial-gradient(440px 260px at 88% 12%, rgba(245, 196, 105, 0.36) 0%, transparent 70%),
+    radial-gradient(400px 240px at 10% 80%, rgba(56, 189, 248, 0.22) 0%, transparent 72%),
+    linear-gradient(142deg, #f4f8ff 0%, #dcebff 52%, #fff6e5 100%);
+  border-color: #e2b86b;
+}
+.uhome__idcard--lv6 {
+  background:
+    $uhome-pass-ripple,
+    linear-gradient(
+      122deg,
+      rgba(255, 255, 255, 0.75) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, 0.55) 48%,
+      rgba(255, 255, 255, 0) 64%
+    ),
+    radial-gradient(420px 240px at 86% 14%, rgba(251, 207, 118, 0.34) 0%, transparent 70%),
+    radial-gradient(440px 260px at 14% 16%, rgba(56, 189, 248, 0.34) 0%, transparent 72%),
+    linear-gradient(140deg, #f2fbff 0%, #dbeeff 46%, #dafaf3 76%, #fff8e8 100%);
+  border-color: #7dd3fc;
+}
+.uhome__idcard--campus {
+  background: $uhome-pass-ripple, linear-gradient(140deg, #f6fbff, #daf4ed 62%, #c7dcff);
+  border-color: #d4b768;
+}
+
 .uhome__profile {
   display: flex;
   align-items: center;
@@ -274,9 +339,9 @@
 }
 
 /*
- * 个性签名（稿 `.psign`）：**头像行的下一行**、独占一行吃全宽，排在数据行之上。
- * 稿把「校区 · 加入天数」换成签名，就是为了这一行能吃满宽（与关注钮挤同一行
- * 只剩约 170pt）。默认单行省略号折叠；`.uhome__psign--open` 解除 nowrap 看全文，
+ * 个性签名（稿 `.psign`）：**名片卡内、身份行下一行**，与头像列同宽 ——
+ * 原先在卡外独占全宽，收进卡里后成为名片的一部分。
+ * 默认单行省略号折叠；`.uhome__psign--open` 解除 nowrap 看全文，
  * 行尾箭头旋转 180° 表示可收起。短签名（长度不到一行）不渲染箭头。
  */
 .uhome__psign {
@@ -760,75 +825,6 @@
   }
 }
 
-/* ---------------------------------------------------------------- 本人态提示
-   (#578)：本人访问自己的公开主页时，头像行下方一行「这是你的公开主页 + 回我的」。
-   与数据行同一套白玻璃底（`rgba(255,255,255,.72)` + 同款描边 / 圆角 / 卡片投影 /
-   不透明背景，逐条对齐 `.uhome__stats`；#758 后不再做实时背景模糊），坐在页头渐变上不抢眼；整行就是「回我的」的
-   触摸区，高度 88px = 44pt（同一句换算见 `components/legal-doc/index.scss:286`）。
-   这里写 `height` 而非 `min-height`：同行 `.uhome__stat--link` 的 `min-height: 88px`
-   是 #581 的独占契约（`apps/miniapp/tests/user-page-tabs.test.ts:218` 断言本文件里
-   只有**一处** `min-height: 88px`）；文案单行省略号不会撑高，固定高够用。
-   只在 `isSelf` 时渲染 —— 他人主页 / 匿名访客的页头一个像素都不变。 */
-
-.uhome__selfnote {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 22px;
-  height: var(--btn-h-lg);
-  padding: 0 var(--btn-px-lg);
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.72);
-  border: 2px solid rgba(255, 255, 255, 0.78);
-  box-shadow: var(--shadow-card);
-}
-
-/* 按下的反馈（`hoverClass`）：与可点的数据格同一档 —— 白玻璃底压深一档 */
-.uhome__selfnote--tap {
-  background: rgba(255, 255, 255, 0.92);
-}
-
-/* 文字块：主句 + 一行小字（两行塞进 88px 里，不折行、不省略号） */
-.uhome__selfnote-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.uhome__selfnote-title {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--fg);
-  @include ellipsis;
-}
-
-.uhome__selfnote-sub {
-  font-size: var(--fs-2xs);
-  color: var(--muted-2);
-  @include ellipsis;
-}
-
-.uhome__selfnote-exit {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* 「回我的」用品牌深色：这一行里唯一可动的动作，要看得出来可点 */
-.uhome__selfnote-exit-txt {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--brand-deep);
-}
-
-.uhome__selfnote-exit-ic {
-  width: 24px;
-  height: 24px;
-}
-
 .uhome__pass {
   display: flex;
   /* 卡片下沿整条：左「等级」右「信用」两端对拉 */
@@ -861,36 +857,48 @@
 
 /* 加载态的下沿条占位：与真实等级条**等高**（devtools 实测数据态 41.7px ≈ 84rpx = 正文
    20rpx × 1.5 行高 + 上下各 20rpx 内边距 + 2rpx 上边框）；骨架里只有两条 skel-bar
-   撑不到这么高，所以钉在 84px。数据到达时占位换成真条、高度不变，下面的签名 /
-   统计卡不会再跳一次。改真条字号或内边距时这里要跟着改，验收口径就是 41.7px。 */
+   撑不到这么高，所以钉在 84px。数据到达时占位换成真条、高度不变，上方的签名与
+   下方的统计卡都不会再跳一次。改真条字号或内边距时这里要跟着改，验收口径就是 41.7px。 */
 .uhome__pass--skel {
   min-height: 84px;
 }
 
+/* 底边沿用「我的」页通行证卡面的浅色 pill 色：每档只取该卡面已有的浅底、
+   浅描边与深色字，不再用深色实底压住整张卡。 */
+.uhome__pass--lv1 {
+  border-color: #c6dcff;
+  background: #eff5ff;
+  color: #1d56d8;
+}
+.uhome__pass--lv2 {
+  border-color: #7ce3dc;
+  background: rgba(255, 255, 255, 0.82);
+  color: #0f766e;
+}
 .uhome__pass--lv3 {
-  border-color: rgba(255, 212, 130, 0.62);
-  background: rgba(15, 43, 122, 0.9);
-  color: #ffe8b8;
+  border-color: rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
 }
 .uhome__pass--lv4 {
-  border-color: rgba(255, 194, 209, 0.68);
-  background: rgba(34, 26, 92, 0.9);
-  color: #ffe4ec;
+  border-color: #38bdf8;
+  background: rgba(255, 255, 255, 0.72);
+  color: #0369a1;
 }
 .uhome__pass--lv5 {
-  border-color: rgba(255, 198, 96, 0.72);
-  background: #0e172a;
-  color: #f3ca82;
+  border-color: rgba(212, 152, 66, 0.55);
+  background: rgba(255, 245, 226, 0.92);
+  color: #9a5b13;
 }
 .uhome__pass--lv6 {
-  border-color: #b6a4fa;
-  background: linear-gradient(145deg, #ecfeff, #f5f3ff);
-  color: #3b2f7a;
+  border-color: #7dd3fc;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(14, 165, 233, 0.12));
+  color: #0c4a6e;
 }
 .uhome__pass--campus {
   border-color: rgba(212, 152, 66, 0.52);
-  background: linear-gradient(145deg, #fffdf6, #d4f7f3);
-  color: #0f172a;
+  background: rgba(255, 255, 255, 0.58);
+  color: #1e6e61;
 }
 
 .uhome__pass-title {
@@ -899,13 +907,13 @@
 }
 
 .uhome__pass--lv3 .uhome__pass-title {
-  color: #ffe8b8;
+  color: #1d4ed8;
 }
 .uhome__pass--lv4 .uhome__pass-title {
-  color: #ffe4ec;
+  color: #0369a1;
 }
 .uhome__pass--lv5 .uhome__pass-title {
-  color: #f3ca82;
+  color: #9a5b13;
 }
 
 .uhome__featured {

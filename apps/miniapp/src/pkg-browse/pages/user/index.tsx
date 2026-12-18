@@ -107,6 +107,13 @@ import './index.scss'
  *   对齐后端 Draft PR #231/#240/#241；main 仍没有 Report 契约，页面按演示/如实缺口双档实现）。
  * - **不做下拉刷新**（稿的 `.refresher` 不实现）。
  */
+/** 名片卡上部底色与等级 / 信用条共用的等级色后缀：lv1–lv6，纪念卡面单列 campus。 */
+function passToneClass(pass: NonNullable<PublicUserProfile['pass']>): string {
+  return pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin
+    ? 'campus'
+    : `lv${cosmeticTier(pass.cardSkin, 'skin') ?? pass.tier}`
+}
+
 export default function UserHome() {
   const router = useRouter<{ id?: string; tab?: string }>()
   /**
@@ -399,50 +406,33 @@ export default function UserHome() {
    * 位置。不补偿就会漏掉「先在骨架屏上滚了一段、数据随后才到」这一档：那时视口坐标比
    * 内容坐标小一整个 `scrollTop`，算出的阈值偏小，标题会在昵称还看得见时就冒出来。
    *
-   * **量的节点是身份区里最低的那一行**：名片卡 `#uhome-idcard`（身份行 + 下沿等级 / 信用条都在卡内，卡底边就是最低边）/ 签名行 `#uhome-psign` /
-   * 本人态提示行 `#uhome-selfnote`（#578，只在 `isSelf` 渲染），三者 rect 底边取 max。
-   * 与稿 `syncNav` 同一口径（`p = $('psign'); if (!p || !p.offsetHeight) p = $('profile')`），
-   * 只是稿里没有提示行这一档 —— 稿的判据是「身份块整行滚干净才补标题」，所以谁最低就量谁
-   * 的底边；量到数据行（`.uhome__stats`）底边会让标题整整晚一行才出现。
+   * 量的是 `#uhome-idcard`：身份行、卡内签名与下沿等级 / 信用条都在名片卡里，卡底边
+   * 就是身份区的最低边。不能量 `.uhome__stats` 的底边——那会让标题整整晚一行才出现。
    *
    * 量不到（节点未上屏 / 选择器失效）时兜底 `IDENTITY_FALLBACK`：与 home 页的 `pinAt`
    * 兜底同理 —— 不给兜底会变成「标题永远不出现」，给个偏大的估计值最多让标题晚一点
-   * 淡入（页头真实高度 ≈ 导航条 91 + 身份区上边距 152 + 名片卡 ≈ 120 + 签名行 ≈ 40，
+   * 淡入（页头真实高度 ≈ 导航条 91 + 身份区上边距 152 + 名片卡 ≈ 120，
    * 按设备 px 约 320+）。
    *
-   * 量完**就地重算标题态**：长签名展开 / 收起会改变身份区高度（实测折叠 20px → 展开
-   * 40px），阈值跟着变；等下一次滚动事件才纠正的话，用户会看到标题「多留」或「早退」
-   * 一段。这里直接把当前的 `scrollTop` 拿去比对，不依赖后续事件。
+   * 量完**就地重算标题态**：长签名展开 / 收起会撑高名片卡，阈值跟着变；等下一次滚动
+   * 事件才纠正的话，用户会看到标题「多留」或「早退」一段。这里直接把当前的 `scrollTop`
+   * 拿去比对，不依赖后续事件。
    */
   const IDENTITY_FALLBACK = 320
   const measureIdentity = useCallback(() => {
     void Taro.nextTick(() => {
       Taro.createSelectorQuery()
-        .select('#uhome-psign')
-        .boundingClientRect()
         .select('#uhome-idcard')
         .boundingClientRect()
-        .select('#uhome-selfnote')
-        .boundingClientRect()
         .exec((res) => {
+          const rect = res?.[0] as { top?: number; height?: number } | undefined
+          const top = rect?.top
+          const height = rect?.height
           /** 节点在屏且真有高度才算数（`height === 0` 说明它没渲染 / 被裁） */
-          const pick = (i: number): { top: number; height: number } | undefined => {
-            const rect = res?.[i] as { top?: number; height?: number } | undefined
-            const { top, height } = rect ?? {}
-            if (typeof top !== 'number' || typeof height !== 'number' || height <= 0)
-              return undefined
-            return { top, height }
-          }
-          // 三个节点里取**最低**那行的底边：签名行缺失时退回名片卡底边，但本人态多出来的
-          // 提示行（#578）比卡片还低 —— 只退到卡片会让阈值少 22（行距）+ 88（行高）
-          // = 110 设计 px，提示行还在屏上时居中标题就淡入了。他人主页没有提示行，
-          // `pick(2)` 自然是 undefined，max 退化成稿里的「签名行 ?? 名片卡」。
-          const bottoms = [pick(0), pick(1), pick(2)]
-            .filter((r): r is { top: number; height: number } => r !== undefined)
-            .map((r) => r.top + r.height)
-          identityBottomAt.current = bottoms.length
-            ? Math.max(...bottoms) + scrollTopRef.current
-            : IDENTITY_FALLBACK
+          identityBottomAt.current =
+            typeof top === 'number' && typeof height === 'number' && height > 0
+              ? top + height + scrollTopRef.current
+              : IDENTITY_FALLBACK
           const nextTitled = scrollTopRef.current >= identityBottomAt.current - 6
           setTitled((prev) => (prev === nextTitled ? prev : nextTitled))
         })
@@ -782,12 +772,13 @@ export default function UserHome() {
    * 因此改用**文本长度阈值**口径：超过一行可容纳的估算字符数才给箭头。这是估计
    * 而非精确值，所以只用于箭头显隐与「点击能否展开」，不影响任何数据口径。
    *
-   * 阈值算法：`.uhome__psign` 可用宽 = 750 − 2×40（headblock 左右内边距）− 42（右侧
-   * 给箭头留的位）= 628rpx；正文 25rpx，CJK 单字前进宽 ≈ 1em = 25rpx → 一行约 25 字。
-   * 取 24 留一格余量。**阈值必须贴着真实容量**：给小了会出现「有箭头但点开毫无变化」
+   * 阈值算法：`.uhome__psign` 现在在名片卡内，可用宽 = 750 − 2×40（headblock 左右内边距）
+   * − 2×2（卡片左右描边）− 2×28（卡片左右内边距）− 42（右侧给箭头留的位）= 568rpx；
+   * 正文 24rpx（`--fs-sm`），CJK 单字前进宽 ≈ 1em → 一行约 23 字。取 22 留一格余量。
+   * **阈值必须贴着真实容量**：给小了会出现「有箭头但点开毫无变化」
    * （文本本来就没溢出），这比不给箭头更像坏掉。
    */
-  const SIGN_CHARS_PER_LINE = 24
+  const SIGN_CHARS_PER_LINE = 22
   const syncSignOverflow = useCallback(() => {
     setSignHasMore(signatureText.length > SIGN_CHARS_PER_LINE)
   }, [signatureText])
@@ -844,18 +835,6 @@ export default function UserHome() {
       .join('&')
     void Taro.navigateTo({ url: `/pkg-trade/pages/report-user/index?${query}` })
   }
-
-  /**
-   * 本人态的出口（#578）：回「我的」。
-   *
-   * `pages/profile` 是**原生 TabBar 页**，只能 `switchTab`（`navigateTo` 会失败），
-   * 写法与 `apps/miniapp/src/pkg-auth/pages/verify/index.tsx:345-348` 的「返回我的主页」同款：
-   * 失败兜底提示，不静默吞掉。
-   */
-  const goMyProfile = () =>
-    void Taro.switchTab({ url: '/pages/profile/index' }).catch(
-      () => void Taro.showToast({ title: '打开失败，请重试', icon: 'none' }),
-    )
 
   /** 顶栏举报钮（Owner 拍板：贴微信胶囊放）。仅非本人主页渲染，见 isSelf。 */
   const navReportAction =
@@ -945,7 +924,10 @@ export default function UserHome() {
           <View className="uhome__headblock">
             {profile ? (
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
-                <View className="uhome__idcard" id="uhome-idcard">
+                <View
+                  className={`uhome__idcard${profile.pass ? ` uhome__idcard--${passToneClass(profile.pass)}` : ''}`}
+                  id="uhome-idcard"
+                >
                   <View className="uhome__profile">
                     {/* 头像：契约的 `PublicUserProfileSchema.avatarUrl` 真实存在（可空），
                       有图就渲染真图；没有图渲统一默认头像（#618），不再拿昵称首字顶替。 */}
@@ -1032,6 +1014,28 @@ export default function UserHome() {
                     ) : null}
                   </View>
 
+                  {/* 个性签名（稿 `.psign`）：名片卡内、身份行下方的一行 ——
+                    原先在卡外独占全宽，收进卡里后与头像列的左右边对齐，成为名片的一部分。
+                    字段到位才渲染（演示 mock / 将来契约落地）。展示口径与「我的」页一致 ——
+                    signatureFirstLine 只取首行；长签名折叠成单行省略号，行尾箭头展开 / 收起；
+                    短签名不给空箭头。 */}
+                  {signatureText ? (
+                    <View
+                      className={`uhome__psign${signOpen ? ' uhome__psign--open' : ''}`}
+                      id="uhome-psign"
+                      onClick={toggleSign}
+                    >
+                      <Text className="uhome__psign-txt">{signatureText}</Text>
+                      {signHasMore ? (
+                        <Image
+                          className="uhome__psign-toggle"
+                          src={ICONS.chevronDownMuted}
+                          mode="aspectFit"
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
+
                   {/* 等级 / 信用条：名片卡的**下沿整条**，不再是页头里另起的一块。
                     原先它挂在昵称列（`.uhome__pinfo`）里，宽度吃的是「昵称列剩余的横向
                     空间」：本人态被拉成一条从名字右侧横到页面右缘的长条，他人态又被最右侧
@@ -1040,9 +1044,7 @@ export default function UserHome() {
                     -28px` 吃掉卡片内边距贴到左 / 右 / 下三边，圆角交给卡片 `overflow:hidden`
                     裁，内部仍是「左等级 + 右信用」两端对拉。 */}
                   {profile.pass ? (
-                    <View
-                      className={`uhome__pass ${profile.pass.cardSkin === CAMPUS_COMMEMORATIVE.cardSkin ? 'uhome__pass--campus' : `uhome__pass--lv${cosmeticTier(profile.pass.cardSkin, 'skin') ?? profile.pass.tier}`}`}
-                    >
+                    <View className={`uhome__pass uhome__pass--${passToneClass(profile.pass)}`}>
                       <View className="uhome__pass-main">
                         <Text className="uhome__pass-title">
                           LV.{profile.pass.tier}{' '}
@@ -1061,65 +1063,6 @@ export default function UserHome() {
                     </View>
                   ) : null}
                 </View>
-
-                {/* 本人态提示（#578）：本人访问自己的公开主页时，页头给一句
-                    「这是你的公开主页」+ 回「我的」的出口。没有这一行，这一屏与他人主页
-                    长得一模一样 —— 关注钮 / 举报钮在本人态本来就不渲染（`canFollow` /
-                    `navReportAction` 的 `!isSelf` 判据**不动**），空出来的位置没人解释。
-                    文案口径对齐 PC 站同款本人态分支
-                    （`apps/web-pc/src/features/user-profile/user-profile-page.tsx:106-109`
-                    的「这是你的公开主页 · 去个人中心」）。
-                    两行而不是一行：右端要让出「回我的 ›」（3 字 ≈ 72rpx + 间距 + 24 图标
-                    ≈ 100rpx）与左右各 28rpx 内边距，主句落到一行只剩约 500rpx ——
-                    整句 19 字（≈437rpx）会顶满整行且没有主次；拆成主句 + 一行小字，
-                    一眼先读到结论。
-                    整行可点（88px = 44pt 触摸高度，见 scss），不做成 tiny 链接。
-                    `id` 参与滚动联动的身份区测量：无签名时它是身份区最低的一行，
-                    `measureIdentity()` 取名片卡 / 签名行 / 提示行三处底边的 max（见该函数注释）。 */}
-                {isSelf ? (
-                  <View
-                    id="uhome-selfnote"
-                    className="uhome__selfnote"
-                    hoverClass="uhome__selfnote--tap"
-                    onClick={goMyProfile}
-                  >
-                    <View className="uhome__selfnote-copy">
-                      <Text className="uhome__selfnote-title">这是你的公开主页</Text>
-                      <Text className="uhome__selfnote-sub">别人看到的就是这一页</Text>
-                    </View>
-                    <View className="uhome__selfnote-exit">
-                      <Text className="uhome__selfnote-exit-txt">回我的</Text>
-                      <Image
-                        className="uhome__selfnote-exit-ic"
-                        src={ICONS.chevronRightMuted}
-                        mode="aspectFit"
-                      />
-                    </View>
-                  </View>
-                ) : null}
-
-                {/* 个性签名（稿 `.psign`）：头像行的**下一行、独占全宽** ——
-                    稿把「校区 · 加入天数」换成签名，正是为了吃到全宽（和关注钮挤同一行
-                    只剩约 170pt，一句话要折五六行）。字段到位才渲染（演示 mock /
-                    将来契约落地）。展示口径与「我的」页一致 —— signatureFirstLine 只取
-                    首行；长签名折叠成单行省略号，行尾箭头展开 / 收起；短签名不给空箭头。
-                    `id` 给滚动联动量「身份块滚干净了没」（稿 `syncNav` 量的就是这个节点）。 */}
-                {signatureText ? (
-                  <View
-                    className={`uhome__psign${signOpen ? ' uhome__psign--open' : ''}`}
-                    id="uhome-psign"
-                    onClick={toggleSign}
-                  >
-                    <Text className="uhome__psign-txt">{signatureText}</Text>
-                    {signHasMore ? (
-                      <Image
-                        className="uhome__psign-toggle"
-                        src={ICONS.chevronDownMuted}
-                        mode="aspectFit"
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
 
                 {/* 两格就是列表入口（#581）：整格可点（`--link` 给足触控高度），
                     计数取契约的 `activeCount` / `soldCount`，不用 `items.length`（分页会低报） */}
@@ -1196,8 +1139,8 @@ export default function UserHome() {
                   （稿 04 帧的页头骨架）。
                   **关注钮要占位**（#188 起它是真实钮：已登录且非本人主页时必然渲染），
                   不占位的话状态一到，那颗钮会把昵称区挤窄、整行横跳一次。
-                  签名条反过来**不**占位：它只在演示白名单命中时才渲染，真实构建恒不出现
-                  （见 `signatureText` 的说明）。
+                  签名条只在演示白名单命中时才占位（真实构建恒不出现，见 `signatureText` 的说明），
+                  占位块随签名一起坐在名片卡内、等级条之上。
                   id 与数据态同一套：loading 期也要参与「身份块滚干净了没」的测量。 */
               <View className="uhome__identity" style={{ marginTop: `${identityTopGap}px` }}>
                 {/* 骨架也套同一张名片卡（`.uhome__idcard` + 28px 内边距 + 下沿等级条占位）：
@@ -1216,6 +1159,11 @@ export default function UserHome() {
                     {/* 关注钮占位：与 `.uhome__follow` 同高、同圆角，宽度取「已关注 + check」那一档 */}
                     {canFollow ? <View className="uhome__follow-skel" /> : null}
                   </View>
+                  {isDemoUser ? (
+                    <View className="uhome__psign" id="uhome-psign">
+                      <View className="uhome__skel-bar" style={{ width: '62%' }} />
+                    </View>
+                  ) : null}
                   <View className="uhome__pass uhome__pass--skel">
                     <View className="uhome__skel-bar" style={{ width: '38%' }} />
                     <View
@@ -1224,11 +1172,6 @@ export default function UserHome() {
                     />
                   </View>
                 </View>
-                {isDemoUser ? (
-                  <View className="uhome__psign" id="uhome-psign">
-                    <View className="uhome__skel-bar" style={{ width: '62%' }} />
-                  </View>
-                ) : null}
                 <View className="uhome__stats">
                   {[0, 1, 2].map((i) => (
                     <View key={`st-${i}`} className="uhome__stat">

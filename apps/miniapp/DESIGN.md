@@ -168,7 +168,7 @@ Taro 配置 `designWidth: 750` 且 `deviceRatio[750] = 1`，因此 **SCSS 里的
 
 `src/styles/_token-vars.scss` 是当前值的唯一来源。品牌主色为 `#2563EB`，浅页底为 `#F4F7FC`，香槟金为 `#B4721E`。全局玻璃内容卡通过 `@include surface-glass` 或 `@include surface-glass-gold` 实现，均不使用 `backdrop-filter`，因此安卓降级渲染仍保有实底、描边与内高光。
 
-`@include glass` 与 `@include glass-bar` 只用于 `tests/glass-surfaces.test.ts` 白名单中的导航、吸顶栏、TabBar、悬浮主按钮与底部操作栏。`.hot`、`.mw`、`.pool`、`.pcard`、`.native-ad`、`.uhome__stats`、`.uhome__selfnote` 与 `.meetup__deal` 必须保留明确的不透明背景声明，避免将内容卡误纳入实时背景模糊层。
+`@include glass` 与 `@include glass-bar` 只用于 `tests/glass-surfaces.test.ts` 白名单中的导航、吸顶栏、TabBar、悬浮主按钮与底部操作栏。`.hot`、`.mw`、`.pool`、`.pcard`、`.native-ad`、`.uhome__stats` 与 `.meetup__deal` 必须保留明确的不透明背景声明，避免将内容卡误纳入实时背景模糊层。
 
 重要色值与影调令牌包括 `--brand-hi`、`--brand-deep`、`--gold`、`--gold-bright`、`--gold-ink`、`--gold-soft`、`--gold-border`、`--glass-bg-fallback`、`--glass-border`、`--glass-gold-bg`、`--grad-drop`、`--shadow-glass` 与 `--shadow-dock`。WXSS 内仍禁止 `color-mix()` 与 `oklch()`。
 
